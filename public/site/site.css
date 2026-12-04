@@ -183,13 +183,13 @@ input { text-overflow: ellipsis; }
 .legal-tabs a { padding: 0.45rem 0.8rem; border: 1px solid var(--line); border-radius: 3px; text-decoration: none; color: var(--ink); font: 500 0.9rem/1.2 var(--display); }
 .legal-tabs a[aria-current] { border-color: var(--gold); color: var(--gold); }
 .legal-owner { margin-top: 2.4rem; padding-top: 1rem; border-top: 1px solid var(--line); }
-/* the first-visit notice about what is kept on the device (js/cookienotice.js) */
-.cookie-notice { position: fixed; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 30; transform: translateX(-50%); display: flex; align-items: center; gap: 0.8rem; width: min(42rem, calc(100% - 32px)); padding: 0.7rem 0.9rem; background: var(--slate); border: 1px solid var(--gold-deep); border-radius: 4px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); font-size: 0.95rem; }
-.cookie-notice p { margin: 0; flex: 1; }
-.cookie-notice .cookie-read { padding: 0; border: 0; background: none; color: var(--gold); font: inherit; text-decoration: underline; cursor: pointer; }
-.cookie-notice .cookie-ok { flex: none; min-width: 4rem; min-height: 2.5rem; padding: 0.4rem 1rem; border: 1px solid var(--gold); border-radius: 3px; background: var(--gold); color: var(--deep); font: 600 0.95rem/1 var(--display); cursor: pointer; }
+/* the first-visit notice about what is kept on the device (js/devicenote.js) */
+.device-note { position: fixed; left: 50%; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 30; transform: translateX(-50%); display: flex; align-items: center; gap: 0.8rem; width: min(42rem, calc(100% - 32px)); padding: 0.7rem 0.9rem; background: var(--slate); border: 1px solid var(--gold-deep); border-radius: 4px; box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5); font-size: 0.95rem; }
+.device-note p { margin: 0; flex: 1; }
+.device-note .dn-read { padding: 0; border: 0; background: none; color: var(--gold); font: inherit; text-decoration: underline; cursor: pointer; }
+.device-note .dn-ok { flex: none; min-width: 4rem; min-height: 2.5rem; padding: 0.4rem 1rem; border: 1px solid var(--gold); border-radius: 3px; background: var(--gold); color: var(--deep); font: 600 0.95rem/1 var(--display); cursor: pointer; }
 /* (the phone tab bar sits at the bottom: the notice goes above it) */
-@media (max-width: 900px) { .cookie-notice { bottom: calc(4.4rem + env(safe-area-inset-bottom)); } }
+@media (max-width: 900px) { .device-note { bottom: calc(4.4rem + env(safe-area-inset-bottom)); } }
 
 /* ---------- the front page ---------- */
 .hero { position: relative; display: grid; align-content: end; min-height: min(100vh, 58rem); min-height: min(100svh, 58rem); padding: 7rem 0 0; overflow: hidden; background: var(--deep); }

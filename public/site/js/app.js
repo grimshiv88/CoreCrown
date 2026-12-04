@@ -3,7 +3,6 @@
 import { h, fill } from './dom.js';
 import { session } from './api.js';
 import { DOCS, ownerLines } from '../../js/data/terms.mjs';
-import { cookieNotice } from '../../js/cookienotice.js';
 
 // page name -> the file that draws it (loaded the first time it is opened)
 const PAGES = {
@@ -142,7 +141,8 @@ fill(document.getElementById('foot-legal'),
   h('nav.foot-links', { 'aria-label': 'Policies' }, DOCS.map((d) => h('a', { href: address('legal', [d.id]) }, d.title)), h('a', { href: address('support') }, 'Contact')),
   ownerLines().map((l) => h('p.foot-quiet', null, l)));
 // the first visit: what the site keeps on the device
-cookieNotice(() => { location.hash = address('legal', ['cookies']); });
+// (loaded on its own, so the site still works if a blocker refuses it)
+import('../../js/devicenote.js').then((m) => m.deviceNote(() => { location.hash = address('legal', ['cookies']); })).catch(() => {});
 drawNav(null);
 show();
 session.refresh();

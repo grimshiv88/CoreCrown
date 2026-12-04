@@ -2508,19 +2508,19 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .sk-row .sk-icon .crest { width: 34px; }
 .gs-icon .crest { display: inline-block; width: 26px; height: 26px; vertical-align: middle; border-radius: 5px; }
 
-/* the first-visit notice about what is kept on the device (cookienotice.js), on the title screen */
-.cookie-notice { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 40; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; width: min(680px, calc(100% - 32px)); padding: 10px 14px; background: rgba(18, 14, 8, 0.94); border: 1px solid var(--gold-3); border-radius: 6px; color: var(--ink); font: 0.85rem/1.45 Georgia, serif; }
-.cookie-notice p { margin: 0; flex: 1; }
-.cookie-notice .cookie-read { padding: 0; border: 0; background: none; color: var(--gold-2); font: inherit; text-decoration: underline; cursor: pointer; }
-.cookie-notice .cookie-ok { flex: none; min-width: 64px; min-height: 36px; padding: 6px 14px; border: 1px solid var(--gold-2); border-radius: 4px; background: rgba(242, 181, 30, 0.2); color: var(--gold-1); font: 700 0.9rem/1 Georgia, serif; cursor: pointer; }
-.cookie-notice button:focus-visible { outline: 2px solid var(--gold-1); outline-offset: 2px; }
+/* the first-visit notice about what is kept on the device (devicenote.js), on the title screen */
+.device-note { position: fixed; left: 50%; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 40; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; width: min(680px, calc(100% - 32px)); padding: 10px 14px; background: rgba(18, 14, 8, 0.94); border: 1px solid var(--gold-3); border-radius: 6px; color: var(--ink); font: 0.85rem/1.45 Georgia, serif; }
+.device-note p { margin: 0; flex: 1; }
+.device-note .dn-read { padding: 0; border: 0; background: none; color: var(--gold-2); font: inherit; text-decoration: underline; cursor: pointer; }
+.device-note .dn-ok { flex: none; min-width: 64px; min-height: 36px; padding: 6px 14px; border: 1px solid var(--gold-2); border-radius: 4px; background: rgba(242, 181, 30, 0.2); color: var(--gold-1); font: 700 0.9rem/1 Georgia, serif; cursor: pointer; }
+.device-note button:focus-visible { outline: 2px solid var(--gold-1); outline-offset: 2px; }
 
 /* Settings: deleting the account */
 .acct-delete summary { color: var(--danger); }
 .danger-button { padding: 6px 14px; border: 1px solid var(--danger); border-radius: 4px; background: rgba(255, 90, 60, 0.14); color: #ffd2c6; font: 700 0.85rem/1.2 Georgia, serif; cursor: pointer; }
 .danger-button:hover { background: rgba(255, 90, 60, 0.26); }
 .danger-button:focus-visible { outline: 2px solid var(--gold-1); outline-offset: 2px; }
-@media (max-width: 600px) { .cookie-notice { top: max(12px, env(safe-area-inset-top)); bottom: auto; font-size: 0.8rem; } } /* (on phones at the top, so the Sign Up button stays in view) */
+@media (max-width: 600px) { .device-note { top: max(12px, env(safe-area-inset-top)); bottom: auto; font-size: 0.8rem; } } /* (on phones at the top, so the Sign Up button stays in view) */
 
 /* ---------- Each device (see js/data/device.mjs) ---------- */
 /* the windows, buttons and text on screen, bigger on a TV or console (Settings → Size of windows and text);

@@ -115,7 +115,6 @@ import { VISAS } from './data/visas.mjs';
 import { flagHtml, fillFlags, countryOptions, wireCountryPicker } from './flag.js';
 import { accountSteps } from './accountsteps.js';
 import { openTerms } from './termsview.js';
-import { cookieNotice } from './cookienotice.js';
 import { serverPicker } from './serverpick.js';
 import { TERMS_VERSION } from './data/terms.mjs';
 import { setGore } from './world/deaths.js';
@@ -3314,8 +3313,10 @@ wireForm('signup-form', ({ confirm, terms, ...fields }) => {
 });
 // the game's policies, opened by their names on the sign-up form and the accept screen
 document.addEventListener('click', (e) => { const b = e.target.closest('[data-terms]'); if (b) { e.preventDefault(); openTerms(b.dataset.terms); } });
-// the first visit: what the game keeps on the device (on the title screen only)
-cookieNotice(() => openTerms('cookies'), $('ui'));
+// the first visit: what the game keeps on the device (on the title screen only). Loaded on its own,
+// so the game still opens if a browser's blocker refuses it (Brave and ad-blockers refuse files named
+// like cookie notices; one did, and the whole game stayed black).
+import('./devicenote.js').then((m) => m.deviceNote(() => openTerms('cookies'), $('ui'))).catch(() => {});
 wireForm('signin-form', api.signIn);
 wireForm('forgot-form', ({ login }) => api.forgotPassword(login), (f) => steps.askReset(f));
 
