@@ -7,6 +7,8 @@
 // A good in neither list is ordinary: found and priced the same everywhere.
 // An uncharted island or mini-continent counts as the land it is like (its `look`), so a found
 // desert island is a second source of desert goods.
+// Island goods (ISLE_GOODS) are found on no continent at all: only on the islands of the open sea
+// and the uncharted lands, each kind of island with its own (see the end of this file).
 import { sample, regionName, PLACES } from './world-layout.mjs';
 
 // land -> [rich in, only here]
@@ -38,6 +40,7 @@ export const foundIn = (id, land) => !GOODS[id]?.only.length || GOODS[id].only.i
 // How a good stands in a land: 'home' (it comes from here), 'import' (it comes from elsewhere),
 // 'rare' (found only in other lands) or null (ordinary, or the land is unknown: the open sea)
 export function standing(id, land) {
+  if (isleOnly(id)) return isLand(land) ? 'rare' : null;
   const g = GOODS[id];
   if (!g || !isLand(land)) return null;
   if (g.only.includes(land) || g.rich.includes(land)) return 'home';
@@ -79,4 +82,46 @@ export const landName = (land) => regionName(land);
 // stalls, which stand in every great city and are told where they are
 export const marketLand = (marketId) => PLACES.find((p) => p.id === marketId)?.region || null;
 // "the Dragon Peaks and Sunscar Desert" (in a sentence)
-export const homesWords = (id) => homesOf(id).map((land) => regionName(land).replace(/^The /, 'the ')).join(' and ');
+export const homesWords = (id) => (isleOnly(id) ? isleWords(id) : homesOf(id).map((land) => regionName(land).replace(/^The /, 'the ')).join(' and '));
+
+// ---------- island goods ----------
+// Found on no continent: only on the islands (the named ones, the uncharted ones and the three
+// uncharted mini-continents), so whoever wants them must sail out for them, or buy them from someone
+// who did (Mohammed, 2026-12-05). Each kind of island has its own, by the land it is like (`look`):
+// crystals that grow out of the rock, or fuel plants. And every tree that grows on an island is
+// Saltwood: hard, pale and never rotting, the Shipwrights' favourite timber.
+// No shop on any continent stocks them and every shop pays the most for them (like a good found
+// only in another land), and merchants' caravans never carry them.
+export const ISLE_GOODS = {
+  peaks: 'emberglass',    // the fire islands: black glass with a red glow, from the cooled lava
+  frost: 'rime_crystal',  // the ice islands
+  warrens: 'fire_opal',   // the red-rock islands
+  mire: 'bog_amber',      // the swamp islands: hardened tree resin
+  fae: 'starbloom',       // the glowing Lumari islands: a fuel flower
+  heart: 'goldroot',      // the green islands: a fuel root
+  sun: 'sunthorn',        // the desert islands: a fuel thorn bush
+};
+export const SALTWOOD = 'saltwood';
+// what grows them: a crystal outcrop (mined) or a plant (picked)
+export const ISLE_FIND = { emberglass: 'crystal', rime_crystal: 'crystal', fire_opal: 'crystal', bog_amber: 'crystal', starbloom: 'plant', goldroot: 'plant', sunthorn: 'plant' };
+// the islands a good is found on, in a sentence ("the fire islands")
+export const ISLE_WORDS = { peaks: 'fire', frost: 'ice', warrens: 'red-rock', mire: 'swamp', fae: 'Lumari', heart: 'green', sun: 'desert' };
+const ISLE_ONLY = new Set([...Object.values(ISLE_GOODS), SALTWOOD]);
+export const isleOnly = (id) => ISLE_ONLY.has(id);
+export const isleGoodOf = (look) => ISLE_GOODS[look] || null;
+export const isleLookOf = (id) => Object.keys(ISLE_GOODS).find((l) => ISLE_GOODS[l] === id) || null;
+export function isleWords(id) {
+  if (id === SALTWOOD) return 'the trees of every island';
+  const look = isleLookOf(id);
+  return look ? `the ${ISLE_WORDS[look]} islands` : '';
+}
+// How often one turns up: the chance in each 9 m square of an island's dry land (about 15 a square
+// kilometre, some 250 m apart), and how many a find gives
+export const ISLE_FIND_CHANCE = 0.0012;
+export const ISLE_FIND_GIVES = { crystal: [1, 3], plant: [2, 4] };
+// a picked find grows back after this long (kept in the player's own browser)
+export const ISLE_REGROW_MS = 6 * 3600 * 1000;
+// Saltwood from a tree felled on an island: one piece for every 4 logs it gives (at least one)
+export const saltwoodFrom = (logs) => Math.max(1, Math.round(logs / 4));
+// a Shipwright takes each piece of Saltwood in place of this many Logs
+export const SALTWOOD_LOGS = 5;

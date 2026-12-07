@@ -28,10 +28,10 @@ const METALS = {
 };
 // a piece made of another metal (copper, diamond, orichalcum) draws its steel parts in that metal
 let swap = null;
-// a weapon its smith inlaid with silver or gold ('silver' | 'gold'), while it is being drawn
+// a weapon its smith inlaid with silver, gold or an island stone (an INLAYS id), while it is being drawn
 let inlay = null, inlaid = false;
 // inlay metal catches the light a little more than the steel round it, so it reads in the hand
-const INLAY_COLORS = { silver: '#eef2f8', gold: '#f2c24a' };
+const INLAY_COLORS = { silver: '#eef2f8', gold: '#f2c24a', emberglass: '#ff3a1a', rime_crystal: '#9ae8ff', bog_amber: '#ffb028', fire_opal: '#ff7a2a' };
 const inlayMat = () => mat(`inlay|${inlay}`, null, { color: INLAY_COLORS[inlay], emissive: INLAY_COLORS[inlay], emissiveIntensity: 0.35, metalness: 1, roughness: 0.2 });
 function metal(name, plus = 0) {
   if (swap && (name === 'steel' || name === 'iron' || name === 'rust')) name = swap;

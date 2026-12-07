@@ -53,6 +53,7 @@ import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
 import { CELL, STOREY, restPlaces, restsOn } from '../data/building.mjs';
 import { isChest } from '../data/chests.mjs';
+import { pickFind } from './islefinds.js';
 import { allCaves, caveById, THEMES, chestLoot, bossLevel, caveOres, pickOre, SIZES, caveLevel, greatCave, GREAT } from '../data/depths.mjs';
 import { SIGHT, SITE_NEAR, isDen, landNameAt, isleName, townNear, mayChart } from '../data/discovery.mjs';
 import { allSites, floorLevel, wardenLevel, campChiefLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
@@ -4469,7 +4470,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     land.breakThing(best);
     for (const [id, min, max] of info.drops) {
       const n = min + Math.floor(Math.random() * (max - min + 1));
-      game.addItem(id, n);
+      if (!game.addItem(id, n) || !info.isle) continue;
+      // an island find (islefinds.js): it grows back in a few hours, and it says what it is
+      pickFind(best.key);
+      if (info.mine) game.practise('mining', 8 * n);
+      say(`+${n} ${ITEMS[id].name} · found only on islands`, 'exp');
     }
   }
   // the wood lying at your feet (felling.js): all of it into your bag

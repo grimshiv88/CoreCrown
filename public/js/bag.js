@@ -7,7 +7,7 @@ import { BOATS } from './data/boats.mjs';
 import { ITEMS, shopFor, formName, SLOTS, isGear, slotOf, upgraded, reachText, RANKS, rankOf, evolvedName, effectText, EFFECTS, BREWS, POTION_MAKER, brewCost, brewSeconds, brewHerbs, categoryOf, forgeCost, orderCost, madeId, ORDER, forgeOres, FORGE, FORGE_WORKSHOP, FORGE_RANK_LEVEL, SMELT, SMELT_SCRAP, MARKETS, marketStock, gearSkillSlots, stoneOutFee, mythicSkill, shopStock, stockOf, gearLevel, restockIn, BAG_MAX, stacksOf, stackKey, isOwned } from './data/items.mjs';
 import { SKILLS } from './data/skills.mjs';
 import { mayHold } from './data/elements.mjs';
-import { standing, homesWords, richIn, onlyIn, GOODS, landName, isLand } from './data/goods.mjs';
+import { standing, homesWords, richIn, onlyIn, GOODS, landName, isLand, ISLE_GOODS, SALTWOOD } from './data/goods.mjs';
 import { hotSlotHtml } from './hotbar.js';
 import { HOT_SLOTS } from './data/hotbar.mjs';
 import { descHtml } from './skillsui.js';
@@ -351,6 +351,7 @@ function goodsHtml(land) {
     ${only.length ? `<p><b>Found only here:</b> ${names(only)}</p>` : ''}
     ${rich.length ? `<p><b>Plenty here:</b> ${names(rich)}</p>` : ''}
     ${lack.length ? `<p><b>Never found here:</b> ${names(lack)}. No shop here sells them; bring them from their lands and shops pay well.</p>` : ''}
+    <p><b>Found only on islands:</b> ${names([...Object.values(ISLE_GOODS), SALTWOOD].filter((id) => ITEMS[id]))}. No continent has them and no shop sells them; sail out for them, and every shop pays well.</p>
   </details>`;
 }
 

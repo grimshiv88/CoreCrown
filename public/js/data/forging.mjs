@@ -47,6 +47,11 @@ export const qualityName = (name, q) => (q ? `${qualityOf(q).name} ${name}` : na
 export const INLAYS = {
   silver: { name: 'Silver', ore: 'silver_ore', n: 3, power: 1.04, worth: 1.15, text: '4% stronger: monsters fear silver' },
   gold: { name: 'Gold', ore: 'gold_ore', n: 2, power: 1, worth: 1.5, text: 'worth half as much again when sold' },
+  // the island stones (found on no continent: see ISLE_GOODS in goods.mjs)
+  emberglass: { name: 'Emberglass', ore: 'emberglass', n: 2, power: 1.07, worth: 1.3, text: '7% stronger: the glass edge bites deep' },
+  rime_crystal: { name: 'Rime Crystal', ore: 'rime_crystal', n: 2, power: 1.05, worth: 1.4, text: '5% stronger and worth more when sold' },
+  bog_amber: { name: 'Bog Amber', ore: 'bog_amber', n: 2, power: 1.02, worth: 1.7, text: '2% stronger, and worth much more when sold' },
+  fire_opal: { name: 'Fire Opal', ore: 'fire_opal', n: 1, power: 1, worth: 2.2, text: 'for show: worth more than twice as much when sold' },
 };
 export const inlayOf = (inl) => INLAYS[inl] || null;
 

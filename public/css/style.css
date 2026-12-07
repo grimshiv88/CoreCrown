@@ -1521,6 +1521,10 @@ body.pad :focus { outline: 3px solid var(--gold-2); outline-offset: 2px; }
 .forge-inlays .forge-btn { flex: 1 1 110px; }
 .inlay-silver, .forge-btn.inlay-silver b { color: #dfe6ee; }
 .inlay-gold, .forge-btn.inlay-gold b { color: #f2c75a; }
+.inlay-emberglass, .forge-btn.inlay-emberglass b { color: #ff6a4a; }
+.inlay-rime_crystal, .forge-btn.inlay-rime_crystal b { color: #9ae8ff; }
+.inlay-bog_amber, .forge-btn.inlay-bog_amber b { color: #ffbe4a; }
+.inlay-fire_opal, .forge-btn.inlay-fire_opal b { color: #ff9a4a; }
 @media (max-width: 560px) { .forge-btn { font-size: 0.8rem; padding: 7px 2px; } .forge-btn kbd { display: none; } .forge-box canvas { aspect-ratio: 16 / 10; } }
 
 /* the welcome when you come into the realm */

@@ -269,13 +269,18 @@ const made = {
   ember: () => { const g = new THREE.Group(); g.add(M(lump(0.06, 41), std('#2a1a14', 0, 0.8, { emissive: '#ff4a0a', emissiveIntensity: 0.35 }))); for (let i = 0; i < 6; i++) g.add(M(new THREE.BoxGeometry(0.004, 0.09, 0.004), glow('#ff7a1a', 2.4), (o) => { o.rotation.set(i, i * 1.7, i * 0.6); })); return g; },
   galaxy: () => { const g = new THREE.Group(); g.add(M(new THREE.SphereGeometry(0.06, 24, 16), std('#1a1040', 0.2, 0.1, { emissive: '#4a2a9a', emissiveIntensity: 0.6, transparent: true, opacity: 0.9 }))); const rnd = rng(5); for (let i = 0; i < 30; i++) { const a = rnd() * TAU, r = rnd() * 0.05; g.add(M(new THREE.SphereGeometry(0.002 + rnd() * 0.002, 4, 3), glow(i % 3 ? '#ffffff' : '#ffb0f0', 2.5), (o) => { o.position.set(Math.cos(a) * r, (rnd() - 0.5) * 0.012, Math.sin(a) * r); })); } return g; },
   seeds: (color) => { const g = new THREE.Group(); g.add(M(lathe([[0, -0.05], [0.04, -0.045], [0.045, 0.02], [0.03, 0.04], [0.035, 0.06], [0, 0.062]], 16), std('#c8a878', 0, 0.95), (o) => { o.scale.z = 0.5; })); g.add(M(new THREE.BoxGeometry(0.05, 0.03, 0.002), std(color, 0, 0.6), (o) => { o.position.set(0, -0.005, 0.024); })); g.add(M(new THREE.TorusGeometry(0.03, 0.004, 6, 14), std('#3a8a3a', 0, 0.9), (o) => { o.rotation.x = Math.PI / 2; o.position.y = 0.04; o.scale.z = 0.5; })); return g; },
+  // the island fuel plants: a glowing flower, a golden root, a bundle of dried thorns
+  starbloom: () => { const g = new THREE.Group(), stem = std('#3a6a3a', 0, 0.8); g.add(M(new THREE.CylinderGeometry(0.003, 0.004, 0.14, 6), stem, (o) => { o.position.y = -0.03; o.rotation.z = 0.12; })); for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; g.add(M(new THREE.SphereGeometry(0.022, 12, 8), glow('#c86aff', 0.9), (o) => { o.scale.set(1, 0.25, 0.5); o.position.set(Math.cos(a) * 0.022 + 0.008, 0.045, Math.sin(a) * 0.022); o.rotation.y = -a; })); } g.add(M(new THREE.SphereGeometry(0.009, 10, 8), glow('#fff0a0', 2.2), (o) => { o.position.set(0.008, 0.05, 0); })); for (const s of [-1, 1]) g.add(M(new THREE.SphereGeometry(0.02, 10, 6), std('#4a8a4a', 0, 0.7), (o) => { o.scale.set(1.4, 0.12, 0.5); o.position.set(s * 0.018, -0.03, 0); o.rotation.z = s * 0.4; })); return g; },
+  goldroot: () => { const g = new THREE.Group(), skin = std('#c8922a', 0.15, 0.55, { emissive: '#7a4a0a', emissiveIntensity: 0.25 }); g.add(M(lathe([[0, -0.11], [0.006, -0.1], [0.02, -0.05], [0.03, 0.0], [0.032, 0.03], [0.02, 0.045], [0, 0.05]]), skin, (o) => { o.rotation.z = 0.25; })); for (let i = 0; i < 4; i++) g.add(M(new THREE.TorusGeometry(0.026 - i * 0.004, 0.0015, 4, 18), std('#8a5a1a', 0, 0.8), (o) => { o.rotation.x = Math.PI / 2; o.rotation.y = 0.25; o.position.set(-0.004 - i * 0.006, 0.015 - i * 0.02, 0); })); for (let i = 0; i < 5; i++) g.add(point(M(new THREE.ConeGeometry(0.005, 0.07, 4), std('#5a9a3a', 0, 0.8), (o) => { o.position.set(-0.012 + i * 0.002, 0.08, 0); }), Math.cos(i * 1.3) * 0.35 - 0.2, 1, Math.sin(i * 1.3) * 0.35)); return g; },
+  sunthorn: () => { const g = sheaf('#b8864a', null, 14, 0.24), rnd = rng(31); for (let i = 0; i < 26; i++) { const y = (rnd() - 0.5) * 0.22, a = rnd() * TAU; g.add(point(M(new THREE.ConeGeometry(0.003, 0.022, 4), std('#f0d8a0', 0, 0.6), (o) => { o.position.set(Math.cos(a) * 0.02, y, Math.sin(a) * 0.02); }), Math.cos(a), 0.4, Math.sin(a))); } return g; },
+  saltwood: () => { const g = made.log(false); g.traverse((o) => { if (o.isMesh) o.material = o.geometry.type === 'CircleGeometry' ? std('#efe6d4', 0, 0.7) : std('#b8b0a0', 0, 0.9); }); return g; },
   canteen: () => { const g = new THREE.Group(); g.rotation.y = 0.9; g.add(M(new THREE.CylinderGeometry(0.08, 0.08, 0.04, 24), std('#8a9098', 0.8, 0.35), (o) => { o.rotation.x = Math.PI / 2; })); g.add(M(new THREE.TorusGeometry(0.08, 0.006, 6, 24), std('#5a3a1a', 0, 0.8))); g.add(M(new THREE.CylinderGeometry(0.012, 0.014, 0.03, 10), std('#3a3a3a', 0.5, 0.5), (o) => { o.position.y = 0.09; })); return g; },
 };
 
 // ---------- which item gets which ----------
 // The energy cells (the meals a Construct eats): each its own band and glow
 const CELLS = {
-  bread: { glowC: '#ffd27a', band: '#b87a3a' }, honey_cake: { glowC: '#ffc040', band: '#e0a020', fat: 1.2, tall: 0.7 }, stew: { glowC: '#ff8a3a', band: '#7a3a1a', fat: 1.25 },
+  bread: { glowC: '#ffd27a', band: '#b87a3a' }, starbloom_cell: { glowC: '#c86aff', band: '#6a2a9a', fat: 1.1 }, goldroot_cell: { glowC: '#ffc83a', band: '#8a5a1a', fat: 1.3, tall: 0.85 }, sunthorn_cell: { glowC: '#ffe07a', band: '#a86a2a', fat: 0.95, tall: 1.15 }, honey_cake: { glowC: '#ffc040', band: '#e0a020', fat: 1.2, tall: 0.7 }, stew: { glowC: '#ff8a3a', band: '#7a3a1a', fat: 1.25 },
   lentil_soup: { glowC: '#ffb040', band: '#c88a2a', fat: 1.2, tall: 0.8 }, falafel_wrap: { glowC: '#c8e060', band: '#5a8a2a', tall: 1.2, fat: 0.85 }, lamb_kebab: { glowC: '#ff6a2a', band: '#8a2a1a', tall: 1.35, fat: 0.7, ribs: 4 },
   chicken_rice: { glowC: '#ffe8a0', band: '#d8c070', fat: 1.3, tall: 0.75 },
 };
@@ -294,6 +299,9 @@ const GEMS = {
   dragonite: { color: '#a03aff', cut: 'crystal', glowS: 0.7 }, pearl: { color: '#f4f0ea', cut: 'pearl', glowS: 0.1 }, spirit_pearl: { color: '#bff8ff', cut: 'pearl', glowS: 0.9 },
   frost_core: { color: '#9ae8ff', cut: 'crystal', glowS: 0.9 }, rime_core: { color: '#d8f8ff', cut: 'crystal', glowS: 1.2, size: 1.3 },
   dragon_heart: { color: '#ff2a2a', cut: 'brilliant', glowS: 1.4, size: 1.4 },
+  // the island stones, as they are broken off their outcrops
+  emberglass: { color: '#3a0e0a', cut: 'crystal', glowS: 0.9 }, rime_crystal: { color: '#bfefff', cut: 'crystal', glowS: 0.6 },
+  fire_opal: { color: '#ff7a2a', cut: 'cabochon', glowS: 0.7 }, bog_amber: { color: '#e8960a', cut: 'cabochon', glowS: 0.45, size: 1.2 },
 };
 const ORES = { copper_ore: ['#6a6058', '#d07a3a'], iron_ore: ['#4a4a50', '#8a8e96'], silver_ore: ['#5a5a60', '#e8eef4'], gold_ore: ['#6a6050', '#f0c040'] };
 const FANGS = {
@@ -371,6 +379,10 @@ export function goodsModel(it, id) {
     case 'bag_pouch': return made.pouch(false);
     case 'bag_pack': return made.pouch(true);
     case 'sugar_cube': return made.spark();
+    case 'starbloom': return made.starbloom();
+    case 'goldroot': return made.goldroot();
+    case 'sunthorn': return made.sunthorn();
+    case 'saltwood': return made.saltwood();
     case 'water_flask': return made.canteen();
     case 'air_pearl': return gem({ color: '#c8f0ff', cut: 'pearl', glowS: 0.6 });
   }

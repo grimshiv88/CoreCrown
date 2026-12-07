@@ -4,11 +4,13 @@
 // harbour and he sails you there). The rules are in data/boats.mjs.
 import { BOATS, BOAT_IDS, LUXURY_IDS, HARBOURS, boatItem, buildFee, fetchFee, berth, harbourById, harbourLand, SELL_SHARE, BERTH_FEES, SKIPPER_DAY, weekFee, voyageMins } from './data/boats.mjs';
 import { ITEMS } from './data/items.mjs';
+import { SALTWOOD_LOGS } from './data/goods.mjs';
 import { money } from './data/money.mjs';
 
 import { esc } from './esc.mjs';
 const mins = (ms) => { const m = Math.max(1, Math.ceil(ms / 60000)); return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`; };
-const needsText = (id) => BOATS[id].build.needs.map(([it, n]) => `${n} ${ITEMS[it].name}`).join(', ');
+// (Saltwood from the islands does for Logs: each piece for SALTWOOD_LOGS of them)
+const needsText = (id) => BOATS[id].build.needs.map(([it, n]) => `${n} ${ITEMS[it].name}${it === 'log' ? ` (or Saltwood, 1 for ${SALTWOOD_LOGS})` : ''}`).join(', ');
 const spec = (B) => `${B.len} m long · ${kmh(B.full)} km/h near land, ${kmh(B.sea)} km/h at sea${B.shore ? ' · stays near the coast' : ' · crosses open sea'} · level ${B.level}`;
 const kmh = (ms) => Math.round(ms * 3.6);
 const SAILING_IDS = BOAT_IDS.filter((id) => !BOATS[id].luxury);

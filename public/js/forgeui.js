@@ -8,6 +8,7 @@ import { keyIs, codeFor, keyName } from './data/controls.mjs';
 import { SEGMENTS, COLD, FREE_HEATS, newForging, cool, strike, reheat, quench, quenchZone, BATHS, MAKES, grind, rest, dip, strop, keenBand, finishEdge, score, sliceRight, qualityName, INLAYS, NAME_MAX } from './data/forging.mjs';
 
 import { esc } from './esc.mjs';
+import { ITEMS } from './data/items.mjs';
 // a key as shown on a forge button (nothing when the action has no key)
 const kbd = (id) => (codeFor(id) ? `<kbd>${esc(keyName(codeFor(id)))}</kbd>` : '');
 // the colour of the metal at each heat, coldest first
@@ -349,7 +350,7 @@ export function playForge(job, onDone = () => {}) {
     const pct = Math.round((q.mult - 1) * 100);
     // a weapon can be given a name of its own and an inlay, before it is taken
     const extras = designs ? `<label class="forge-name">Name it <small>(optional)</small><input type="text" maxlength="${NAME_MAX}" placeholder="${esc(job.item.name)}" data-name autocomplete="off" spellcheck="false"></label>
-      <div class="forge-inlays">${[['', 'No inlay', 'leave it plain'], ...Object.entries(INLAYS).map(([id, k]) => [id, `${k.name} inlay`, `${k.n} ${k.name} Ore · ${k.text}`])].map(([id, label, text]) => `<button type="button" class="forge-btn${id ? ` inlay-${id}` : ' on'}" data-inlay="${id}"${id && !job.canInlay?.(id) ? ' disabled' : ''}><b>${label}</b><small>${esc(text)}</small></button>`).join('')}</div>
+      <div class="forge-inlays">${[['', 'No inlay', 'leave it plain'], ...Object.entries(INLAYS).map(([id, k]) => [id, `${k.name} inlay`, `${k.n} ${ITEMS[k.ore]?.name || k.name} · ${k.text}`])].map(([id, label, text]) => `<button type="button" class="forge-btn${id ? ` inlay-${id}` : ' on'}" data-inlay="${id}"${id && !job.canInlay?.(id) ? ' disabled' : ''}><b>${label}</b><small>${esc(text)}</small></button>`).join('')}</div>
       <p class="forge-sum" data-name-says></p>` : '';
     const card = document.createElement('div');
     card.className = 'forge-result';

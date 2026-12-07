@@ -13,7 +13,7 @@ import { cleanHerd } from './data/livestock.mjs';
 import { ruinVillage, rebuildVillage, folkFell, regrowFolk, levelVillage } from './data/mobvillages.mjs';
 import { ITEMS, shopStock, stockOf, gearLevel, orderDesigns, orderTop, orderFor, orderCost, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, forgeLevel, workshopLevel, SMELT, SMELT_SCRAP, rankOf, gearSkillSlots, stoneOutFee, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf, stackKey, isOwned } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
-import { buyFactor, sellFactor, marketLand, landAt } from './data/goods.mjs';
+import { buyFactor, sellFactor, marketLand, landAt, SALTWOOD, SALTWOOD_LOGS } from './data/goods.mjs';
 import { HOT_SLOTS, cleanHotbar, cleanHotPick } from './data/hotbar.mjs';
 import { withQuality, qualityOf, makeOf, inlayOf, tidyName, nameShape } from './data/forging.mjs';
 import { cleanText } from './data/social.mjs';
@@ -624,9 +624,15 @@ export function createProgress(c, { save, onChange, onEvent }) {
       if (c.level < B.level) return 'level';
       if (count(boatItem(id))) return 'have';
       if (c.boatBuild) return 'busy';
-      if (!B.build.needs.every(([it, n]) => count(it) >= n)) return 'needs';
+      // (he takes Saltwood in place of Logs, SALTWOOD_LOGS Logs a piece: your Logs go first)
+      const has = (it) => count(it) + (it === 'log' ? count(SALTWOOD) * SALTWOOD_LOGS : 0);
+      if (!B.build.needs.every(([it, n]) => has(it) >= n)) return 'needs';
       if (c.coins < fee) return poor(fee);
-      for (const [it, n] of B.build.needs) removeItem(it, n);
+      for (const [it, n] of B.build.needs) {
+        const own = Math.min(count(it), n);
+        removeItem(it, own);
+        if (it === 'log' && n > own) removeItem(SALTWOOD, Math.ceil((n - own) / SALTWOOD_LOGS));
+      }
       c.coins -= fee;
       c.boatBuild = { id, at: harbourId, done: now + B.build.mins * 60000 };
       changed('coins');

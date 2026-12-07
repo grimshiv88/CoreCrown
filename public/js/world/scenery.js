@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { sample, placesWithPositions, isPrepared, inClearing, surfaceAt, HOME_TOWN_R } from '../data/world-layout.mjs';
 import { allPortals } from '../data/portals.mjs';
 import { landLevelAt } from '../data/wilds.mjs';
+import { findAt, findGeos, findMaterial, findPicked, FIND_BREAKABLE } from './islefinds.js';
 import { oakTree, pineTree, youngTree, greatTree, swampTree, glowTree, deadTree, berryBush, treeMaterials, windy, setLeafDetail, getLeafDetail, grownLite } from './trees.js';
 
 // ---------- building the models ----------
@@ -153,6 +154,8 @@ export const BREAKABLE = {
   swamp: { hp: 9, drops: [['log', 5, 8], ['reed', 1, 2]], label: 'Swamp tree', needs: { chop: 3, str: 28, bare: 60 } },
   glow: { hp: 8, drops: [['log', 3, 5], ['fae_dust', 1, 2]], label: 'Glowing Lumari tree', needs: { chop: 3, str: 32, bare: 70 } },
   great: { hp: 24, drops: [['log', 15, 25]], label: 'Great tree', needs: { chop: 4, str: 60, bare: 150 } },
+  // the crystal outcrops and fuel plants that grow only on islands (islefinds.js)
+  ...FIND_BREAKABLE,
 };
 // "Needs an axe and 22 STR (or 50 STR without one)"
 export function breakNeeds(kind) {
@@ -239,6 +242,7 @@ function nearPlace(x, z) {
 export function scenery() {
   const geos = {
     cactus: cactusGeo(), reeds: withSway(reedsGeo(), 0.12), rock: rockGeo(),
+    ...findGeos(),
   };
   // the trees are grown branch by branch with real leaves (trees.js), once for each leaf detail the
   // graphics ask for (tiles drawn after a change of quality use the new ones)
@@ -271,6 +275,8 @@ export function scenery() {
     reeds: windy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })),
     rock: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }),
   };
+  const findMat = findMaterial();
+  for (const kind of Object.keys(FIND_BREAKABLE)) mats[kind] = findMat;
   const grass = withSway(grassGeo(), 0.18);
   const grassMat = windy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
   const dummy = new THREE.Object3D();
@@ -297,6 +303,14 @@ export function scenery() {
         const r = rand();
         if (nearPlace(x, z) || isPrepared(x, z) || inClearing(x, z)) continue;
         sample(x, z, s);
+        // a crystal outcrop or fuel plant that grows only on islands takes the place of whatever
+        // else would have grown here (unless it was picked, and has not grown back yet)
+        const find = s.isle ? findAt(x, z, s) : null;
+        if (find) {
+          const key = spotKey(find, x, z);
+          if (!isBroken(key) && !findPicked(key)) (spots[`${find}|${(i >= per / 2 ? 1 : 0) + (j >= per / 2 ? 2 : 0)}`] ||= []).push({ x, z, y: surfaceAt(x, z), region: s.look, dark: 0, big: 0 });
+          continue;
+        }
         const flora = (s.look === 'heart' && FLORA[s.biome]) || FLORA[s.look];
         if (!flora) continue;
         let acc = 0;
@@ -311,7 +325,7 @@ export function scenery() {
           if (BREAKABLE[kind] && isBroken(spotKey(kind, x, z))) break;
           const big = TREES.has(kind) && kind !== 'young' && kind !== 'bush' ? wildGrowth(x, z) : 0;
           const shape = TREES.has(kind) ? `#${((Math.floor(x * 7.3) * 31 + Math.floor(z * 5.1) * 17) % SHAPES + SHAPES) % SHAPES}${big > TALL_FROM && TALLS.has(kind) ? 't' : ''}` : ''; // (from its place, so the rest of the forest stays where it was)
-          (spots[`${kind}${shape}|${(i >= per / 2 ? 1 : 0) + (j >= per / 2 ? 2 : 0)}`] ||= []).push({ x, z, y: surfaceAt(x, z), region: s.look, dark: s.dark || 0, big }); // on the land as drawn, not floating over it
+          (spots[`${kind}${shape}|${(i >= per / 2 ? 1 : 0) + (j >= per / 2 ? 2 : 0)}`] ||= []).push({ x, z, y: surfaceAt(x, z), region: s.look, dark: s.dark || 0, big, isle: !!s.isle }); // on the land as drawn, not floating over it (a tree on an island gives Saltwood too)
           break;
         }
       }
@@ -357,6 +371,7 @@ export function scenery() {
         let entry = null;
         if (foot) entry = { x: p.x, z: p.z, r: foot.trunk * sc };
         else if (kind === 'cactus') entry = { x: p.x, z: p.z, r: 0.6 * sc }; // (its arms too)
+        else if (FIND_BREAKABLE[kind]?.mine) entry = { x: p.x, z: p.z, r: 0.8 * sc }; // (an outcrop's stone foot)
         else if (kind === 'rock' && sc > 0.3) {
           // every rock but pebbles is solid, as wide and as high as it lies turned (and you can climb on it)
           const m = dummy.matrix.elements, R = 1.2; // (the lumpy stone reaches about 1.2 from its middle)
@@ -369,7 +384,7 @@ export function scenery() {
           solid.push(...roots); // (felled, the tree takes its roots with it)
           // (as tall as it is drawn; standing on a hillside the trunk goes on down into the slope)
           if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-          Object.assign(e, { roots, kind, mesh, index: i, y: p.y, hp: BREAKABLE[kind].hp, key: spotKey(kind, p.x, p.z), height: kind === 'reeds' ? 1.2 * sc : mesh.geometry.boundingBox.max.y * dummy.scale.y, sink: e.r + 2 });
+          Object.assign(e, { roots, kind, mesh, index: i, y: p.y, hp: BREAKABLE[kind].hp, key: spotKey(kind, p.x, p.z), isle: p.isle || false, height: kind === 'reeds' ? 1.2 * sc : mesh.geometry.boundingBox.max.y * dummy.scale.y, sink: e.r + 2 });
           solid.push(e);
           p.ents = [e, ...roots];
         } else if (entry) {

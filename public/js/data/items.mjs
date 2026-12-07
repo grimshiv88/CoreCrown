@@ -60,6 +60,18 @@ const CATALOGUE = {
   sea_scale: { name: 'Sea Serpent Scale', icon: '🐉', kind: 'material', rank: 4, price: 140, text: 'A scale as wide as a hand, green as deep water.' },
   pearl: { name: 'Pearl', icon: '⚪', kind: 'material', rank: 4, price: 220, text: 'Grown in the deep. The creatures of the open sea swallow them.' },
   kraken_ink: { name: 'Deepcoil Ink', icon: '🖤', kind: 'material', rank: 8, price: 900, text: 'Black as a night with no stars. It never dries out.' },
+  // island goods: found on no continent, only on the islands (see ISLE_GOODS in goods.mjs)
+  emberglass: { name: 'Emberglass', icon: '🔥', kind: 'material', rank: 4, price: 160, text: 'Black volcanic glass with a red glow deep inside, broken off the outcrops of the fire islands. Found on no continent. A smith sets it into a blade as an inlay.' },
+  rime_crystal: { name: 'Rime Crystal', icon: '🧊', kind: 'material', rank: 4, price: 140, text: 'A pale blue crystal that stays cold in the hand, from the outcrops of the ice islands. Found on no continent. A smith sets it into a blade as an inlay.' },
+  fire_opal: { name: 'Fire Opal', icon: '🟠', kind: 'material', rank: 4, price: 220, text: 'An orange stone full of moving flecks of colour, from the outcrops of the red-rock islands. Found on no continent. Set into a blade, it makes the piece worth far more.' },
+  bog_amber: { name: 'Bog Amber', icon: '🟡', kind: 'material', rank: 4, price: 120, text: 'Old tree resin turned to golden stone in the mud of the swamp islands. Found on no continent. A smith sets it into a blade as an inlay.' },
+  starbloom: { name: 'Starbloom', icon: '🌸', kind: 'food', rank: 3, sp: 40, heal: 20, price: 30, text: 'A glowing violet fuel flower that grows only on the Lumari islands. Restores 40 GP and 20 HP. Three of them make a Starbloom Cell.' },
+  goldroot: { name: 'Goldroot', icon: '🥕', kind: 'food', rank: 3, heal: 60, price: 26, text: 'A thick golden fuel root dug from the green islands. Found on no continent. Restores 60 HP. Three of them make a Goldroot Cell.' },
+  sunthorn: { name: 'Sunthorn', icon: '🌵', kind: 'food', rank: 3, heal: 30, rest: 15, price: 24, text: 'A hard, sun-dried fuel thorn from the desert islands. Restores 30 HP and eases 15 Fatigue. Three of them make a Sunthorn Cell.' },
+  saltwood: { name: 'Saltwood', icon: '🪵', kind: 'material', rank: 3, price: 20, text: 'Pale, salt-hardened timber that never rots. Every tree that grows on an island gives some when felled; no continent has it. A Shipwright takes each piece in place of 5 Logs.' },
+  starbloom_cell: { name: 'Starbloom Cell', icon: '🔋', kind: 'food', rank: 3, sp: 150, heal: 80, price: 120, text: 'A cell charged with Starbloom. Restores 150 GP and 80 HP.' },
+  goldroot_cell: { name: 'Goldroot Cell', icon: '🔋', kind: 'food', rank: 3, heal: 300, price: 110, text: 'A heavy cell charged with Goldroot. Restores 300 HP.' },
+  sunthorn_cell: { name: 'Sunthorn Cell', icon: '🔋', kind: 'food', rank: 3, heal: 120, rest: 60, price: 100, text: 'A dry, steady cell charged with Sunthorn. Restores 120 HP and takes away 60 Fatigue.' },
   fae_dust: { name: 'Lumari Dust', icon: '✨', kind: 'material', price: 12, text: 'Glittering dust from a glimmermote.' },
   drake_horn: { name: 'Drake Horn', icon: '🦴', kind: 'material', price: 40, text: 'A young drake\'s horn. Prized by smiths.' },
   frost_core: { name: 'Frost Core', icon: '❄️', kind: 'material', price: 25, text: 'A cold heart from a frost slime.' },
@@ -893,6 +905,10 @@ export const RECIPES = [
   { makes: 'wooden_club', needs: [['log', 3]] },
   { makes: 'tent', needs: [['log', 8]] },
   { makes: 'firewood', needs: [['log', 2]] },
+  // from the island goods
+  { makes: 'starbloom_cell', needs: [['starbloom', 3]] },
+  { makes: 'goldroot_cell', needs: [['goldroot', 3]] },
+  { makes: 'sunthorn_cell', needs: [['sunthorn', 3]] },
 ];
 
 // The weapon each class starts with in the bag

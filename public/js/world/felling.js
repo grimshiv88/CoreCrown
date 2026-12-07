@@ -8,6 +8,7 @@
 // All of it is your own game's: like a broken bush, a felled tree is gone for this session only.
 import * as THREE from 'three';
 import { BREAKABLE } from './scenery.js';
+import { SALTWOOD, saltwoodFrom } from '../data/goods.mjs';
 
 const G = 9.8;
 const LIE_SECS = 300;       // a fallen trunk nobody chops is gone after 5 minutes...
@@ -18,8 +19,9 @@ const STUMP_SECS = 1800;    // stumps stay half an hour
 const MAX_STUMPS = 40;
 export const FALLS = new Set(['young', 'dead', 'pine', 'snowpine', 'oak', 'swamp', 'glow', 'great']); // (bushes, reeds and cacti just break)
 export const WOOD_NEAR = 3; // metres: you pick up every piece this close at once
-// pieces that are not wood are tinted (reeds from a swamp tree, fae dust from a glowing one)
-const TINT = { reed: '#9fc06a', fae_dust: '#e8a8ff' };
+// pieces that are not plain wood are tinted (reeds from a swamp tree, Lumari dust from a glowing one,
+// pale Saltwood from a tree that grew on an island)
+const TINT = { reed: '#9fc06a', fae_dust: '#e8a8ff', saltwood: '#e8e0d0' };
 
 export function createFelling({ scene, land, groundAt, sound }) {
   const m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), v2 = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
@@ -131,6 +133,9 @@ export function createFelling({ scene, land, groundAt, sound }) {
       angle: 0.08, w: 0.15, top: restAngle(e, dx, dz, len, y0), state: 'fall', at: clock, onLand,
       left: (BREAKABLE[e.kind]?.drops || []).map(([id, a, b]) => [id, a + Math.floor(Math.random() * (b - a + 1))]),
     };
+    // a tree that grew on an island is Saltwood too (found on no continent: see goods.mjs)
+    const logs = d.left.find((l) => l[0] === 'log')?.[1];
+    if (e.isle && logs) d.left.push([SALTWOOD, saltwoodFrom(logs)]);
     down.push(d);
     addStump(e, clock);
     sound?.creak(fallTime(len, d.top));
