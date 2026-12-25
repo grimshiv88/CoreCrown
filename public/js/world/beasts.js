@@ -164,8 +164,13 @@ export function animateBeast(root, t, o = {}) {
   }
   const flying = o.air > 0.8;
   // wings beat while it flies (slower as it glides), and fold along its sides on the ground
-  const rate = shape === 'wyvern' ? 4.4 : 3.4;
-  const beat = Math.sin(t * rate);
+  // (a ridden one is given how it flies, see flightfeel.mjs: o.flap how big its beats are, 0 when it
+  //  glides; o.rate how fast; o.tuck wings swept back in a dive; o.flare wings forward to land. Its beat
+  //  keeps its own phase, so beating faster or slower never jerks the wings)
+  const rate = (shape === 'wyvern' ? 4.4 : 3.4) * (o.rate || 1);
+  if (o.dt) B.phase = ((B.phase ?? t * rate) + o.dt * rate) % (Math.PI * 2);
+  const beat = o.dt ? Math.sin(B.phase) : Math.sin(t * rate);
+  const amp = o.flap ?? 1, tuck = o.tuck || 0, flare = o.flare || 0;
   // (folding: the arm swings back along its side and the fingers close up, so the skin bunches
   //  into a narrow folded wing; it opens out again over half a second when it takes off)
   B.fold = (B.fold ?? 1) + ((flying ? 0 : 1) - (B.fold ?? 1)) * Math.min(1, (o.dt || 0.016) * 4);
@@ -173,20 +178,29 @@ export function animateBeast(root, t, o = {}) {
   for (const w of wings) {
     const inner = w.g.children[0];
     inner.scale.set(w.side * (1 - 0.58 * f), 1, 1 - 0.25 * f);
-    w.g.rotation.set(0.25 * f, w.side * 0.3 * f, w.side * ((beat * 0.62 + 0.12) * (1 - f) + 1.05 * f));
+    // (gliding, the wings are held out a little above level; a steep dive sweeps them back and down;
+    //  the flare swings them forward and tips them up to brake)
+    const up = beat * 0.62 * amp + 0.12 + (1 - Math.min(1, amp)) * 0.06 - tuck * 0.25;
+    w.g.rotation.set(0.25 * f - flare * 0.3 * (1 - f), w.side * (0.3 * f + (tuck * 0.55 - flare * 0.3) * (1 - f)), w.side * (up * (1 - f) + 1.05 * f));
   }
-  beast.position.y = y0 + (flying ? -beat * y0 * 0.05 : 0);
-  beast.rotation.x = flying ? (o.pitch || 0) : 0;
-  beast.rotation.z = flying ? (o.bank || 0) : 0;
-  // the tail sways, the neck snakes a little
-  tail.forEach((g, i) => { g.rotation.y = Math.sin(t * 1.4 - i * 0.55) * 0.09 + (o.swipe || 0) * 0.32; }); // (swipe: a sweep of the tail)
-  neck.forEach((g, i) => { g.rotation.y = Math.sin(t * 0.9 - i * 0.4) * 0.04; });
+  // (a ridden one settles on its legs as it touches down: o.settle counts down from 0.6 s)
+  beast.position.y = y0 + (flying ? -beat * y0 * 0.05 * Math.min(1, amp) : 0) - (o.settle ? Math.sin((o.settle / 0.6) * Math.PI) * y0 * 0.08 : 0);
+  // (a ridden one eases back to level after landing, so it is given its tilt on the ground too)
+  beast.rotation.x = flying || o.ridden ? (o.pitch || 0) : 0;
+  beast.rotation.z = flying || o.ridden ? (o.bank || 0) : 0;
+  // the tail sways (and swings out against a bank), the neck snakes a little, the head turns into a turn
+  tail.forEach((g, i) => { g.rotation.y = Math.sin(t * 1.4 - i * 0.55) * 0.09 + (o.swipe || 0) * 0.32 + (flying ? (o.bank || 0) * 0.12 : 0); }); // (swipe: a sweep of the tail)
+  neck.forEach((g, i) => { g.rotation.y = Math.sin(t * 0.9 - i * 0.4) * 0.04 + (o.look || 0) / neck.length; });
   head.rotation.x = 0.25 + (o.open ? -0.15 : 0);
   jaw.rotation.x = o.open ? 0.55 + Math.sin(t * 30) * 0.04 : 0.04;
   // legs tucked back in flight; a stride when it walks
   const step = Math.sin(t * (2 + (o.speed || 0) * 0.4));
   for (const l of legs) {
-    if (flying) { l.hip.rotation.x = l.front ? 0.9 : 1.1; l.knee.rotation.x = l.front ? -1.2 : 0.6; }
+    if (flying) {
+      // tucked back, and reaching down for the ground in the flare
+      l.hip.rotation.x = (l.front ? 0.9 : 1.1) * (1 - flare) + (l.front ? -0.25 : 0.15) * flare;
+      l.knee.rotation.x = (l.front ? -1.2 : 0.6) * (1 - flare) + (l.front ? 0.3 : -0.4) * flare;
+    }
     else { const s = (o.speed || 0) > 0.3 ? step * 0.45 * l.side * (l.front ? 1 : -1) : 0; l.hip.rotation.x = s; l.knee.rotation.x = l.front ? 0.2 : -0.3; }
   }
   // a rake of the front claws (o.claw 0..1): the forelegs reach up and forward, and strike

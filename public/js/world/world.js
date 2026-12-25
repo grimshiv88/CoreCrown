@@ -12,6 +12,7 @@ import { pickQuality, createSmoothness, isMobile, isLean, lowerTier, learnLower,
 import { setLeanDetail, mergeStill } from './merge.js';
 import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
 import { CAM_GAP, fitCam, roomAlong, outOfMount } from '../data/camfit.mjs';
+import { diveBoost, flightSpeed } from '../data/flightfeel.mjs';
 import { setAir, stillAir } from './atmosphere.js';
 import { createSky, HORIZON } from './sky.js';
 import { createSunRays } from './sunrays.js';
@@ -4830,6 +4831,18 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let slide = null; // { t, v, dx, dz }
   let climbing = false, climbFace = 0, climbP = 0, slipping = false, toldTired = -10, grabTry = 0;
   let lean = 0, lastHeading = heading;
+  // On a dragon or wyvern you tilt with it as it banks and noses up or down (and rise and fall with its
+  // wingbeats), about the point its body tilts round, so you stay in the saddle (riding.tilt)
+  const tiltAt = new THREE.Vector3(), tiltQ = new THREE.Quaternion(), tiltBack = new THREE.Quaternion(), tiltE = new THREE.Euler(0, 0, 0, 'YXZ'), TILT_UP = new THREE.Vector3(0, 1, 0);
+  function tiltWithMount(m) {
+    if (!m || (Math.abs(m.pitch) < 1e-3 && Math.abs(m.bank) < 1e-3 && Math.abs(m.bob) < 1e-3)) return;
+    // (its turn in the world: round its heading, tipped by pitch and bank, and back)
+    tiltQ.setFromEuler(tiltE.set(m.pitch, heading, m.bank, 'YXZ')).multiply(tiltBack.setFromAxisAngle(TILT_UP, -heading));
+    tiltAt.set(pos.x, pos.y + m.pivot, pos.z);
+    avatar.position.sub(tiltAt).applyQuaternion(tiltQ).add(tiltAt);
+    avatar.position.y += m.bob;
+    avatar.rotation.x = m.pitch; avatar.rotation.z = m.bank;
+  }
   // free to climb, vault and slide: on your own feet, out of the water and up and about
   const canParkour = () => !!game && !dead && !riding?.riding && !swimming && !inside && !sitting && !resting() && !powers.fly && !sailing?.aboard;
   function startFeat(kind, to) {
@@ -5143,15 +5156,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       yaw -= turn; backYaw -= turn;
       const want = yaw + Math.PI;
       heading += Math.atan2(Math.sin(want - heading), Math.cos(want - heading)) * Math.min(1, dt * 3);
+      const d = (fp ? 0 : 0.32) - pitch; // (0.32: the camera's usual tilt behind you is level flight)
+      const tip = fz > 0.05 ? THREE.MathUtils.clamp(Math.sign(d) * Math.max(0, Math.abs(d) - 0.05) * 1.5, -1, 1) : 0; // (+ looking up)
       if (Math.abs(fz) > 0.05) {
         move.set(Math.sin(heading) * Math.sign(fz), 0, Math.cos(heading) * Math.sign(fz));
-        target = riding.pace(running, WALK, RUN) * (running ? RUN : WALK) * Math.min(1, Math.abs(fz)) * (fz < 0 ? 0.3 : 1) * (powers.speed || 1);
+        // a dive gathers speed, a climb costs it, and it slows right down in its landing flare
+        target = riding.pace(running, WALK, RUN) * (running ? RUN : WALK) * Math.min(1, Math.abs(fz)) * (fz < 0 ? 0.3 : 1) * (powers.speed || 1) * diveBoost(tip) * (1 - 0.75 * riding.flare);
       }
-      if (fz > 0.05) {
-        const d = (fp ? 0 : 0.32) - pitch; // (0.32: the camera's usual tilt behind you is level flight)
-        const lean = THREE.MathUtils.clamp(Math.sign(d) * Math.max(0, Math.abs(d) - 0.05) * 1.5, -1, 1); // (+ looking up)
-        flyLift = lean * Math.max(0, speedNow) * 0.85;
-      }
+      if (fz > 0.05) flyLift = tip * Math.max(0, speedNow) * 0.85;
     } else if (cameraMode === 'follow' && !fp && !lockOn) {
       // Follow camera: left and right turn your body, forward and back walk the way you face,
       // and the camera swings round behind you
@@ -5234,7 +5246,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       yaw += wrapA(at + Math.PI - yaw) * Math.min(1, dt * 6);
     }
     // a heavy body: it takes a moment to get going and to stop (horses and dragons as before)
-    speedNow += (target - speedNow) * Math.min(1, dt * (riding?.riding ? 8 : target > speedNow ? (sprinting ? 2.5 : 4.5) : 7));
+    if (riding?.flying) speedNow = flightSpeed(speedNow, target, dt, riding.flare); // (a dragon has weight: it gathers and loses speed over seconds)
+    else speedNow += (target - speedNow) * Math.min(1, dt * (riding?.riding ? 8 : target > speedNow ? (sprinting ? 2.5 : 4.5) : 7));
     // the Slide key while running: you drop and slide on along the ground, slowing as you go
     if (slidePress && !slide && !feat && !climbing && !airborne && canParkour() && speedNow > WALK * 1.3 && fight.useStamina(COST.slide, t)) {
       slide = { t: 0, v: speedNow * 1.15, dx: move.x, dz: move.z }; autoWalk = false;
@@ -5450,6 +5463,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       avatar.updateMatrixWorld(true);
       const hipY = rig.legs?.[0]?.hip ? rig.legs[0].hip.getWorldPosition(v3).y - pos.y : bodyH * 0.5;
       avatar.position.y = pos.y + riding.saddle() - hipY + bodyH * 0.01;
+      tiltWithMount(riding.tilt());
       // legs down its sides and feet in the stirrups, fitted to your body (riding.js)
       avatar.updateMatrixWorld(true);
       seatRider(avatar, riding.animal());
@@ -5724,6 +5738,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (airborne || snapCam || swimming || riding?.riding || powers.fly || Math.abs(pos.y - camFootY) > 1.2) camFootY = pos.y;
     else camFootY += (pos.y - camFootY) * Math.min(1, dt * 9);
     const focus = new THREE.Vector3(pos.x, camFootY + bodyH * 0.8 + (riding?.saddle() || 0) * 0.85 + (helm?.eye || 0), pos.z);
+    // flying fast on a dragon the view widens a little (up to 8 degrees), so its speed is felt
+    const fovTo = feel.fov + (riding?.flying ? THREE.MathUtils.clamp((speedNow - 40) / 80, 0, 1) * 8 : 0);
+    if (camera.fov !== fovTo) { camera.fov = Math.abs(fovTo - camera.fov) < 0.05 ? fovTo : camera.fov + (fovTo - camera.fov) * Math.min(1, dt * 2); camera.updateProjectionMatrix(); }
     // locked on: the camera rises a little (and below, looks half way to the foe), so the foe is seen over you
     lockView += ((lockOn && !eyes ? 1 : 0) - lockView) * Math.min(1, dt * 5);
     if (lockView > 0.01) focus.y += bodyH * 0.35 * lockView;
@@ -6455,7 +6472,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugBeastClose(d = 25, air = 10) { const m = creatures.list.find((q) => q.kind.beast && !q.dead); if (!m) return null; m.x = pos.x + d; m.z = pos.z; m.air = air; m.heading = -Math.PI / 2; if (m.kind.beast.shape !== 'spirit') { m.mode = 'dive'; m.angry = true; } return true; },
     debugBeastMode(mode) { const m = creatures.list.find((q) => q.kind.beast && !q.dead); if (!m) return null; m.mode = mode; m.modeT = 0; m.angry = true; return true; },
     debugInteract() { interact(); },
-    debugRide() { return { mount: riding?.mount(), flying: !!riding?.flying, landing: !!riding?.landing, flyer: !!riding?.flyer(), breathing, y: pos.y, ground: groundAt(pos.x, pos.z) }; },
+    debugRide() { return { mount: riding?.mount(), flying: !!riding?.flying, landing: !!riding?.landing, flare: riding?.flare || 0, tilt: riding?.tilt() || null, fov: camera.fov, flyer: !!riding?.flyer(), breathing, y: pos.y, ground: groundAt(pos.x, pos.z) }; },
     debugHitBeast(dmg) { const m = creatures.list.find((q) => q.kind.beast && !q.dead); if (!m) return null; const r = creatures.hit(m, dmg, 'slash'); finishHit(m, r); return r ? { exp: r.exp, drops: r.drops } : { hp: m.hp }; },
     debugDragon: () => ({ c: riding?.companion(), sic: sicOn ? sicOn.kind.name : null, foe: lastFoe ? lastFoe.m.kind.name : null, mine: myFoe ? myFoe.m.kind.name : null, grudges: game?.character.grudges || null, cd: dragonCd, mountCd, packCd: { ...packCd }, pals: riding?.pals() || [] }),
     // for testing: hit the nearest monster as if with your own blow (your mount and companions join in)
