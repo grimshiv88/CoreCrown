@@ -12,6 +12,7 @@ const { TERMS_VERSION } = require('../public/js/data/terms.mjs');
 const servers = require('./servers');
 const { whoOf } = require('../public/js/data/servers.mjs');
 const limits = require('./limits');
+const { checkEmail } = require('./emailcheck');
 const scrypt = require('node:util').promisify(crypto.scrypt);
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -137,8 +138,6 @@ async function signUp({ email, password, username, country, birthdate, terms, se
   username = String(username || '').trim();
   password = String(password || '');
 
-  if (!email) return { error: 'Please enter your email. It gets your account back if you forget your password.' };
-  if (!EMAIL_RE.test(email) || email.toLowerCase().endsWith(NO_EMAIL)) return { error: 'Please enter a valid email address.' };
   if (password.length < 8) return { error: 'Your password needs at least 8 characters.' };
   if (!USERNAME_RE.test(username)) return { error: 'Usernames are 3 to 16 letters, numbers or underscores.' };
   if (checkText(username).words.length) return { error: 'Please choose a username without bad words.' };
@@ -146,6 +145,10 @@ async function signUp({ email, password, username, country, birthdate, terms, se
   if (born.error) return born;
   if (ageOf(born.date) < MIN_AGE) return { error: TOO_YOUNG, tooYoung: true };
   if (!terms || Number(terms) !== TERMS_VERSION) return { error: 'Please tick the box to accept the game\'s policies to make an account.' };
+  // a real email, checked with no code sent (made-up, throwaway, or a domain that takes no mail)
+  const real = await checkEmail(email);
+  if (real.error) return real;
+  email = real.email;
   // (only accounts that pass every check above count towards the limit from one address)
   const flood = await limits.hit('signup-ip', ip, limits.RULES.signupIp);
   if (flood.error) return flood;
@@ -203,7 +206,18 @@ async function signIn({ login, email, password }, ip = null) {
   await limits.clear('signin-fail', row.id);
   const way = row.twofa === 'app' && row.totp_secret ? 'app' : row.twofa === 'email' && mail.ready() && hasEmail(row.email) ? 'email' : null;
   if (way) return askSignInCode(row, way);
-  return { token: await newSession(row.id), account: await publicAccount(row), isNew: false };
+  return signedIn(row);
+}
+
+// A player whose email turns out not to be real (made before the check, or a domain that stopped
+// taking mail) still comes in: they are only asked to change it (data/emailcheck.mjs).
+async function signedIn(row) {
+  const account = await publicAccount(row);
+  if (hasEmail(row.email)) {
+    const real = await checkEmail(row.email).catch(() => ({ ok: true }));
+    if (real.error) account.emailProblem = real.error;
+  }
+  return { token: await newSession(row.id), account, isNew: false };
 }
 
 async function askSignInCode(row, way) {
@@ -233,7 +247,7 @@ async function signInCode({ ticket, code }) {
   if (r.error) { await limits.hit('signin-fail', row.id, limits.RULES.signinFail); return r; }
   await limits.clear('signin-fail', row.id);
   if (banned(row)) return { error: banned(row), banned: true };
-  return { token: await newSession(row.id), account: await publicAccount(row), isNew: false };
+  return signedIn(row);
 }
 
 // Lost the phone: send the sign-in code by email instead (only to a confirmed email)
@@ -316,8 +330,10 @@ async function verifyEmail({ ticket, code }, row = null) {
 // add an email (accounts from before it was required) or change it. Changing a real email needs the password.
 async function setEmail(row, { email, password }) {
   email = String(email || '').trim();
-  if (!EMAIL_RE.test(email) || email.toLowerCase().endsWith(NO_EMAIL)) return { error: 'Please enter a valid email address.' };
   if (hasEmail(row.email) && !(await checkPassword(password, row.password_hash))) return { error: 'Your password isn\'t right.' };
+  const real = await checkEmail(email);
+  if (real.error) return real;
+  email = real.email;
   if (email.toLowerCase() === row.email.toLowerCase()) return { error: 'That is already your email.' };
   if (await db.get('SELECT 1 FROM accounts WHERE lower(email) = lower(?) AND id != ?', email, row.id)) return { error: 'Another account already uses this email.' };
   const old = row.email, wasReal = hasEmail(old) && row.email_verified;

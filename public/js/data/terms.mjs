@@ -44,7 +44,7 @@ export const TERMS = [
     '• Keep your password to yourself. You are responsible for everything done on your account. We recommend turning on 2-step sign-in.',
     '• Do not share, sell, buy or lend accounts, characters, items or coins for real money or anything outside the game.',
     '• Your username must not contain bad words, hate, or the name of a real person you are pretending to be.',
-    '• You need a working email. It lets you get your account back, and carries 2-step sign-in codes if you turn them on.',
+    '• You need a real, working email: made-up addresses, throwaway email services and domains that can\'t receive mail are refused (no code is sent to check it). It lets you get your account back, and carries 2-step sign-in codes if you turn them on.',
     '• You can delete your account yourself at any time (see section 13).',
   ]],
   ['4. How to behave', [

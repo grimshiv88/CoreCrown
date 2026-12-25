@@ -12,6 +12,7 @@ import { moveToNewWorld } from './data/world-layout.mjs';
 import { checkBirthdate, ageOf, ageRules, MIN_AGE, TOO_YOUNG } from './data/birthdate.mjs';
 import { TERMS_VERSION } from './data/terms.mjs';
 import { checkText } from './data/social.mjs';
+import { checkEmailShape } from './data/emailcheck.mjs';
 import * as A from './data/artifacts.mjs';
 import * as WB from './data/worldbosses.mjs';
 import { FIRST_SERVER, isGender, whoFor, genderBlock } from './data/servers.mjs';
@@ -184,7 +185,6 @@ export const cloudSaves = () => !!cloud;
 const NO_EMAIL = '@no-email.local';
 const shownEmail = (email) => (email && email.endsWith(NO_EMAIL) ? '' : email);
 const realEmail = (a) => a.mail || shownEmail(a.email);
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 // Preview mode: no email is really sent. Each code is handed back as `previewCode` and shown on
 // screen instead, so every step can be tried. (The live game never does this.)
@@ -260,8 +260,6 @@ const preview = {
     const s = PREVIEW_SERVERS.find((x) => x.code === server) || previewServerFor(gender);
     if (genderBlock(s, gender)) throw new Error(genderBlock(s, gender));
     email = (email || '').trim(); username = username.trim();
-    if (!email) throw new Error('Please enter your email. It gets your account back if you forget your password.');
-    if (!EMAIL_RE.test(email) || email.toLowerCase().endsWith(NO_EMAIL)) throw new Error('Please enter a valid email address.');
     if (password.length < 8) throw new Error('Your password needs at least 8 characters.');
     if (!/^[A-Za-z0-9_]{3,16}$/.test(username)) throw new Error('Usernames are 3 to 16 letters, numbers or underscores.');
     if (checkText(username).words.length) throw new Error('Please choose a username without bad words.');
@@ -269,6 +267,9 @@ const preview = {
     if (born.error) throw new Error(born.error);
     if (ageOf(born.date) < MIN_AGE) throw new Error(TOO_YOUNG);
     if (Number(terms) !== TERMS_VERSION) throw new Error('Please tick the box to accept the game\'s policies to make an account.');
+    // a real email (the same check as the server's, without its DNS look-up and full throwaway list)
+    const real = checkEmailShape(email);
+    if (real.error) throw new Error(real.error);
     const list = this.accounts();
     if (this.emailTaken(email)) throw new Error('An account with this email already exists. Try signing in.');
     if (list.some((a) => a.username.toLowerCase() === username.toLowerCase())) throw new Error('That username is taken. Please choose another.');
@@ -297,7 +298,9 @@ const preview = {
   enter(acc, remember) {
     token.set(`preview:${acc.email}`, remember);
     if (moveToNewWorld(acc.character)) preview.save(preview.accounts().map((a) => (a.email === acc.email ? acc : a)), acc);
-    return { account: previewAccount(acc), isNew: false };
+    const account = previewAccount(acc), real = realEmail(acc) && checkEmailShape(realEmail(acc));
+    if (real?.error) account.emailProblem = real.error;
+    return { account, isNew: false };
   },
 };
 let pendingRemember = false;
@@ -423,7 +426,8 @@ export async function verifyEmail({ ticket = null, code }) {
 export async function setEmail(email, password = '') {
   email = String(email || '').trim();
   if (await isPreviewMode()) {
-    if (!EMAIL_RE.test(email) || email.toLowerCase().endsWith(NO_EMAIL)) throw new Error('Please enter a valid email address.');
+    const real = checkEmailShape(email);
+    if (real.error) throw new Error(real.error);
     const digest = await sha256(password);
     return updatePreviewAccount((acc) => {
       if (realEmail(acc) && acc.digest !== digest) throw new Error('Your password isn\'t right.');
