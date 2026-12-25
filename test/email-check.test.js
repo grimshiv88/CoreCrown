@@ -41,6 +41,10 @@ test('the shape of an address, made-up ones and typos are caught without asking 
 
 test('the server refuses throwaway services and domains that take no mail, and lets DNS faults through', async () => {
   emailcheck._setDns(fakeDns);
+  // (the 3 s DNS timeout's timer is unref'd so it never holds the server open; without a database
+  //  server running beside this test nothing else keeps Node alive while slow.org waits, and the test
+  //  was cancelled. This keeps it alive until the test is done.)
+  const hold = setInterval(() => {}, 1000);
   try {
     assert.ok((await emailcheck.checkEmail('ali@gmail.com')).ok);
     assert.ok((await emailcheck.checkEmail('ali@real-mail.org')).ok);
@@ -54,7 +58,7 @@ test('the server refuses throwaway services and domains that take no mail, and l
     // DNS not working at all (even gmail.com unknown): nothing is refused for it
     emailcheck._setDns({ resolveMx: async () => { throw err('ENOTFOUND'); }, resolve4: async () => { throw err('ENOTFOUND'); }, resolve6: async () => { throw err('ENOTFOUND'); } });
     assert.ok((await emailcheck.checkEmail('ali@nowhere-xyz.org')).ok);
-  } finally { emailcheck._setDns(null); }
+  } finally { emailcheck._setDns(null); clearInterval(hold); }
 });
 
 const skip = !process.env.DATABASE_URL && 'set DATABASE_URL to a test database';
