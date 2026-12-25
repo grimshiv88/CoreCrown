@@ -27,7 +27,7 @@ test('the same numbers as main, or a little noise, pass', () => {
 });
 
 test('a laggier change fails, and only warns when it was meant', () => {
-  const slow = report({ stand: { drawCalls: 520 }, ride: { hitches: 5 } });
+  const slow = report({ stand: { drawCalls: 600 }, ride: { hitches: 7 } });
   const v = judge(slow, report(), false);
   assert.ok(v.failed);
   assert.ok(bad(v).some((r) => r.includes('draw calls') && r.endsWith('FAIL')));

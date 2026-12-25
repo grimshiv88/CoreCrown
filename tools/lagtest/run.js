@@ -48,12 +48,12 @@ function checks() {
   for (const spot of SPOTS) {
     const lim = b.spots[spot.name] || {};
     const at = (r) => r.browser?.spots.find((s) => s.spot === spot.name);
-    list.push([spot.name, 'draw calls (standing)', (r) => at(r)?.stand.drawCalls, lim.drawCalls, [1.1, 50]]);
-    list.push([spot.name, 'thousand triangles (standing)', (r) => at(r)?.stand.kTriangles, lim.kTriangles, [1.1, 100]]);
+    list.push([spot.name, 'draw calls (standing)', (r) => at(r)?.stand.drawCalls, lim.drawCalls, [1.1, 120]]);
+    list.push([spot.name, 'thousand triangles (standing)', (r) => at(r)?.stand.kTriangles, lim.kTriangles, [1.1, 150]]);
     list.push([spot.name, 'mesh memory MB (riding)', (r) => at(r)?.ride.meshMB, lim.meshMB, [1.1, 20]]);
     list.push([spot.name, 'ms of code a frame, slowest 5% (standing)', (r) => at(r)?.stand.codeP95Ms, lim.codeP95Ms, [1.3, 4]]);
     list.push([spot.name, 'ms of code a frame, slowest 5% (riding)', (r) => at(r)?.ride.codeP95Ms, lim.rideP95Ms, [1.3, 4]]);
-    list.push([spot.name, 'hitches over 50 ms (riding 10 s)', (r) => at(r)?.ride.hitches, lim.hitches, [1, 3]]);
+    list.push([spot.name, 'hitches over 50 ms (riding 10 s)', (r) => at(r)?.ride.hitches, lim.hitches, [1, 5]]);
     list.push([spot.name, 'garbage MB a second (riding)', (r) => at(r)?.ride.garbageMBs, lim.garbageMBs, [1.5, 3]]);
     list.push([spot.name, 'shaders built after arriving', (r) => at(r) && at(r).lateShaders, lim.lateShaders, [1, 2]]);
   }

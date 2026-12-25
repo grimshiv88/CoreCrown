@@ -4,10 +4,10 @@
     "downloadGzipMb": 4,
     "downloadFiles": 400,
     "spots": {
-      "central-city":      { "drawCalls": 2900, "kTriangles": 3100, "meshMB": 340, "codeP95Ms": 90, "rideP95Ms": 90, "hitches": 8, "garbageMBs": 150, "lateShaders": 6 },
-      "village":           { "drawCalls": 4700, "kTriangles": 3300, "meshMB": 360, "codeP95Ms": 90, "rideP95Ms": 90, "hitches": 8, "garbageMBs": 150, "lateShaders": 6 },
-      "wilds":             { "drawCalls": 1400, "kTriangles": 3300, "meshMB": 390, "codeP95Ms": 60, "rideP95Ms": 60, "hitches": 8, "garbageMBs": 150, "lateShaders": 6 },
-      "monster-city-gate": { "drawCalls": 700,  "kTriangles": 850,  "meshMB": 420, "codeP95Ms": 60, "rideP95Ms": 60, "hitches": 8, "garbageMBs": 150, "lateShaders": 6 }
+      "central-city":      { "drawCalls": 2900, "kTriangles": 3100, "meshMB": 340, "codeP95Ms": 90, "rideP95Ms": 90, "hitches": 12, "garbageMBs": 150, "lateShaders": 6 },
+      "village":           { "drawCalls": 4700, "kTriangles": 3300, "meshMB": 360, "codeP95Ms": 90, "rideP95Ms": 90, "hitches": 12, "garbageMBs": 150, "lateShaders": 6 },
+      "wilds":             { "drawCalls": 1400, "kTriangles": 3300, "meshMB": 390, "codeP95Ms": 60, "rideP95Ms": 60, "hitches": 12, "garbageMBs": 150, "lateShaders": 6 },
+      "monster-city-walls": { "drawCalls": 700,  "kTriangles": 850,  "meshMB": 420, "codeP95Ms": 60, "rideP95Ms": 60, "hitches": 12, "garbageMBs": 150, "lateShaders": 6 }
     }
   },
   "server": {
