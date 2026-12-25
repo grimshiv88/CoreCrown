@@ -187,7 +187,7 @@ export const keptOut = (kind, m) => !(kind.royal || kind.sea || kind.beast || (k
   || m.practice || m.farm || m.pen || m.depth || m.ghost || m.site === 'ascent');
 
 // `groundAt(x, z, fromY)` is where feet rest (the drawn ground, and built floors); monsters walk on it as players do
-export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, isNight = () => false, sight = () => 1, onAmbush, groundAt = null, blockedAt = null, pushOut = null, onCrash = null, onBeast = null, onSnare = null, getOthers = () => [], onNet = null, onReach = null, onSpill = null, onHitAlly = null }) {
+export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, isNight = () => false, sight = () => 1, onAmbush, groundAt = null, blockedAt = null, pushOut = null, onCrash = null, onBeast = null, onSnare = null, getOthers = () => [], onNet = null, onReach = null, onSpill = null, onHitAlly = null, steer = null }) {
 
   // Is something solid (a wall, fence, tree, rock) in the way of `m` stepping to (nx, nz)? Checks
   // its body and its nose, so long animals don't push their heads into walls. Gives back what it hit.
@@ -1286,7 +1286,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     if (L.asleep) { if (!night) wakeFolk(m); return 0; }
     const goal = night && L.bed && !m.angry ? L.bed : L.spots[L.i ??= Math.floor(Math.random() * L.spots.length)]; // (once roused, nobody goes to bed)
     const dx = goal.x - m.x, dz = goal.z - m.z;
-    if (Math.hypot(dx, dz) > 0.9 && !(m.stuck > 3)) { L.want = Math.atan2(dx, dz); return m.speed * 0.4; }
+    if (Math.hypot(dx, dz) > 0.9 && !(m.stuck > 3)) { L.want = Math.atan2(dx, dz); L.goal = goal; return m.speed * 0.4; }
     m.stuck = 0;
     if (goal === L.bed) {
       L.asleep = true; m.noHit = true; m.body.visible = false; m.tag.sprite.visible = false;
@@ -1436,6 +1436,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       const stalk = !chase && !m.post && m.angry && !p.dead && !hidden && dist < STALK;
       const baited = m.kind.animal || m.lure ? lureMove(m, dt, p, dist, dx, dz) : -1;
       let want = m.heading;
+      let gx = null, gz = 0; // (where it is making for, when it is: the walk map finds the way there)
       if (m.inZone) {
         m.state = 'wander';
         const out = outsideZone(m.inZone, m.x, m.z);
@@ -1448,12 +1449,12 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
         m.state = 'stalk';
         want = Math.atan2(dx, dz);
         speed = m.speed * 0.5;
+        gx = m.x + dx; gz = m.z + dz;
       } else if (chase) {
         m.state = 'chase';
         want = Math.atan2(dx, dz);
         const reach = m.radius + p.radius + 0.6;
-        if (dist > reach) speed = m.speed * 1.25;
-        else m.heading = want; // (face who it strikes)
+        if (dist > reach) { speed = m.speed * 1.25; gx = m.x + dx; gz = m.z + dz; } else m.heading = want; // (face who it strikes)
         m.attackCd -= dt;
         if (dist <= reach + 0.3 && m.attackCd <= 0 && !(m.stun > 0) && (other || !overHead(m, p))) {
           m.attackCd = 1.6;
@@ -1463,21 +1464,31 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
         // back to its post, then it stands facing the way in
         m.state = 'wander';
         const hx = m.post.x - m.x, hz = m.post.z - m.z, hd = Math.hypot(hx, hz);
-        if (hd > 0.8) { want = Math.atan2(hx, hz); speed = Math.min(m.speed * 0.8, hd * 2); } else turnTo(m, m.guard.heading, 3, dt);
+        if (hd > 0.8) { want = Math.atan2(hx, hz); speed = Math.min(m.speed * 0.8, hd * 2); gx = m.post.x; gz = m.post.z; } else turnTo(m, m.guard.heading, 3, dt);
       } else if (m.life) {
         // one of a village's folk going about its day (see folkLife)
         m.state = 'wander';
         speed = folkLife(m, dt, night);
         want = m.life.want ?? m.heading;
+        if (speed > 0) { gx = m.life.goal.x; gz = m.life.goal.z; }
       } else if (m.leash && Math.hypot(m.leash.x - m.x, m.leash.z - m.z) > m.leash.r) {
         // (monsters attacking a town keep close to it: back they go)
         m.state = 'wander';
         want = Math.atan2(m.leash.x - m.x, m.leash.z - m.z);
         speed = m.speed * 0.6;
+        gx = m.leash.x; gz = m.leash.z;
       } else {
         m.state = 'wander';
         speed = roam(m, dt);
         want = m.roam.want;
+        if (speed > 0) { gx = m.roam.tx; gz = m.roam.tz; }
+      }
+      // round walls and buildings by the walk map (pathing.js) where there is one, rather than
+      // straight at the goal; on a tower's or a castle's floors, underground, in the sea and in
+      // the air it walks as before
+      if (speed > 0 && gx !== null && steer && m.floorY == null && !m.storey && !m.depth && !m.kind.sea && !m.kind.beast && !m.ghost) {
+        const h = steer(m, gx, gz, t);
+        if (h !== null) want = h;
       }
       // frost slows a monster to half speed for a while (soaked: three quarters; data/ailments.mjs)
       if (m.slow > 0) { m.slow -= dt; speed *= m.slowBy ?? 0.5; }

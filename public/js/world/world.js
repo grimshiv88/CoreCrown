@@ -29,6 +29,7 @@ import { buildInterior } from './interiors.js';
 import { mayEnterCastle, castleDay } from '../data/interiors.mjs';
 import { buildCave } from './caves.js';
 import { createCreatures, KINDS, monsterHit, gapShrink, GOBLIN_LINE } from './creatures.js';
+import { createPathing } from './pathing.js';
 import { buildMobVillage } from './mobvillage.js';
 import { startWalkBuild } from './buildwalk.js';
 import { startBridgeBuild } from './bridgebuild.js';
@@ -1366,7 +1367,22 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const REACH_UP = 0.6; // (how far above its own head a monster can still strike)
   const aloftMe = () => !!riding?.flying || (!!powers.fly && airborne && !inside && !depth && !riding?.riding);
   function aboveReach(m, feetY) { return !m.kind.beast && !m.kind.ranged && feetY > m.y + m.height + REACH_UP; }
+  // The walk map round you (pathing.js, by Recast Navigation): monsters and townsfolk find their way
+  // round walls and buildings with it. Ground is open where a body could stand: not in water, and
+  // not inside anything solid (blockedAt, at the height of the ground there). Whatever is put up or
+  // taken away (land.js colliders) has its squares built again.
+  const tmpOpen = {};
+  const pathing = createPathing({
+    openAt(x, z) {
+      const s = sample(x, z, tmpOpen);
+      if (s.h <= s.water + 0.2) return null;
+      const y = groundAt(x, z, -Infinity);
+      return blockedAt(x, z, 0.15, y) ? null : y;
+    },
+  });
+  colliders.watch((x, z, r) => pathing.changed(x, z, r));
   creatures = createCreatures(scene, {
+    steer: (m, gx, gz, t) => pathing.steer(m, m.x, m.y, m.z, gx, gz, t),
     // other players close by, and what is sent to them about the monsters (see creatures.js)
     getOthers: () => others.spots(),
     onHitAlly: (m, s) => (s.caravan ? caravans.hurt(s, m) : s.townSoldier ? breakMarch.hurt(s, m) : host.hurt(s, m)), // (a caravan's wagon or guard, a town's soldier, or a Soulbinder's soldier)
@@ -5603,6 +5619,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     } else if (depth?.built.open) land.update(pos.x, pos.z);
     land.animate(t);
     for (const k of skyCards.values()) { k.card.group.visible = !inside && !depth && Math.hypot(pos.x - k.place.x, pos.z - k.place.z) < 1500; if (k.card.group.visible) k.card.update(t, 42); }
+    pathing.update(pos.x, pos.z, !!depth || !!inside);
     creatures.update(dt, t);
     raids?.tick(dt); townChatter(dt);
     worldBosses.tick(dt, t);
@@ -5810,7 +5827,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     sun.position.copy(pos).addScaledVector(lightDir, 120);
     sun.target.position.copy(pos);
     const castleOpen = mayEnterCastle(castleAccess);
-    for (const s of sites) s.built?.update?.(t, pos, blockedAt, castleOpen);
+    for (const s of sites) s.built?.update?.(t, pos, blockedAt, castleOpen, pathing.steer);
     // a Ceremony: the townsfolk gather round the shrine while you stand there for yours, and while
     // a new card (yours or anyone's) is fresh in the sky over it
     if (t - gatherAt > 1) {
@@ -6445,6 +6462,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugStrike() { const m = creatures.list.filter((q) => !q.dead && q.hp > 0 && !q.farm).sort((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) - Math.hypot(b.x - pos.x, b.z - pos.z))[0]; if (!m) return null; finishHit(m, creatures.hit(m, 1, 'slash'), { unarmed: true }); return { name: m.kind.name, hp: m.hp, x: m.x, z: m.z }; },
     // for testing pets: the creatures themselves, the fallen pet's countdown, and setting your pet on a foe
     debugCreatures: () => creatures,
+    debugPathing: () => pathing,
     debugPet: (foe) => { if (foe) sicOn = foe; return { down: petDown && { ...petDown }, sic: sicOn ? sicOn.kind.name : null }; },
     debugSpawnAnimal(id, dx = 0, dz = 6) { return creatures.spawnAt(`a_${id}`, 1, pos.x + dx, pos.z + dz, { keep: true }); },
     debugSpawnSea(id, dx = 0, dz = 12, level = 20, extra = {}) { const m = creatures.spawnAt(`s_${id}`, level, pos.x + dx, pos.z + dz, extra); return m && { hp: m.maxHp, atk: m.atk, y: m.y }; },
@@ -6466,6 +6484,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugHitMe() { const m = creatures.list.filter((q) => !q.dead && q.angry).sort((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) - Math.hypot(b.x - pos.x, b.z - pos.z))[0]; if (m) creatures.debugHitPlayer(m); return !!m; },
     debugFoeStrike() { const m = creatures.list.filter((q) => !q.dead && q.angry).sort((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) - Math.hypot(b.x - pos.x, b.z - pos.z))[0]; if (m) creatures.debugBlow(m); return !!m; },
     debugFight: () => ({ held: held('guard'), can: canGuard(), win: !!windowOpen?.(), stopped: [...stoppedFor], keys: [...keys], dead, child: !!game?.character.child, guardUp, guardWith, parryOk, flinchT, stamina: fight.stamina, hp: game?.character.hp, heading, foes: creatures.list.filter((m) => !m.dead && m.angry).map((m) => ({ k: m.kindId, d: Math.hypot(m.x - pos.x, m.z - pos.z), stun: m.stun || 0, flinch: !!m.flinch, blow: !!m.blow })) }),
+    debugWall(x0, z0, x1, z1, r = 0.5) { const list = []; const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / r); for (let i = 0; i <= n; i++) list.push({ x: x0 + (x1 - x0) * i / n, z: z0 + (z1 - z0) * i / n, r, kind: "wall" }); colliders.add(list); return list.length; },
     debugSolids: (r = 10) => colliders.near(pos.x, pos.z, r).map((e) => ({ x: e.x, z: e.z, y: e.y, r: e.r, h: e.height, kind: e.kind, step: !!e.step, cam: !!e.camOnly })),
     debugMoves: () => ({ stamina: Math.round(fight.stamina), sprinting, climbing, slipping, feat: feat?.kind || null, slide: !!slide, lean: Math.round(lean * 100) / 100, speed: Math.round(speedNow * 10) / 10, prompt: promptWas }),
     debugTeleport(x, z) { pos.set(x, groundAt(x, z, 1e4), z); snapCam = true; updateSites(x, z); husbandry.updateFarms(x, z); land.update(x, z, Infinity); },

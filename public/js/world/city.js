@@ -746,7 +746,8 @@ export function* buildCitySteps(place, opts = {}) {
       }
     });
   };
-  function walkFolk(t, you, blocked) {
+  // (`steer`: the walk map's way round houses and walls, pathing.js, where it has one)
+  function walkFolk(t, you, blocked, steer) {
     const dt = lastT === null ? 0 : Math.min(0.1, t - lastT);
     lastT = t;
     for (const w of walkers) {
@@ -779,7 +780,9 @@ export function* buildCitySteps(place, opts = {}) {
         } else {
           speed = w.slot || w.away ? 1.6 : 1.1;
           const step = Math.min(d, speed * dt);
-          const nx = b.position.x + (dx / d) * step, nz = b.position.z + (dz / d) * step;
+          const h = steer?.(w, cx + b.position.x, undefined, cz + b.position.z, cx + w.tx, cz + w.tz, t) ?? null;
+          w.head = h ?? Math.atan2(dx, dz);
+          const nx = b.position.x + Math.sin(w.head) * step, nz = b.position.z + Math.cos(w.head) * step;
           // people are solid: wait for you to step aside, and turn back from a wall
           if (you && Math.hypot(cx + nx - you.x, cz + nz - you.z) < 0.75) { speed = 0; w.wait = 0.5; }
           else if (blocked?.(cx + nx, cz + nz, 0.28)) { speed = 0; if (!w.slot && !w.away) { w.tx = b.position.x; w.tz = b.position.z; } }
@@ -790,7 +793,7 @@ export function* buildCitySteps(place, opts = {}) {
           }
         }
         if (speed) {
-          const want = Math.atan2(dx, dz);
+          const want = w.head;
           b.rotation.y += Math.atan2(Math.sin(want - b.rotation.y), Math.cos(want - b.rotation.y)) * Math.min(1, dt * 6);
           w.npc.x = cx + b.position.x; w.npc.z = cz + b.position.z;
         }
@@ -929,12 +932,12 @@ export function* buildCitySteps(place, opts = {}) {
   const glow = decorate(g, S, cx, cz, solid);
   let detailAt = -1;
   // castleOpen: the castle lets you in today (its guards open the great doors for you)
-  const update = (t, you, blocked, castleOpen) => {
+  const update = (t, you, blocked, castleOpen, steer) => {
     centre.update?.(t);
     if (you && t - detailAt > 0.5) { detailAt = t; showDetail(fixed, you.x, you.z, detailFar(), CELL_FAR); showDetail(market, you.x, you.z, detailFar(), CELL_FAR); doors.lod(you, detailFar() + 20); for (const sg of saleSigns.values()) sg.lod(you, detailFar()); }
     doors.update(you, t);
     for (const b of guards) if (isShown(b)) animateCharacter(b, t, 0);
-    walkFolk(t, you, blocked);
+    walkFolk(t, you, blocked, steer);
     for (const b of bridges) b.update();
     castle?.update(t, you, castleOpen);
     colosseum?.update(t);
