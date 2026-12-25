@@ -391,12 +391,14 @@ export function makeColliderGrid() {
   const cell = 8;
   const grid = new Map();
   const key = (cx, cz) => cx * 100003 + cz;
+  let told = null; // (who wants to hear of each thing put up or taken away: the walk map, pathing.js)
   return {
     add(list) {
       for (const t of list) {
         const k = key(Math.floor(t.x / cell), Math.floor(t.z / cell));
         if (!grid.has(k)) grid.set(k, []);
         grid.get(k).push(t);
+        told?.(t.x, t.z, t.r);
       }
     },
     remove(list) {
@@ -404,9 +406,11 @@ export function makeColliderGrid() {
         const arr = grid.get(key(Math.floor(t.x / cell), Math.floor(t.z / cell)));
         if (!arr) continue;
         const i = arr.indexOf(t);
-        if (i >= 0) arr.splice(i, 1);
+        if (i >= 0) { arr.splice(i, 1); told?.(t.x, t.z, t.r); }
       }
     },
+    // `fn(x, z, r)` is told of everything added or removed from now on
+    watch(fn) { told = fn; },
     // everything whose centre is within `r` of (x, z)
     near(x, z, r) {
       const out = [];
