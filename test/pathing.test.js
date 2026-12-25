@@ -61,3 +61,17 @@ test('a wall put up later is walked round once its squares are built again', asy
   nav.steer(round, 0, 0, -5, 0, 5, 0);
   assert.ok(round.nav.pts.length > 2 && round.nav.pts.some((p) => p.x > 25), 'now round the end of the wall');
 });
+
+test('a big body is led round the end of a wall, not through a gap only a small one fits', async () => {
+  // the wall across z = 0 again, with a 2 m gap at x = 0, a gate's width
+  const gapped = (x, z) => wallAt(x, z) && Math.abs(x) > 1;
+  const nav = createPathing({ openAt: (x, z) => (gapped(x, z) ? null : 0), load: async () => lib, worker: null });
+  nav.update(0, 0);
+  for (let i = 0; i < 50 && !nav.ready; i++) { await new Promise((r) => setTimeout(r, 20)); nav.update(0, 0); }
+  for (let i = 0; i < 2000; i++) nav.update(0, 0);
+  const small = {}, big = {};
+  nav.steer(small, 0, 0, -5, 0, 5, 0, 0.4);
+  nav.steer(big, 0, 0, -5, 0, 5, 0, 1.5);
+  assert.ok(small.nav.pts.every((p) => Math.abs(p.x) < 0.5), 'an everyday body goes straight through the gap');
+  assert.ok(big.nav.pts.some((p) => p.x > 26), 'a giant goes round the end of the wall');
+});
