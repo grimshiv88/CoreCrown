@@ -25,6 +25,7 @@ import { ITEMS } from '../data/items.mjs';
 import { buildAnimal, animateAnimal, lieDown } from './animalbody.js';
 import { BEASTS } from '../data/beasts.mjs';
 import { buildBeast, animateBeast, makeBreath } from './beasts.js';
+import { LAUNCH_VY, LAUNCH_S, flareSink, flareAt, flightPose, settlePose } from '../data/flightfeel.mjs';
 import { keyName, codeFor } from '../data/controls.mjs';
 import { petOf, petStats, tintAll } from '../data/pets.mjs';
 import { inTower } from '../data/ascent.mjs';
@@ -124,7 +125,7 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     root.position.set(x, groundAt(x, z), z);
     root.rotation.y = heading;
     scene.add(root);
-    const o = { item, id, a: { name: def.name }, m: paced(id, st.speed), root, x, z, heading, saddle: (B.y0 + bh * 0.98 + 0.1) * k, seatZ: seatZ * k, k, come: false, beast: true, air: 0, reach: def.len * k * 0.3 + 2.5, pet, fed: lastFed(item) };
+    const o = { item, id, a: { name: def.name }, m: paced(id, st.speed), root, x, z, heading, saddle: (B.y0 + bh * 0.98 + 0.1) * k, seatZ: seatZ * k, k, come: false, beast: true, air: 0, reach: def.len * k * 0.3 + 2.5, pet, fed: lastFed(item), feel: {} };
     // (the camera keeps out of all the room its wings take: beating up, beating down, folded back)
     const W = B.wings;
     o.cam = camBox(B.beast, [
@@ -420,7 +421,12 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
       horse.root.position.set(p.x, p.y, p.z);
       horse.root.rotation.y = horse.heading;
       if (horse.beast) horse.lunge = Math.max(0, (horse.lunge || 0) - dt);
-      if (horse.beast) animateBeast(horse.root, t, { ...strikeLook(horse), lunge: horse.lunge, air: flying ? 6 : 0, speed: flying ? 0 : speed, bank: flying ? Math.max(-0.5, Math.min(0.5, -turn / Math.max(dt, 0.001) * 0.25)) : 0, pitch: flying ? Math.max(-0.35, Math.min(0.35, -(horse.vy || 0) * 0.02)) : 0 });
+      if (horse.beast) {
+        // in the air it banks, noses up and down, beats or glides from how it really moves (flightfeel.mjs)
+        const pose = flying ? flightPose(horse.feel, { v: step / Math.max(dt, 1e-3), vy: horse.vyNow || 0, om: turn / Math.max(dt, 1e-3), launch: horse.launch, flare: horse.flare, t }, dt) : settlePose(horse.feel, dt);
+        horse.settle = Math.max(0, (horse.settle || 0) - dt);
+        animateBeast(horse.root, t, { ...strikeLook(horse), ...pose, lunge: horse.lunge, air: flying ? 6 : 0, speed: flying ? 0 : speed, dt, ridden: true, flare: flying ? horse.flare : 0, settle: horse.settle });
+      }
       else animateAnimal(horse.root, t, airborne ? horse.m.walk : speed);
       return;
     }
@@ -599,15 +605,26 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
   let wetSaid = 0;
   function fly(dt, up, down, ground, y, lift = 0, canLand = true) {
     if (!riding || !horse.beast) return y;
-    if (up && !flying) { flying = true; landing = false; say(`Your ${horse.a.name.toLowerCase()} spreads its wings and leaps into the sky!`, 'exp'); }
+    if (up && !flying) {
+      // a leap: it springs up off its legs, then beats hard for a moment to climb away
+      flying = true; landing = false; horse.vy = LAUNCH_VY; horse.launch = LAUNCH_S; horse.flare = 0; horse.feel = {};
+      say(`Your ${horse.a.name.toLowerCase()} spreads its wings and leaps into the sky!`, 'exp');
+    }
     if (!flying) return ground;
     if (up) landing = false;
+    horse.launch = Math.max(0, (horse.launch || 0) - dt);
     const descend = down || landing;
-    const want = up ? 18 : down ? -22 : landing ? -14 : 0;
+    const want = horse.launch > 0 ? 24 : up ? 18 : down ? -22 : landing ? -14 : 0;
     horse.vy = (horse.vy || 0) + (want - (horse.vy || 0)) * Math.min(1, dt * 3);
-    let ny = Math.min(ground + 600, y + (horse.vy + (landing ? Math.min(0, lift) : lift)) * dt);
+    let v = horse.vy + (landing ? Math.min(0, lift) : lift);
+    // the flare: coming down to land, the nearer the ground the slower it sinks, so it touches down softly
+    const flare = descend && canLand ? flareAt(y - ground) : 0;
+    if (flare > 0) v = Math.max(v, flareSink(y - ground));
+    horse.flare = (horse.flare || 0) + (flare - (horse.flare || 0)) * Math.min(1, dt * 6);
+    let ny = Math.min(ground + 600, y + v * dt);
+    horse.vyNow = (ny - y) / Math.max(dt, 1e-3);
     if (descend && canLand && ny <= ground + 0.4) {
-      ny = ground; flying = false; landing = false; horse.vy = 0;
+      ny = ground; flying = false; landing = false; horse.vy = 0; horse.flare = 0; horse.launch = 0; horse.settle = 0.6;
       say(`You land. ${onOffKey()} gets you off`, 'note');
     } else if (descend && canLand) ny = Math.max(ny, ground);
     else if (ny < ground + 2) {
@@ -644,6 +661,15 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     get riding() { return riding; },
     get flying() { return riding && flying; },
     get landing() { return riding && flying && landing; },
+    // 0..1, how far into its landing flare it is (it slows down for the touch-down)
+    get flare() { return riding && flying ? horse.flare || 0 : 0; },
+    // how its body is tilted and lifted under you right now, so you tilt with it in the saddle:
+    // pitch and bank (rad), the height of the point it tilts about and how far it bobs (m, above its feet)
+    tilt() {
+      if (!riding || !horse.beast) return null;
+      const B = horse.root.userData.beast, k = horse.root.scale.y;
+      return { pitch: B.beast.rotation.x, bank: B.beast.rotation.z, pivot: B.y0 * k, bob: (B.beast.position.y - B.y0) * k };
+    },
     // a dragon or wyvern (it flies)
     flyer: () => !!(riding && horse.beast),
     // how much faster than on foot: walking and running
