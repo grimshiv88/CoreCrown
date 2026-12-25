@@ -1383,7 +1383,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   });
   colliders.watch((x, z, r) => pathing.changed(x, z, r));
   creatures = createCreatures(scene, {
-    steer: (m, gx, gz, t) => pathing.steer(m, m.x, m.y, m.z, gx, gz, t),
+    steer: (m, gx, gz, t) => pathing.steer(m, m.x, m.y, m.z, gx, gz, t, m.radius),
     // other players close by, and what is sent to them about the monsters (see creatures.js)
     getOthers: () => others.spots(),
     onHitAlly: (m, s) => (s.caravan ? caravans.hurt(s, m) : s.townSoldier ? breakMarch.hurt(s, m) : host.hurt(s, m)), // (a caravan's wagon or guard, a town's soldier, or a Soulbinder's soldier)

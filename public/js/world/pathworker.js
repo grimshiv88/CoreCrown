@@ -7,5 +7,5 @@ self.onmessage = async ({ data }) => {
   if (!lib) await ready;
   let bytes = null;
   try { bytes = tileBytes(lib, data); } catch { bytes = null; }
-  self.postMessage({ key: data.key, gen: data.gen, bytes }, bytes ? [bytes.buffer] : []);
+  self.postMessage({ key: data.key, gen: data.gen, size: data.size, bytes }, bytes ? [bytes.buffer] : []);
 };

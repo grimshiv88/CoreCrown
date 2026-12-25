@@ -40,7 +40,7 @@ const RECAST = {
   walkableSlopeAngle: 45, // (footing.mjs STEEP: 45° and over is a cliff)
   walkableHeight: Math.ceil(1.6 / CH),
   walkableClimb: Math.floor(0.6 / CH), // (a step or a porch, not a wall)
-  walkableRadius: 1, // (the holes are already as wide as the walls: see openAt)
+  walkableRadius: 1, // (and the holes already reach past the walls by up to SAMPLE: see geometry)
   maxEdgeLen: Math.round(12 / CS),
   maxSimplificationError: 1.3,
   minRegionArea: 6,
@@ -49,7 +49,13 @@ const RECAST = {
   detailSampleDist: 6,
   detailSampleMaxError: 1,
 };
-const BORDER = (RECAST.walkableRadius + 3) * CS; // (Recast's own padding round a square)
+// Two maps from the same look at the ground: one for bodies of everyday size, and one for the big
+// ones (a giant, a troll, an evolved monster lord) that keeps ROOM m clear of every wall, so a big
+// body is never led into a gap only a small one fits through
+const BIG = 0.8; // m: a body of a wider radius than this uses the big map
+const ROOM = 1.2; // m the big map keeps clear of walls (the holes already give everyday bodies their room)
+const SIZES = [RECAST, { ...RECAST, walkableRadius: Math.ceil(ROOM / CS) }];
+const BORDER = (SIZES[1].walkableRadius + 3) * CS; // (Recast's own padding round a square, the wider one)
 const HALF = { x: 3, y: 6, z: 3 }; // how far off the map a start or goal may be and still be found on it
 
 // `openAt(x, z)`: the height of the ground a body could stand on at (x, z), or null where it can't
@@ -58,8 +64,8 @@ const HALF = { x: 3, y: 6, z: 3 }; // how far off the map a start or goal may be
 export function createPathing({ openAt, load = () => import('../../vendor/recast-navigation.mjs'), worker = () => new Worker(new URL('./pathworker.js', import.meta.url), { type: 'module' }) }) {
   let R = null, loading = false, tile = null; // the library, and pathtile.mjs for building on the page
   let builder = null, onPage = !worker;
-  let mesh = null, query = null, orig = null, bounds = null, gen = 0;
-  const tiles = new Map(); // key(tx, tz) → { x, z, ref, changed } (ref 0: being built, or nothing walkable in it)
+  let maps = null, orig = null, bounds = null, gen = 0; // maps[size]: { mesh, query }
+  const tiles = new Map(); // key(tx, tz) → { x, z, refs: [per size], changed } (ref 0: being built, or nothing walkable in it)
   let flying = 0, queries = 0;
   const key = (tx, tz) => tx * 4096 + tz; // (a number, not a string: asked for every walker every frame)
   const stats = { built: 0, lookMs: 0, addMs: 0 };
@@ -69,15 +75,18 @@ export function createPathing({ openAt, load = () => import('../../vendor/recast
     const half = (SPAN / 2) * TILE;
     orig = { x: Math.floor(x / TILE) * TILE - half, y: -2000, z: Math.floor(z / TILE) * TILE - half };
     bounds = [[orig.x, orig.y, orig.z], [orig.x + SPAN * TILE, 6000, orig.z + SPAN * TILE]];
-    mesh = new R.NavMesh();
-    // up to 512 squares at once (KEEP 7 holds 225), 8,192 shapes each
-    const params = R.NavMeshParams.create({ orig: { ...orig }, tileWidth: TILE, tileHeight: TILE, maxTiles: 512, maxPolys: 1 << 13 });
-    if (!mesh.initTiled(params)) { mesh.destroy(); mesh = null; return; }
-    query = new R.NavMeshQuery(mesh);
+    maps = SIZES.map(() => {
+      const mesh = new R.NavMesh();
+      // up to 512 squares at once (KEEP 7 holds 225), 8,192 shapes each
+      const params = R.NavMeshParams.create({ orig: { ...orig }, tileWidth: TILE, tileHeight: TILE, maxTiles: 512, maxPolys: 1 << 13 });
+      if (!mesh.initTiled(params)) { mesh.destroy(); return null; }
+      return { mesh, query: new R.NavMeshQuery(mesh) };
+    });
+    if (maps.includes(null)) clear();
   }
   function clear() {
-    query?.destroy(); mesh?.destroy();
-    query = null; mesh = null; tiles.clear(); look = null;
+    for (const m of maps || []) { m?.query.destroy(); m?.mesh.destroy(); }
+    maps = null; tiles.clear(); look = null;
     gen++; flying = 0; // (squares still in the worker are thrown away when they come back)
   }
 
@@ -88,7 +97,7 @@ export function createPathing({ openAt, load = () => import('../../vendor/recast
   let look = null;
   function begin(tx, tz) {
     const k = key(tx, tz);
-    const t = tiles.get(k) || { x: tx, z: tz, ref: 0 };
+    const t = tiles.get(k) || { x: tx, z: tz, refs: SIZES.map(() => 0) };
     t.changed = 0;
     tiles.set(k, t);
     const pad = BORDER + SAMPLE, n = Math.ceil((TILE + pad * 2) / SAMPLE) + 1;
@@ -119,35 +128,38 @@ export function createPathing({ openAt, load = () => import('../../vendor/recast
     const idx = new Uint32Array(tri);
     // (Recast keeps heights in 8,191 steps of CH, so a square's box hugs its own ground)
     const bmin = [orig.x + L.tx * TILE, L.lo - 2, orig.z + L.tz * TILE], bmax = [bmin[0] + TILE, L.hi + 4, bmin[2] + TILE];
-    const job = { key: L.k, gen, tx: L.tx, tz: L.tz, bmin, bmax, recast: RECAST, bounds, pos, idx };
-    if (onPage) { put(L.k, gen, tile.tileBytes(R, job)); return; }
-    flying++;
-    builder.postMessage(job, [pos.buffer, idx.buffer]);
+    SIZES.forEach((recast, size) => {
+      const job = { key: L.k, gen, size, tx: L.tx, tz: L.tz, bmin, bmax, recast, bounds, pos, idx };
+      if (onPage) { put(L.k, gen, size, tile.tileBytes(R, job)); return; }
+      flying++;
+      builder.postMessage(job, size === SIZES.length - 1 ? [pos.buffer, idx.buffer] : []); // (copied for all but the last)
+    });
   }
   // a finished square from the worker (or the page): into the map, unless the map has started
   // again since, or you have gone far from it
-  function put(k, g, bytes) {
+  function put(k, g, size, bytes) {
     const t = tiles.get(k);
     if (g !== gen || !t) return;
-    unref(t);
+    unrefOne(t, size);
     if (!bytes) return;
     const t0 = performance.now();
     const data = new R.UnsignedCharArray();
     data.copy(bytes);
-    const added = mesh.addTile(data, R.Detour.DT_TILE_FREE_DATA, 0); // (the map owns the bytes now)
+    const added = maps[size].mesh.addTile(data, R.Detour.DT_TILE_FREE_DATA, 0); // (the map owns the bytes now)
     if (R.statusFailed(added.status)) data.destroy();
-    else t.ref = added.tileRef;
+    else t.refs[size] = added.tileRef;
     stats.built++;
     stats.addMs += performance.now() - t0;
   }
-  function unref(t) {
-    if (t.ref) mesh.removeTile(t.ref);
-    t.ref = 0;
+  function unrefOne(t, size) {
+    if (t.refs[size]) maps[size].mesh.removeTile(t.refs[size]);
+    t.refs[size] = 0;
   }
+  function unref(t) { for (let s = 0; s < SIZES.length; s++) unrefOne(t, s); }
   // Something solid was put up or taken away round (x, z) (r: its size): the squares it touches are
   // built again once things there have settled
   function changed(x, z, r = 0) {
-    if (!mesh) return;
+    if (!maps) return;
     const now = performance.now();
     const x0 = Math.floor((x - r - BORDER - SAMPLE - orig.x) / TILE), x1 = Math.floor((x + r + BORDER + SAMPLE - orig.x) / TILE);
     const z0 = Math.floor((z - r - BORDER - SAMPLE - orig.z) / TILE), z1 = Math.floor((z + r + BORDER + SAMPLE - orig.z) / TILE);
@@ -156,14 +168,14 @@ export function createPathing({ openAt, load = () => import('../../vendor/recast
   function makeBuilder() {
     try {
       builder = worker();
-      builder.onmessage = ({ data }) => { if (data.gen === gen) flying--; put(data.key, data.gen, data.bytes); };
+      builder.onmessage = ({ data }) => { if (data.gen === gen) flying--; put(data.key, data.gen, data.size, data.bytes); };
       builder.onerror = (e) => { e.preventDefault?.(); builder.terminate(); builder = null; toPage(); };
     } catch { builder = null; toPage(); }
   }
   // no worker here (or it failed): squares are built on the page, which costs a frame some milliseconds each
   function toPage() {
     onPage = true;
-    import('./pathtile.mjs').then((m) => { tile = m; for (const [k, t] of tiles) if (!t.ref) tiles.delete(k); flying = 0; });
+    import('./pathtile.mjs').then((m) => { tile = m; for (const [k, t] of tiles) if (!t.refs[0]) tiles.delete(k); flying = 0; });
   }
 
   // Each frame: you are at (x, z) (`off`: in a cave, inside a building, or anywhere no map is
@@ -183,8 +195,8 @@ export function createPathing({ openAt, load = () => import('../../vendor/recast
     }
     if (off) return;
     const half = (SPAN / 2) * TILE;
-    if (!mesh || Math.abs(x - orig.x - half) > half - TILE * (KEEP + 2) || Math.abs(z - orig.z - half) > half - TILE * (KEEP + 2)) start(x, z);
-    if (!mesh || (onPage && !tile)) return;
+    if (!maps || Math.abs(x - orig.x - half) > half - TILE * (KEEP + 2) || Math.abs(z - orig.z - half) > half - TILE * (KEEP + 2)) start(x, z);
+    if (!maps || (onPage && !tile)) return;
     const cx = Math.floor((x - orig.x) / TILE), cz = Math.floor((z - orig.z) / TILE);
     for (const [k, t] of tiles) {
       if (Math.abs(t.x - cx) <= KEEP && Math.abs(t.z - cz) <= KEEP) continue;
@@ -192,7 +204,7 @@ export function createPathing({ openAt, load = () => import('../../vendor/recast
       tiles.delete(k);
     }
     const t0 = performance.now();
-    if (!look && (onPage || flying < IN_FLIGHT)) next(cx, cz, t0);
+    if (!look && (onPage || flying < IN_FLIGHT * SIZES.length)) next(cx, cz, t0);
     if (look) { lookOn(t0); stats.lookMs += performance.now() - t0; }
   }
   // the nearest square not built yet; when every square near is built, the one that changed
@@ -211,25 +223,26 @@ export function createPathing({ openAt, load = () => import('../../vendor/recast
   }
   // Is there walk map under (x, z)?
   function covered(x, z) {
-    if (!mesh) return false;
-    return tiles.get(key(Math.floor((x - orig.x) / TILE), Math.floor((z - orig.z) / TILE)))?.ref > 0;
+    if (!maps) return false;
+    return tiles.get(key(Math.floor((x - orig.x) / TILE), Math.floor((z - orig.z) / TILE)))?.refs[0] > 0;
   }
 
   // The heading (as Math.atan2(dx, dz)) for walker `w` at (x, y, z) going to (gx, gz), or null
   // where the map can't help (it walks straight at it, as before). The way is kept on `w.nav`.
-  // (y: the height of its feet; left out, the ground's there)
+  // (y: the height of its feet; left out, the ground's there. r: how wide it is, as a radius)
   const from = { x: 0, y: 0, z: 0 }, goal = { x: 0, y: 0, z: 0 };
-  function steer(w, x, y, z, gx, gz, now) {
+  function steer(w, x, y, z, gx, gz, now, r = 0) {
     if (!covered(x, z)) { w.nav = null; return null; }
+    const map = maps[r > BIG ? 1 : 0];
     let nav = w.nav;
-    if ((!nav || nav.mesh !== mesh || now - nav.t > AGE || Math.abs(nav.gx - gx) + Math.abs(nav.gz - gz) > MOVED) && queries < QUERIES) {
+    if ((!nav || nav.map !== map || now - nav.t > AGE || Math.abs(nav.gx - gx) + Math.abs(nav.gz - gz) > MOVED) && queries < QUERIES) {
       queries++;
       from.x = x; from.y = y ?? openAt(x, z) ?? 0; from.z = z;
       goal.x = gx; goal.y = from.y; goal.z = gz;
-      const r = query.computePath(from, goal, { halfExtents: HALF, maxPathPolys: 128, maxStraightPathPoints: 24 });
-      nav = w.nav = { mesh, t: now, gx, gz, pts: r.success && r.path.length > 1 ? r.path : null, i: 1 };
+      const way = map.query.computePath(from, goal, { halfExtents: HALF, maxPathPolys: 128, maxStraightPathPoints: 24 });
+      nav = w.nav = { map, t: now, gx, gz, pts: way.success && way.path.length > 1 ? way.path : null, i: 1 };
     }
-    if (!nav?.pts || nav.mesh !== mesh) return null;
+    if (!nav?.pts || nav.map !== map) return null;
     // on to the next corner once at this one
     const pts = nav.pts;
     while (nav.i < pts.length - 1 && Math.hypot(pts[nav.i].x - x, pts[nav.i].z - z) < REACHED) nav.i++;
@@ -237,5 +250,5 @@ export function createPathing({ openAt, load = () => import('../../vendor/recast
     return dx * dx + dz * dz < 0.01 ? null : Math.atan2(dx, dz);
   }
 
-  return { update, steer, covered, changed, clear, get ready() { return !!mesh; }, get stats() { return { ...stats, tiles: tiles.size }; } };
+  return { update, steer, covered, changed, clear, get ready() { return !!maps; }, get stats() { return { ...stats, tiles: tiles.size }; } };
 }
