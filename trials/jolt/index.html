@@ -49,7 +49,7 @@
   </div>
 <script type="module">
 import * as THREE from 'three';
-import initJolt from './vendor/jolt-physics.wasm.js';
+import initJolt from '../../public/vendor/jolt/jolt-physics.wasm.js';
 import { makeWorld, groundHeight, KINDS, stonePoints } from './sim.mjs';
 
 const MAX_EACH = 600;
@@ -133,7 +133,7 @@ for (const k of KINDS) {
 }
 
 // ---- physics ----
-const world = await makeWorld(initJolt, { wasmUrl: new URL('./vendor/jolt-physics.wasm.wasm', import.meta.url).href });
+const world = await makeWorld(initJolt, { wasmUrl: new URL('../../public/vendor/jolt/jolt-physics.wasm.wasm', import.meta.url).href });
 document.getElementById('loading').remove();
 document.getElementById('panel').hidden = false;
 document.getElementById('load').textContent = `${world.loadMs.toFixed(0)} ms`;

@@ -7,7 +7,8 @@ This folder is outside `public/`, so neither the game server nor Vercel ever sen
   (`python3 -m http.server`) and open `/trials/jolt/index.html`.
 - `bench.mjs`: lag bench, no drawing. `node trials/jolt/bench.mjs` (or pass cases such as `200:1,1000:s`;
   `:1` = one heap, `:s` = heaps of 50 spread out).
-- `vendor/`: jolt-physics 1.1.2 from npm, single-thread WebAssembly build (MIT licence).
+- Uses the game's copy of jolt-physics 1.1.2 in `public/vendor/jolt/` (single-thread WebAssembly, MIT licence).
+- `felling-test.html`: the game's own felling.js + physics.js with real game trees (`?demo` = two pines and an oak, `&x=1150000` = far out like interiors).
 
 ## Results (2026-12-25, one core of a cloud server, no GPU)
 
@@ -41,3 +42,9 @@ Chromium gave the same figures (500 things: 3.6-3.9 ms avg, 6.3 ms worst). Drawi
   moving after ~8 s.
 - Jolt returns BodyID and vectors in shared temporary objects: copy a BodyID
   (`new Jolt.BodyID(id.GetIndexAndSequenceNumber())`) before keeping it.
+
+## In the game (2026-12-25)
+
+`public/js/world/physics.js` + `felling.js`: felled trees and split wood use Jolt. Loaded at the first blow
+on a tree (nothing for players who never chop), ground patches built a frame at a time while you chop.
+Full-game check: a falling pine costs ~0.07 ms a frame, the fall itself ~6 ms once.

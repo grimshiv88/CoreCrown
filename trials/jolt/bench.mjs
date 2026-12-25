@@ -1,7 +1,7 @@
 // Lag bench for the Jolt trial: how long the physics step takes as more things fall.
 // Run: node trials/jolt/bench.mjs   (uses the same single-thread WebAssembly build a
 // browser would load; no drawing, so this is the physics cost alone).
-import initJolt from './vendor/jolt-physics.wasm.js';
+import initJolt from '../../public/vendor/jolt/jolt-physics.wasm.js';
 import { makeWorld } from './sim.mjs';
 
 const SIM_SECONDS = 10;

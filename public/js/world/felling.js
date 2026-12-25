@@ -5,6 +5,11 @@
 // what is left, and its last pieces scatter. A trunk nobody chops is gone after a while, and so
 // are wood pieces and stumps, so the forest never fills up (and nothing here costs much to draw).
 //
+// When real physics is there (physics.js, loaded at the first blow on a tree) a falling tree is a
+// trunk with a crown of branches that topples, hits the ground and whatever stands near, rolls on a
+// slope and settles; split wood flies, bounces and tumbles to rest. Without it (still loading, too much
+// already moving, or it couldn't load) the tree tips over as a stiff pole and wood falls in an arc.
+//
 // All of it is your own game's: like a broken bush, a felled tree is gone for this session only.
 import * as THREE from 'three';
 import { BREAKABLE } from './scenery.js';
@@ -23,9 +28,10 @@ export const WOOD_NEAR = 3; // metres: you pick up every piece this close at onc
 // pale Saltwood from a tree that grew on an island)
 const TINT = { reed: '#9fc06a', fae_dust: '#e8a8ff', saltwood: '#e8e0d0' };
 
-export function createFelling({ scene, land, groundAt, sound }) {
+export function createFelling({ scene, land, groundAt, sound, physics = null }) {
   const m4 = new THREE.Matrix4(), m5 = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), v2 = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
-  const col = new THREE.Color(), eul = new THREE.Euler();
+  const col = new THREE.Color(), eul = new THREE.Euler(), q2 = new THREE.Quaternion(), up = new THREE.Vector3();
+  const lieAlong = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2); // (a piece is drawn lying along x; its body stands along y)
   const bark = new THREE.MeshLambertMaterial({ color: '#5b4330' }), heart = new THREE.MeshLambertMaterial({ color: '#c9a273' });
 
   // ---------- stumps ----------
@@ -39,7 +45,7 @@ export function createFelling({ scene, land, groundAt, sound }) {
     const r = Math.max(0.12, e.r || 0.2) * 1.05, h = 0.35 + r * 0.6, y = e.y ?? groundAt(e.x, e.z);
     if (stumps.length >= MAX_STUMPS) land.colliders.remove([stumps.shift().col]);
     // you step up onto it; it reaches a little into the slope it stands on
-    const c = { x: e.x, z: e.z, r, y, height: h, step: true, kind: 'stump' };
+    const c = { x: e.x, z: e.z, r, y, height: h, step: true, kind: 'stump', born: Date.now() };
     land.colliders.add([c]);
     stumps.push({ col: c, at: now, h });
     drawStumps();
@@ -61,17 +67,35 @@ export function createFelling({ scene, land, groundAt, sound }) {
   const pieces = []; // { id, x, y, z, vx, vy, vz, yaw, roll, spin, rest, at }
   let piecesMoved = false;
   // a piece flies off from (x, y, z), mostly out to the side `sx, sz` and up
-  function throwPiece(id, x, y, z, sx, sz, now) {
-    if (pieces.length >= MAX_PIECES) pieces.shift();
+  // (`real`: the physics patch is ready round here, so it flies as a real piece of wood)
+  function throwPiece(id, x, y, z, sx, sz, now, real = false) {
+    if (pieces.length >= MAX_PIECES) unpiece(pieces.shift());
     const a = Math.atan2(sx, sz) + (Math.random() - 0.5) * 1.6, sp = 1.5 + Math.random() * 2.5;
-    pieces.push({ id, x, y, z, vx: Math.sin(a) * sp, vy: 2.5 + Math.random() * 2.5, vz: Math.cos(a) * sp, yaw: Math.random() * 6.3, roll: 0, spin: (Math.random() - 0.5) * 14, rest: false, at: now });
+    const p = { id, x, y, z, vx: Math.sin(a) * sp, vy: 2.5 + Math.random() * 2.5, vz: Math.cos(a) * sp, yaw: Math.random() * 6.3, roll: 0, spin: (Math.random() - 0.5) * 14, rest: false, at: now, body: null, q: null };
+    if (real) {
+      p.body = physics.add(x, y, z, [{ kind: 'cylinder', half: 0.275, r: 0.115, at: [0, 0, 0], density: 600 }], { friction: 1, restitution: 0.25, damping: 1.2 }); // (bounces, then soon stops rolling: it stays near where you can pick it up)
+      if (p.body) {
+        p.q = new THREE.Quaternion().setFromAxisAngle(v.set(Math.random() - 0.5, 0, Math.random() - 0.5).normalize(), Math.PI / 2);
+        physics.push(p.body, [p.vx, p.vy, p.vz], [(Math.random() - 0.5) * 14, (Math.random() - 0.5) * 4, (Math.random() - 0.5) * 14]);
+      }
+    }
+    pieces.push(p);
     piecesMoved = true;
   }
+  function unpiece(p) { if (p?.body) { physics.remove(p.body); p.body = null; } }
   function stepPieces(dt, now) {
     for (let i = pieces.length - 1; i >= 0; i--) {
       const p = pieces[i];
-      if (now - p.at > PIECE_SECS) { pieces.splice(i, 1); piecesMoved = true; continue; }
+      if (now - p.at > PIECE_SECS) { unpiece(p); pieces.splice(i, 1); piecesMoved = true; continue; }
       if (p.rest) continue;
+      if (p.body) {
+        physics.read(p.body, v, p.q);
+        p.x = v.x; p.y = v.y; p.z = v.z;
+        // at rest (or still rocking after 6 s): it lies there, and its body is let go
+        if (!physics.moving(p.body) || p.body.age > 6) { unpiece(p); p.rest = true; }
+        piecesMoved = true;
+        continue;
+      }
       p.vy -= G * dt;
       p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt;
       p.roll += p.spin * dt;
@@ -86,7 +110,7 @@ export function createFelling({ scene, land, groundAt, sound }) {
     if (!piecesMoved) return;
     piecesMoved = false;
     pieces.forEach((p, i) => {
-      pieceMesh.setMatrixAt(i, m4.compose(v.set(p.x, p.y, p.z), q.setFromEuler(eul.set(p.roll, p.yaw, 0, 'YXZ')), one));
+      pieceMesh.setMatrixAt(i, m4.compose(v.set(p.x, p.y, p.z), p.q ? q.copy(p.q).multiply(lieAlong) : q.setFromEuler(eul.set(p.roll, p.yaw, 0, 'YXZ')), one));
       pieceMesh.setColorAt(i, col.set(TINT[p.id] || '#ffffff'));
     });
     pieceMesh.count = pieces.length;
@@ -97,7 +121,8 @@ export function createFelling({ scene, land, groundAt, sound }) {
   // ---------- trees coming down and lying ----------
   const down = []; // { e, base, foot, axis, dir: [x, z], len, angle, w, top, state: 'fall' | 'down', at, left: [[id, n]], onLand }
   let clock = 0;
-  function gone(d) { land.breakThing(d.e); down.splice(down.indexOf(d), 1); }
+  function gone(d) { unbody(d); land.breakThing(d.e); down.splice(down.indexOf(d), 1); }
+  function unbody(d) { if (d.body) { physics.remove(d.body); d.body = null; } }
 
   // how far over the tree goes before it rests on the ground (more on a downhill slope, less uphill)
   function restAngle(e, dx, dz, len, y0) {
@@ -127,7 +152,7 @@ export function createFelling({ scene, land, groundAt, sound }) {
     e.mesh.getMatrixAt(e.index, m4);
     const inv = m5.copy(e.mesh.matrixWorld).invert();
     const d = {
-      e, base: m4.clone(), dir: [dx, dz], len, y0,
+      e, base: m4.clone(), dir: [dx, dz], len, y0, fx: e.x, fz: e.z,
       foot: new THREE.Vector3(e.x, y0, e.z).applyMatrix4(inv),
       axis: new THREE.Vector3(dz, 0, -dx).transformDirection(inv),
       angle: 0.08, w: 0.15, top: restAngle(e, dx, dz, len, y0), state: 'fall', at: clock, onLand,
@@ -137,10 +162,45 @@ export function createFelling({ scene, land, groundAt, sound }) {
     const logs = d.left.find((l) => l[0] === 'log')?.[1];
     if (e.isle && logs) d.left.push([SALTWOOD, saltwoodFrom(logs)]);
     down.push(d);
+    // the real thing: a trunk with its crown of branches (light, but it holds the trunk off the
+    // ground) pushed over at the top, toppling about its foot
+    if (physics?.area(e.x, y0, e.z)) {
+      const r = Math.min(1.2, Math.max(0.15, e.r || 0.25)), trunk = len * 0.8, crown = Math.min(1.6, Math.max(0.45, len * 0.12));
+      d.start = new THREE.Vector3(e.x, y0 + 0.08, e.z);
+      d.body = physics.add(d.start.x, d.start.y, d.start.z, [
+        { kind: 'capsule', half: Math.max(0.1, trunk / 2 - r), r, at: [0, trunk / 2, 0], density: 650 },
+        { kind: 'sphere', r: crown, at: [0, len * 0.8, 0], density: 30 },
+      ], { friction: 1, restitution: 0.05, damping: 0.15 });
+      if (d.body) {
+        d.world = e.mesh.matrixWorld.clone().multiply(d.base); // (the tree as it stood, in the world)
+        d.inv = inv.clone();
+        d.low = 0;
+        physics.push(d.body, [dx * 0.25, 0, dz * 0.25], [dz * 0.6, 0, -dx * 0.6]);
+      }
+    }
     addStump(e, clock);
-    sound?.creak(fallTime(len, d.top));
-    lean(d);
+    sound?.creak(d.body ? 2.4 : fallTime(len, d.top));
+    if (d.body) pose(d); else lean(d);
     return d;
+  }
+  // the tree drawn where its body is: moved from where it stood by the body's move and turn
+  function pose(d) {
+    physics.read(d.body, v, q2);
+    m4.compose(v, q2, one).multiply(m5.makeTranslation(-d.start.x, -d.start.y, -d.start.z)).multiply(d.world).premultiply(d.inv);
+    d.e.mesh.setMatrixAt(d.e.index, m4);
+    d.e.mesh.instanceMatrix.needsUpdate = true;
+  }
+  // it has come to rest: note where its foot is and which way it lies (for chopping), and let the body go
+  function settle(d) {
+    physics.read(d.body, v, q2);
+    up.set(0, 1, 0).applyQuaternion(q2);
+    const flat = Math.hypot(up.x, up.z) || 1;
+    d.fx = v.x; d.fz = v.z; d.y0 = v.y - 0.08;
+    d.dir = [up.x / flat, up.z / flat];
+    d.top = Math.max(0.05, Math.acos(Math.max(-1, Math.min(1, up.y))));
+    unbody(d);
+    if (!d.landed) { d.landed = true; sound?.crash(); d.onLand?.(d); }
+    d.state = 'down'; d.at = clock;
   }
   function lean(d) {
     const { e, foot } = d;
@@ -157,7 +217,7 @@ export function createFelling({ scene, land, groundAt, sound }) {
     for (const d of down) {
       if (d.state !== 'down') continue;
       // the trunk lies from its foot out along `dir`
-      const lx = x - d.e.x, lz = z - d.e.z, L = d.len * 0.85 * Math.sin(d.top);
+      const lx = x - d.fx, lz = z - d.fz, L = d.len * 0.85 * Math.sin(d.top);
       const t = Math.max(0, Math.min(L, lx * d.dir[0] + lz * d.dir[1]));
       const dist = Math.hypot(lx - d.dir[0] * t, lz - d.dir[1] * t) - Math.max(0.3, d.e.r || 0.3);
       if (dist < reach && dist < bd) { best = d; bd = dist; bt = t; }
@@ -168,9 +228,10 @@ export function createFelling({ scene, land, groundAt, sound }) {
     const wood = d.left.find((l) => l[0] === 'log' && l[1] > 0);
     const out = wood ? Math.min(wood[1], Math.max(1, Math.round(power / 2))) : 0;
     // where the blade bit: on the trunk, at the height it lies there
-    const px = d.e.x + d.dir[0] * bt, pz = d.e.z + d.dir[1] * bt, py = Math.max(groundAt(px, pz, d.y0 + 2) + 0.3, d.y0 + bt / Math.tan(d.top) + 0.3);
+    const px = d.fx + d.dir[0] * bt, pz = d.fz + d.dir[1] * bt, py = Math.max(groundAt(px, pz, d.y0 + 2) + 0.3, Math.min(d.y0 + d.len, d.y0 + bt / Math.tan(d.top) + 0.3));
     const side = (Math.random() < 0.5 ? 1 : -1);
-    for (let i = 0; i < out; i++) throwPiece('log', px, py, pz, d.dir[1] * side, -d.dir[0] * side, clock);
+    const real = !!physics?.area(px, py, pz);
+    for (let i = 0; i < out; i++) throwPiece('log', px, py, pz, d.dir[1] * side, -d.dir[0] * side, clock, real);
     if (wood) wood[1] -= out;
     sound?.chop();
     const done = d.left.every((l) => l[0] !== 'log' || l[1] <= 0);
@@ -178,7 +239,7 @@ export function createFelling({ scene, land, groundAt, sound }) {
       // the last blow: what is left breaks up, and the rest of it (reeds, fae dust...) scatters too
       for (const [id, n] of d.left) for (let i = 0; i < n; i++) {
         const t = Math.random() * d.len * 0.7 * Math.sin(d.top);
-        throwPiece(id, d.e.x + d.dir[0] * t, d.y0 + 0.6, d.e.z + d.dir[1] * t, Math.random() - 0.5, Math.random() - 0.5, clock);
+        throwPiece(id, d.fx + d.dir[0] * t, d.y0 + 0.6, d.fz + d.dir[1] * t, Math.random() - 0.5, Math.random() - 0.5, clock, real);
       }
       sound?.crash(0.5);
       gone(d);
@@ -209,8 +270,18 @@ export function createFelling({ scene, land, groundAt, sound }) {
     for (let i = down.length - 1; i >= 0; i--) {
       const d = down[i];
       // its part of the land was taken away (you went far off): it goes with it
-      if (!d.e.mesh.parent?.parent) { down.splice(i, 1); continue; }
+      if (!d.e.mesh.parent?.parent) { unbody(d); down.splice(i, 1); continue; }
       if (d.state === 'down') { if (clock - d.at > LIE_SECS) gone(d); continue; }
+      if (d.body) {
+        pose(d);
+        // the crash: it was coming down fast and the ground (or a neighbour) stopped it
+        const vy = physics.fallSpeed(d.body);
+        d.low = Math.min(d.low, vy);
+        if (!d.landed && d.low < -1.5 && vy > d.low * 0.35) { d.landed = true; sound?.crash(); d.onLand?.(d); }
+        // it lies still (or has rocked about for 8 s): it stays where it is
+        if (!physics.moving(d.body) || d.body.age > 8) settle(d);
+        continue;
+      }
       // it tips over faster and faster, like a pole pushed over at its foot...
       d.w += (1.5 * G / d.len) * Math.sin(d.angle) * dt;
       d.angle += d.w * dt;
@@ -229,6 +300,8 @@ export function createFelling({ scene, land, groundAt, sound }) {
     fell, chop, woodNear, takeWood, update,
     get count() { return down.length; },
     dispose() {
+      for (const d of down) unbody(d);
+      for (const p of pieces) unpiece(p);
       land.colliders.remove(stumps.map((s) => s.col));
       scene.remove(stumpMesh, pieceMesh);
       stumpMesh.geometry.dispose(); pieceGeo.dispose(); bark.dispose(); heart.dispose();
