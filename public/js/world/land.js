@@ -455,6 +455,7 @@ export function makeColliderGrid() {
 export function createLand(scene) {
   const detail = detailTextures();
   const groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: detail.map, roughness: 0.95, metalness: 0 });
+  groundMat.defines.CAUSTIC = ''; // (the light on shallow water beds: see realism.js)
   const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
   // The horizon is coarse (a point every 200 m), so in a narrow valley it can rise above the real
   // ground. Wherever the detailed land is already drawn, the horizon is not drawn at all.
@@ -482,6 +483,7 @@ export function createLand(scene) {
     color: '#1f4f62', roughness: 0.06, metalness: 0.1, transparent: true, opacity: 0.86, side: THREE.DoubleSide,
     normalMap: normals, normalScale: new THREE.Vector2(0.35, 0.35),
   });
+  waterMat.defines.WATER = ''; // (see-through looking down, a mirror at a low angle: see realism.js)
   const water = new THREE.Mesh(seaGeometry(FAR_SIZE * 1.4), waterMat);
   water.position.y = SEA_LEVEL;
   water.receiveShadow = true;

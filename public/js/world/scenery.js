@@ -275,10 +275,13 @@ export function scenery() {
     reeds: windy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })),
     rock: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, flatShading: true }),
   };
+  // (light glows through reeds; rock has fine grain and weathering: see realism.js)
+  mats.reeds.defines.SOFT_LIGHT = ''; mats.reeds.defines.NO_RIM = ''; mats.rock.defines.DETAIL = '';
   const findMat = findMaterial();
   for (const kind of Object.keys(FIND_BREAKABLE)) mats[kind] = findMat;
   const grass = withSway(grassGeo(), 0.18);
   const grassMat = windy(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 }));
+  grassMat.defines.SOFT_LIGHT = ''; grassMat.defines.NO_RIM = '';
   const dummy = new THREE.Object3D();
   const tint = new THREE.Color();
   const s = {};

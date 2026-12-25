@@ -122,7 +122,12 @@ function sharedLook(m) {
     m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits, m.depthWrite, m.userData.depthLayer].join('|');
   let s = shared.get(key);
   // (a copy loses its defines: the layer it is drawn on goes back on, see depthlayer.js)
-  if (!s) { s = setLayer(m.clone(), m.userData.depthLayer); s.color.set(0xffffff); s.vertexColors = true; shared.set(key, s); }
+  if (!s) {
+    s = setLayer(m.clone(), m.userData.depthLayer); s.color.set(0xffffff); s.vertexColors = true;
+    // matte stone, plaster and wood get their fine grain and weathering in the shader (see realism.js)
+    if (m.metalness < 0.5 && m.roughness > 0.45) s.defines = { ...s.defines, DETAIL: '' };
+    shared.set(key, s);
+  }
   return { mat: s, tint: m.color };
 }
 

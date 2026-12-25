@@ -154,6 +154,7 @@ function skinMaterial(hex) {
   const mat = new THREE.MeshStandardMaterial(base);
   mat.fine = new THREE.MeshStandardMaterial({ ...base, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
   for (const m of [mat, mat.fine]) m.onBeforeCompile = wrapLight;
+  for (const m of [mat, mat.fine]) m.defines.SOFT_LIGHT = ''; // (light through thin skin: see world/realism.js)
   mat.hand = new THREE.MeshStandardMaterial({ ...base, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 });
   mat.hand.onBeforeCompile = (sh) => { wrapLight(sh); handSkin(sh); };
   mat.hand.customProgramCacheKey = () => 'hand-skin';

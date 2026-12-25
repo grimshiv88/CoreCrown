@@ -13,6 +13,7 @@ import { setLeanDetail, mergeStill } from './merge.js';
 import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
 import { CAM_GAP, fitCam, roomAlong, outOfMount } from '../data/camfit.mjs';
 import { setAir, stillAir } from './atmosphere.js';
+import { setLook } from './realism.js';
 import { createSky, HORIZON } from './sky.js';
 import { createSunRays } from './sunrays.js';
 import { createWeatherFx } from './weatherfx.js';
@@ -73,6 +74,7 @@ import { updateCrowd, setCrowdFar, crowdShadowPass } from '../characters/crowd.j
 import { wearGear } from '../characters/gear.js';
 import { allLairs, BEASTS } from '../data/beasts.mjs';
 import { breathFalloff, BREATH_FOES } from '../data/dragons.mjs';
+import { lakesWithLevels, LAKE_DRAWN, SEA_LEVEL as SEA_Y } from '../data/world-layout.mjs';
 import { heightAt, surfaceAt, safeZoneAt, cityFloorAt, isFixedPlot, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
@@ -1098,6 +1100,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const lightDir = new THREE.Vector3(), skyLight = new THREE.Vector3(), glow = new THREE.Color();
   const near = (hour, peak, wide) => Math.max(0, 1 - Math.abs(hour - peak) / wide);
   let underNow = false; // is the camera under water? (set each frame, far below)
+  // the water surface nearest the camera (a lake it stands over, else the sea), for the light on
+  // shallow lake and sea beds (see realism.js); looked up twice a second
+  const LAKES = lakesWithLevels();
+  const waterNear = (x, z) => { for (const L of LAKES) if (Math.hypot(x - L.x, z - L.z) < L.r * LAKE_DRAWN + 60) return L.level; return SEA_Y; };
+  let waterAt = -1, waterY = SEA_Y;
+  const skyLook = new THREE.Color(), sunLook = new THREE.Color();
   // How thick the forest roof is over you (0 open land to 1 deep woods), and how gloomy those woods
   // are (the Dark Forests): looked at twice a second, eased so walking under the trees fades in
   let canopy = 0, canopyDark = 0;
@@ -5847,6 +5855,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     fight.placeMark(lockOn, camera, viewW, viewH);
     fight.tick(dt, t, dead ? null : game?.character, !!lockOn, hpMax);
     if (!camOverride) fight.shakeOn(camera, dt);
+    // the look of things up close (rim light, soft light, detail, water: see realism.js)
+    if (t - waterAt > 0.5) { waterAt = t; waterY = waterNear(camera.position.x, camera.position.z); }
+    setLook(camera, skyLook.copy(hemi.color).multiplyScalar(hemi.intensity), sunLook.copy(sun.color).multiplyScalar(sun.intensity), waterY, quality.look, t);
     renderer.render(scene, camera);
     if (outdoors && !underNow && sunDir.y > 0) sunRays.draw(camera, sunDir, daylight * (0.55 + 0.45 * warm) * THREE.MathUtils.smoothstep(sunDir.y, 0, 0.1) * (1 - Math.max(air.cloud, air.murk)));
     fight.shakeOff(camera);
@@ -6460,6 +6471,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugHold(id) { const q = holds.find((h) => h.s.id === id); if (!q) return null; return { x: q.s.x, z: q.s.z, away: campAway(q.s), leaving: !!q.leaving, built: !!q.built, manned: q.manned, home: holdHome(id), monsters: (creatures?.list || []).filter((m) => m.site === id).map((m) => ({ kind: m.kind.name, level: m.level, y: Math.round(m.y * 10) / 10, dead: !!m.dead })) }; },
     debugStone: (x, z, y) => ({ blocked: stoneAt(x, z, y), ceiling: ceilingOver(x, z, y) }),
     debugPos: () => ({ x: pos.x, y: pos.y, z: pos.z }),
+    // (tests: how long one picture of the view takes to draw, and what it took)
+    debugRender(n = 5) { const gl = renderer.getContext(); renderer.render(scene, camera); gl.finish(); const t0 = performance.now(); for (let i = 0; i < n; i++) renderer.render(scene, camera); gl.finish(); return { ms: (performance.now() - t0) / n, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length }; },
     // a foe beside you, angry (tests); and how your guard and flinch stand
     debugSpawnFoe(kind = 'goblin', level = 5, dx = 0, dz = 2.2) { const m = creatures.spawnAt(kind, level, pos.x + dx, pos.z + dz, { angry: true, keep: true }); return m && { hp: m.hp, atk: m.atk }; },
     debugGuard(up, since = 1, kind = null) { guardUp = up; guardFrom = clock.elapsedTime - since; parryOk = true; guardWith = kind || guardKind(game.worn(), sheathed); },

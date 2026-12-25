@@ -16,6 +16,8 @@ export const isLean = () => isMobile() || (thisDevice().kind !== 'computer' && t
 // lights: how many lamps, fires and glows near you shine at once (see lightpool.js).
 // rays: how finely the sun's rays are drawn (see sunrays.js); 0 = none, which costs nothing.
 // drops: the most raindrops, snowflakes or grains of sand in the air at once (see weatherfx.js).
+// look: how strong the close-up looks are, 0 = off (see realism.js): rim light, soft light through
+// leaves and skin, the fine detail of stone and wood, and the light on shallow water beds.
 // land: [tile distance, grid detail] rings (a tile is 256 m; trimmed 2026-11-26 so the world draws
 // less far and lags less: the fog thickens to match, so the edge is never seen). The nearest two must stay 64: the land you walk on,
 // and the land around it where villages, huts and monsters stand, which would float over (or sink
@@ -24,14 +26,17 @@ export const QUALITY = {
   low: {
     name: 'Battery saver', pixelRatio: 1, shadows: false, shadowSize: 1024, fps: 30,
     lods: [[2, 64], [3, 16], [4, 8]], veg: 1, grass: 1, grassDensity: 0.4, nearTrees: 50, fog: 0.0006, crowdFar: 45, crowdMax: 16, detailFar: 50, cityFar: 300, lights: 4, rays: 0, drops: 500,
+    look: { rim: 1, soft: 1, detail: 0, caustic: 0 },
   },
   medium: {
     name: 'Balanced', pixelRatio: 1.25, shadows: true, shadowSize: 1024, fps: 60,
     lods: [[2, 64], [3, 32], [5, 16], [8, 8]], veg: 2, grass: 1, grassDensity: 0.75, nearTrees: 90, fog: 0.00034, crowdFar: 75, crowdMax: 40, detailFar: 90, cityFar: 450, lights: 6, rays: 14, drops: 1500,
+    look: { rim: 1, soft: 1, detail: 1, caustic: 1 },
   },
   high: {
     name: 'Far view', pixelRatio: 1.5, shadows: true, shadowSize: 2048, fps: 0,
     lods: [[2, 64], [4, 32], [7, 16], [11, 8]], veg: 3, grass: 2, grassDensity: 1, nearTrees: 140, fog: 0.00022, crowdFar: 100, crowdMax: 64, detailFar: 120, cityFar: 650, lights: 8, rays: 24, drops: 3000,
+    look: { rim: 1, soft: 1, detail: 1, caustic: 1 },
   },
   // the strongest computers and the new consoles: the sharpest picture, the finest shadows, thicker
   // grass, more lamps lit at once and the furthest view (the fog thins to match, so the edge of the
@@ -39,6 +44,7 @@ export const QUALITY = {
   ultra: {
     name: 'Finest detail', pixelRatio: 2, shadows: true, shadowSize: 4096, fps: 0,
     lods: [[2, 64], [4, 32], [8, 16], [13, 8]], veg: 3, grass: 2, grassDensity: 1.3, nearTrees: 180, fog: 0.00019, crowdFar: 125, crowdMax: 80, detailFar: 160, cityFar: 850, lights: 10, rays: 32, drops: 5000,
+    look: { rim: 1, soft: 1, detail: 1, caustic: 1 },
   },
 };
 // from the most to the least drawn
