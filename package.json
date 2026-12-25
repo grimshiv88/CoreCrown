@@ -5,7 +5,8 @@
   "main": "server/index.js",
   "scripts": {
     "start": "node server/index.js",
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "lagtest": "node tools/lagtest/run.js"
   },
   "author": "",
   "license": "UNLICENSED",

@@ -1,0 +1,58 @@
+# The lag test (tools/lagtest/run.js) on every change: the game in a headless browser at four
+# spots (Central City, a village, the wilds, a Monster City gate) and the live game server with
+# 300 crowded and 1,000 spread-out players. A pull request is also measured against main on the
+# same machine, so a change that makes the game slower fails even when it stays under the limits.
+# The label "lag-accepted" on a pull request says a slower change was meant: comparisons with main
+# then only warn, and the hard limits in tools/lagtest/budgets.json still hold.
+name: Lag test
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: lagtest-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  lagtest:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Headless browser
+        run: |
+          npm install --no-save playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Main, to compare with
+        if: github.event_name == 'pull_request'
+        run: |
+          git fetch --depth=1 origin "${{ github.base_ref }}"
+          git worktree add ../base FETCH_HEAD
+          ln -s "$PWD/node_modules" ../base/node_modules
+      - name: Lag test
+        run: >
+          node tools/lagtest/run.js
+          ${{ github.event_name == 'pull_request' && '--base ../base' || '' }}
+          ${{ contains(github.event.pull_request.labels.*.name, 'lag-accepted') && '--accept' || '' }}
+          --shots lagtest-shots --out lagtest-report.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: lagtest-report
+          path: |
+            lagtest-report.json
+            lagtest-report.md
+            lagtest-shots/
+          if-no-files-found: ignore

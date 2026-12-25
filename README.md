@@ -67,6 +67,16 @@ Accounts and saves stay in Supabase. Docker setup, server specs and updating: [d
    `DATABASE_URL=postgres://user:pass@localhost:5432/ascendant npm start`.
 4. Open http://localhost:3000 in your browser. (The live world runs too; `npm test` checks it.)
 
+## The lag test (on every change)
+
+`npm run lagtest` (or `node tools/lagtest/run.js`) measures the game and fails if it got laggier. GitHub runs it on every pull request and every change to `main` (`.github/workflows/lagtest.yml`), and a pull request is also measured against `main` on the same machine.
+
+- **In a browser** (headless, the game's preview mode, no database): a fixed character on Far view graphics at four spots (`tools/lagtest/spots.json`: Central City, a village, the wilds, outside a Monster City), standing still and then riding across the land at horse speed. It reads the game's own work each frame (median and slowest 5%), hitches over 50 ms, draw calls and triangles in view, the meshes held on the graphics card, garbage made each second, shaders built after the loading screen, page errors, and how much is downloaded before the world opens. The test machine has no graphics card, so the drawing itself is skipped and draw calls and triangles stand for the graphics card's work.
+- **The live game server:** 300 players crowded into one town square and 1,000 spread out, walking and swinging: tick time (of the 50 ms it has), how soon others see a move, memory.
+- **Pass or fail:** hard limits in `tools/lagtest/budgets.json` (raise one only on purpose, in the same change, and say why), and against `main`: more than 10% more draw calls, triangles or mesh memory, 30% slower frames or server ticks, more hitches or more download fails. The label `lag-accepted` on a pull request says a slower change was meant: the comparisons then only warn, and the hard limits still hold.
+- **The report** is on the check's summary page, with `lagtest-report.json` and a picture of each spot in its downloads. Locally, `--only browser` or `--only server`, `--shots <folder>`, `--base <another copy>` and `--tier low` also work.
+- **Off switches:** each big addition (physics, effects, path finding) asks `featureOn('name')` from `public/js/features.mjs` before it loads; `?off=name` in the address, or `--off name` in the lag test, switches it off, to measure what it costs.
+
 ## Admin board
 
 Open http://localhost:3000/admin.html and sign in with an admin account to see every account and character, set a new password for a player who forgot theirs, sign an account out everywhere, or delete it.
