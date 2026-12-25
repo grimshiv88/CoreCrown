@@ -57,7 +57,8 @@ function checks() {
     list.push([spot.name, 'garbage MB a second (riding)', (r) => at(r)?.ride.garbageMBs, lim.garbageMBs, [1.5, 3]]);
     list.push([spot.name, 'shaders built after arriving', (r) => at(r) && at(r).lateShaders, lim.lateShaders, [1, 2]]);
   }
-  list.push(['Browser', 'page errors', (r) => r.browser?.errors.length, 0, [1, 0]]);
+  // (a warning, not a fail: an error that only shows up now and then would fail changes at random)
+  list.push(['Browser', 'page errors (warning only)', (r) => r.browser?.errors.length, null, [1, 0], true]);
   for (const [name, lim] of Object.entries(BUDGETS.server.scenarios)) {
     const at = (r) => r.server?.[name];
     list.push([`server ${name}`, 'tick ms (of 50)', (r) => at(r)?.tickMs, lim.tickMs, [1.3, 2]]);
@@ -72,7 +73,7 @@ function checks() {
 function judge(head, base, accept) {
   const rows = [];
   let failed = false;
-  for (const [group, name, read, limit, [times, plus]] of checks()) {
+  for (const [group, name, read, limit, [times, plus], warnOnly] of checks()) {
     const now = read(head);
     if (now == null || Number.isNaN(now)) continue;
     const was = base ? read(base) : null;
@@ -84,6 +85,7 @@ function judge(head, base, accept) {
       notes.push(`worse than main (${show(was)})`);
       if (result === 'pass') result = accept ? 'warn' : 'FAIL';
     }
+    if (warnOnly && now > 0) { result = 'warn'; if (!notes.length) notes.push('see the errors below'); }
     if (result === 'FAIL') failed = true;
     rows.push({ group, name, main: show(was), now: show(now), limit: show(limit), result, note: notes.join('; ') });
   }

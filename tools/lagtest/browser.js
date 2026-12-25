@@ -53,7 +53,7 @@ async function measureBrowser({ root, tier = 'high', spots, shots = null, off = 
     const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1, timezoneId: 'Asia/Dubai', locale: 'en-GB' });
     await context.addInitScript({ content: HOOKS.replace('__LAG_START__', String(START)) });
     const page = await context.newPage();
-    page.on('pageerror', (e) => errors.push(e.message.slice(0, 300)));
+    page.on('pageerror', (e) => errors.push(String(e.stack || e.message).split('\n').slice(0, 3).join(' ').slice(0, 400)));
     const q = `index.html?debug${off ? `&off=${encodeURIComponent(off)}` : ''}`;
     await page.goto(site.url + q);
     // a fixed account and character, made the way the sign-up page makes them, on fixed graphics
@@ -128,18 +128,27 @@ async function measureBrowser({ root, tier = 'high', spots, shots = null, off = 
       };
       results.push(res);
       log(`${spot.name}: standing ${res.stand.codeMs} ms a frame (${res.stand.drawCalls} draws, ${res.stand.kTriangles}k triangles, ${res.stand.meshMB} MB meshes), riding ${res.ride.codeMs} ms (slowest 5% ${res.ride.codeP95Ms} ms, ${res.ride.hitches} hitches)`);
-      if (shots) {
-        // one real (software-drawn) frame for a picture of the spot, back where the ride began
-        await page.evaluate(async ({ x, z }) => {
-          const w = window.__world;
-          w.debugTeleport(x, z);
-          await w.settle(30000);
-          window.__lag.noDraw = false;
-          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-        }, spot);
-        fs.mkdirSync(shots, { recursive: true });
-        await page.screenshot({ path: path.join(shots, `${spot.name}.png`), timeout: 120000 });
-        await page.evaluate(() => { window.__lag.noDraw = true; });
+    }
+    // pictures last, so the slow software drawing they need can never spill into a measurement;
+    // a picture that takes too long ends the pictures (the numbers still count)
+    if (shots) {
+      fs.mkdirSync(shots, { recursive: true });
+      await page.setViewportSize({ width: 960, height: 540 });
+      for (const spot of spots) {
+        try {
+          await page.evaluate(async ({ x, z }) => {
+            const w = window.__world;
+            w.debugTeleport(x, z);
+            await w.settle(30000);
+            window.__lag.noDraw = false;
+            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          }, spot);
+          await page.screenshot({ path: path.join(shots, `${spot.name}.png`), timeout: 180000 });
+        } catch (e) {
+          log(`(no picture of ${spot.name}, and none after it: ${e.message.split('\n')[0]})`);
+          break;
+        }
+        await page.evaluate(() => { window.__lag.noDraw = true; }).catch(() => {});
       }
     }
     return { tier, startup, spots: results, errors };

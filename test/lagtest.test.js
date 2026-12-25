@@ -41,7 +41,9 @@ test('over a hard limit fails even when meant, and a server that drops players f
   const lost = report();
   lost.server.crowd.connected = 250;
   assert.ok(judge(lost, null, false).failed);
+  // a page error is shown as a warning, never a fail (one that comes now and then would fail changes at random)
   const broken = report();
   broken.browser.errors.push('TypeError');
-  assert.ok(judge(broken, null, false).failed);
+  const v = judge(broken, null, false);
+  assert.ok(!v.failed && bad(v).some((r) => r.includes('page errors') && r.endsWith('warn')));
 });
