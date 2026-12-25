@@ -129,8 +129,8 @@ export function createRiding({ scene, game, say, getPos, getHeading, groundAt, c
     // (the camera keeps out of all the room its wings take: beating up, beating down, folded back)
     const W = B.wings;
     o.cam = camBox(B.beast, [
-      () => W.forEach((w) => w.g.rotation.set(0, 0, w.side * 0.74)),
-      () => W.forEach((w) => w.g.rotation.set(0, 0, w.side * -0.5)),
+      () => W.forEach((w) => w.g.rotation.set(0, 0, w.side * 0.95)), // (as high as its hardest beats, taking off)
+      () => W.forEach((w) => w.g.rotation.set(0, 0, w.side * -0.7)),
       () => W.forEach((w) => w.g.rotation.set(0, w.side * 1.25, w.side * 0.35)),
     ]);
     W.forEach((w) => w.g.rotation.set(0, 0, 0));
