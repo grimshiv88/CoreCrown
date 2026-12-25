@@ -40,6 +40,7 @@ export function accountSteps({ el, show, enter }) {
     if (r.account.needsGender) return askGender(r);
     if (r.account.wrongServer) return askMove(r);
     if (r.account.needsEmail) return askEmail(r);
+    if (r.account.emailProblem) return askFixEmail(r);
     if (r.account.notice) return showNotice(r);
     return enter(r);
   }
@@ -148,6 +149,21 @@ export function accountSteps({ el, show, enter }) {
       <button class="gold-button" type="submit">Add email</button>
       <button class="link-button" type="button" data-logout>Log out</button></form>`,
     async ({ email }) => next({ ...r, account: (await api.setEmail(email)).account }), { '[data-logout]': logOut });
+  }
+
+  // the account's email isn't a real one (made before the check, or its domain takes no mail): the
+  // player is asked to change it, and can still play with "Not now" (asked again next sign-in)
+  function askFixEmail(r) {
+    render(`<h2>Check your email</h2><form novalidate>
+      <p class="hint">Your account's email is <b>${esc(r.account.email)}</b>. ${esc(r.account.emailProblem)}</p>
+      <p class="hint">Without a real email you can't get your account back if you forget your password. No code is sent.</p>
+      <label>New email<input name="email" type="email" autocomplete="email" required></label>
+      ${pwInput('password', 'Password', 'current-password')}
+      <p class="error" role="alert"></p>
+      <button class="gold-button" type="submit">Change email</button>
+      <button class="link-button" type="button" data-later>Not now</button></form>`,
+    async ({ email, password }) => next({ ...r, account: (await api.setEmail(email, password)).account }),
+    { '[data-later]': () => next({ ...r, account: { ...r.account, emailProblem: null } }) });
   }
 
   // after "Forgot password?" (`f` holds the ticket), or the link in the reset email (with its code)
