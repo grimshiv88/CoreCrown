@@ -65,6 +65,8 @@ const LIST = [
   ['craft_master', 'Master of a Craft', 'Bring one life skill to level 100.', 'lifeBest', 100, 'sp', 3],
   ['wanderer', 'Wanderer', 'Find 15 towns, villages and cities.', 'towns', 15, 'sp', 2],
   ['far_traveller', 'Far Traveller', 'Set foot on every great land of the realm.', 'lands', REGIONS.length, 'sp', 4],
+  ['forge_seeker', 'Seeker of Forges', 'Find one of the Living Legends in their far mountain workshop.', 'legends', 1, 'sp', 1],
+  ['five_forges', 'Friend of the Five Forges', 'Meet all five Living Legends.', 'legends', 5, 'def', 3],
   // hidden: "???" until earned
   ['night_owl', 'Night Owl', 'Defeat 200 monsters under the night sky.', 'night', 200, 'atk', 3, 'hidden'],
   ['iron_fist', 'Iron Fist', 'Defeat 100 monsters with your bare hands.', 'bare', 100, 'atk', 4, 'hidden'],
@@ -111,6 +113,7 @@ export function factOf(c, fact) {
   if (fact === 'level') return int(c.level || 1);
   if (fact === 'lands') return Array.isArray(c.found?.lands) ? c.found.lands.length : 0;
   if (fact === 'towns') return c.found?.towns ? Object.keys(c.found.towns).length : 0;
+  if (fact === 'legends') return c.found?.sites ? Object.keys(c.found.sites).filter((id) => id.startsWith('legend_') && c.found.sites[id] === 2).length : 0;
   if (fact.startsWith('land:')) { const r = fact.slice(5); return r !== homeRegion(c) && c.found?.lands?.includes(r) ? 1 : 0; }
   if (fact === 'lifeAll' || fact === 'lifeBest') {
     // (each life skill's row is [EXP, times done]: see lifeskills.mjs)

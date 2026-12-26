@@ -14,6 +14,8 @@ export const wanted = (o) => (o.n > 1 ? `${number(o.n)} ${ITEMS[o.item].name}` :
 export function fate(o) {
   if (o.state === 'filled') return `${o.by} delivered ${wanted(o)} to your bag`;
   if (o.state === 'cancelled') return `You called off your order for ${wanted(o)}`;
+  if (o.state === 'declined') return `${o.to} turned down your order for ${wanted(o)}, so the pay came back`;
+  if (o.to) return `${o.to} didn't fill your order for ${wanted(o)} in time, so the pay came back`;
   return `Nobody filled your order for ${wanted(o)}, so the pay came back`;
 }
 
@@ -53,7 +55,8 @@ export default function orders() {
         data.inWorld ? h('p.notice', null, 'Your character is in the game right now, so placing and delivering wait until you leave it.') : null,
         said,
         data.maker ? h('section', null, h('h2', null, `Orders for ${MAKERS[data.maker]}s`),
-          data.board.length ? h('ul.invite-list', null, data.board.map((o) => row(`${o.from} wants ${wanted(o)}`, `Pays ${moneyWords(o.pay)}. Open until ${dayAndClock(o.until)}.`, deliver(o, { action: 'fill', id: o.id }))))
+          data.board.length ? h('ul.invite-list', null, data.board.map((o) => row(`${o.from} wants ${wanted(o)}${o.forMe ? ' from you' : ''}`, `${o.forMe ? 'Ordered from your shop at your price. ' : ''}Pays ${moneyWords(o.pay)}. Open until ${dayAndClock(o.until)}.`,
+            deliver(o, { action: 'fill', id: o.id }), o.forMe ? act('Turn it down', send({ action: 'decline', id: o.id }, () => 'Turned down. The pay went back to them.'), 'button.small.quiet') : null)))
             : h('p.quiet', null, 'No player is waiting on an order right now.')) : null,
         h('section', null, h('h2', null, 'The townsfolk today'),
           h('ul.invite-list', null, data.town.map((o) => row(`${o.from} wants ${wanted(o)}`,
@@ -65,7 +68,7 @@ export default function orders() {
           h('div.form-end', null, act('Place the order', () => send({ action: 'place', item: item.value, n: Number(count.value) || 1, pay: pay.value() }, () => { pay.clear(); return 'Your order is on the board.'; })(), 'button')),
           h('p.quiet', null, `The pay leaves your purse now and is held. It goes to whoever delivers, or back to you if nobody does within three days. Farm goods can be ordered up to ${MAX_FOOD} at a time.`)),
         data.mine.length ? h('section', null, h('h2', null, 'Your orders'), h('ul.invite-list', null, data.mine.map((o) => (o.state === 'open'
-          ? row(`You asked the ${MAKERS[o.maker]}s for ${wanted(o)}`, `${moneyWords(o.pay)} is held. Open until ${dayAndClock(o.until)}.`, act('Call it off', send({ action: 'cancel', id: o.id }, () => 'Called off. The pay is back in your purse.'), 'button.small.quiet'))
+          ? row(o.to ? `You asked ${o.to} for ${wanted(o)}` : `You asked the ${MAKERS[o.maker]}s for ${wanted(o)}`, `${moneyWords(o.pay)} is held. Open until ${dayAndClock(o.until)}.`, act('Call it off', send({ action: 'cancel', id: o.id }, () => 'Called off. The pay is back in your purse.'), 'button.small.quiet'))
           : row(fate(o), `${moneyWords(o.pay)}, ${ago(o.doneAt)}`))))) : null,
       );
     }

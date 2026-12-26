@@ -15,6 +15,7 @@ import { onLayer, setLayer, flatPlane, flatDisc } from './depthlayer.js';
 import { marketStall, twoFacedSign } from './farms.js';
 import { cityHouses, CASTLE_SPOT, ACADEMIES, ACADEMY_W, ACADEMY_D, SCHOOLS, familyOf, PARENT_JOBS, townName, seeded } from '../data/birth.mjs';
 import { TIERS, HILL, TERRACE, INNER_R, ROAD_ANGLES, ROAD_HALF, RAMP, RAMP_IN, RAMP_WALL, hillY, hillDist, rampAt, alongRoad, cityLift } from '../data/citylevels.mjs';
+import { smithAt } from '../data/smiths.mjs';
 import { cityPlan, knightPosts, castleName, PLAZA_R, GUILD_SPOT, RING_ROADS, HILL_ROAD, SIDE_LANE, ESTATE_ID, BANK_ID, RACE_HOME, homeFootprint } from '../data/citylayout.mjs';
 import { COLOSSEUM, COLOSSEUM_CITIES, colosseumPlace, underColosseum } from '../data/arena.mjs';
 import { knightsOnDuty, knightTitle } from '../data/mentors.mjs';
@@ -506,7 +507,7 @@ export function* buildCitySteps(place, opts = {}) {
     fixtures(b, cx + at.bx, cz + at.bz, at.rot, b.position.y, solid, pads);
     return at;
   };
-  const shopName = (id) => (id === 'guild' ? (monster ? DARK_GUILD_NAME : GUILD_NAME) : id === ESTATE_ID ? ESTATE_NAME : id === BANK_ID ? BANK_NAME : id === JOB_OFFICE_ID ? JOB_OFFICE_NAME : MARKETS[id].name);
+  const shopName = (id) => (id === 'guild' ? (monster ? DARK_GUILD_NAME : GUILD_NAME) : id === ESTATE_ID ? ESTATE_NAME : id === BANK_ID ? BANK_NAME : id === JOB_OFFICE_ID ? JOB_OFFICE_NAME : id === 'city_smith' ? smithAt(id, cx, cz)?.shop || MARKETS[id].name : MARKETS[id].name); // (each city's forge has its own smith: data/smiths.mjs)
   // the Main Guild Hall in the Common Quarter, by the south road: a great double door in the
   // middle of its front, its bell tower behind, and a terrace of tables before it (see guildTerrace)
   const lampSpots = []; // where the lamp posts stand: { x, z, y } (see below)

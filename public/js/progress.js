@@ -12,7 +12,8 @@ import { tankLevel, fillTank, TANK_MAX } from './data/tank.mjs';
 import { cleanBeds } from './data/crops.mjs';
 import { cleanHerd } from './data/livestock.mjs';
 import { ruinVillage, rebuildVillage, folkFell, regrowFolk, levelVillage } from './data/mobvillages.mjs';
-import { ITEMS, shopStock, stockOf, gearLevel, orderDesigns, orderTop, orderFor, orderCost, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, forgeLevel, workshopLevel, SMELT, SMELT_SCRAP, rankOf, gearSkillSlots, stoneOutFee, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf, stackKey, isOwned } from './data/items.mjs';
+import { smithAt, orderMaxOf, LEGEND, isLegend, cleanArts, artEye, trialPiece, markable, markFee, markWorth } from './data/smiths.mjs';
+import { ITEMS, shopStock, stockOf, gearLevel, orderDesigns, orderTop, orderFor, orderCost, ORDER, BAG_SLOTS, BAG_MAX, RECIPES, SLOTS, isGear, slotOf, sellPrice, upgraded, mergeCost, evolvedName, POTION_MAKER, BREWS, brewCost, brewSeconds, brewHerbs, forgeCost, forgeLevel, workshopLevel, SMELT, SMELT_SCRAP, rankOf, gearSkillSlots, stoneOutFee, mythicSkill, marketStock, marketPrice, MARKETS, BOT_BUY_SHARE, isPlainGear, bagSpaces, stacksOf, stackKey, isOwned } from './data/items.mjs';
 import { mergeOutcome } from './data/merges.mjs';
 import { buyFactor, sellFactor, marketLand, landAt, SALTWOOD, SALTWOOD_LOGS } from './data/goods.mjs';
 import { HOT_SLOTS, cleanHotbar, cleanHotPick } from './data/hotbar.mjs';
@@ -150,6 +151,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     c.boatBuild = cleanBoatBuild(c.boatBuild); // the boat a Shipwright is building for you: { id, at, done }
     c.berths = cleanBerths(c.berths); // your berths in the harbours' marinas: [{ h, id, until }]
     c.skipper = cleanSkipper(c.skipper); // when the skipper you hired goes home (0: none)
+    c.forgeArts = cleanArts(c.forgeArts); // the Living Legends whose art you learned (data/smiths.mjs)
     c.found = startFound(c); // what is on your map: the lands, uncharted lands and hidden places you found (data/discovery.mjs)
     c.trained = { atk: 0, def: 0, matk: 0, mdef: 0, hp: 0, ...(c.trained || {}) }; // Stat Points put straight into ATK, DEF, MATK, MDEF or HP
     c.caves ??= {}; // cave id -> when you last beat its boss
@@ -207,6 +209,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
   settle(true);
 
   let forging = null; // the piece on the anvil right now: { id, plus }
+  let shopSpot = null; // where you stood outdoors when you last went into a shop (for which city's smith it is)
   const entry = (key) => c.inventory.find((s) => s.uid === key) || c.inventory.find((s) => !s.uid && s.id === key);
   const gearIn = (slot) => {
     const e = c.equipped[slot] && c.inventory.find((s) => s.uid === c.equipped[slot]);
@@ -314,7 +317,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
   const snapshot = () => ({
     level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), maxHp: stats().hp, maxSp: stats().sp, stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
-    known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, livestock: c.livestock, mount: c.mount || null, pack: c.pack || [], chosenMount: c.chosenMount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, berths: c.berths || [], skipper: c.skipper || 0, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, awaken: c.awaken || null, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, visas: c.visas || [], country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques,
+    known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, livestock: c.livestock, mount: c.mount || null, pack: c.pack || [], chosenMount: c.chosenMount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, berths: c.berths || [], skipper: c.skipper || 0, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, awaken: c.awaken || null, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, visas: c.visas || [], country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques, forgeArts: c.forgeArts,
     tank: c.tank || {}, corePower: c.corePower || null, spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, hotbar: c.hotbar, hotPick: c.hotPick, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, found: c.found, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, host: c.host || null, lifeSkills: c.lifeSkills, job: c.job || null, ascent: c.ascent || null, secrets: c.secrets || {},
     deeds: c.deeds, titlesWorn: c.titlesWorn, titlesGiven: c.titlesGiven, mastered: c.mastered, mentorLost: c.mentorLost, knightQuests: c.knightQuests,
   });
@@ -839,7 +842,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     // the city's own shops (bots) pay less than ordinary shops; goods from other lands fetch more
     sellPrice(e, market = null) {
       const land = this.landOf(market);
-      return Math.max(1, Math.floor(sellPrice(ITEMS[e.id], e.plus || 0, c.cls) * qualityOf(e.q).mult * (inlayOf(e.inl)?.worth || 1) * (MARKETS[market]?.bot ? BOT_BUY_SHARE : 1) * sellFactor(e.id, land)));
+      return Math.max(1, Math.floor(sellPrice(ITEMS[e.id], e.plus || 0, c.cls) * qualityOf(e.q).mult * (inlayOf(e.inl)?.worth || 1) * markWorth(e.mk) * (MARKETS[market]?.bot ? BOT_BUY_SHARE : 1) * sellFactor(e.id, land)));
     },
     // sells `n` of an item (all of them when n is left out); returns the coins earned
     sell(key, n = 1, market = null) {
@@ -1042,6 +1045,43 @@ export function createProgress(c, { save, onChange, onEvent }) {
       changed('gear');
       return job;
     },
+    // ---------- the Living Legends (data/smiths.mjs) ----------
+    // Meeting one draws their workshop on your map. Returns true the first time.
+    meetLegend(id) {
+      const site = `legend_${id}`;
+      if (!isLegend(id) || c.found.sites[site] === 2) return false;
+      c.found.sites[site] = 2;
+      changed('found');
+      return true;
+    },
+    metLegend: (id) => c.found.sites[`legend_${id}`] === 2,
+    forgeArts: () => c.forgeArts,
+    // how much clearer a Legend's art makes the outline for this piece at the anvil
+    artEye: (id) => artEye(c.forgeArts, ITEMS[id]),
+    // A Blacksmith shows a Legend a piece of their own making (Superior or better, of the Legend's
+    // kind) and learns their art. The piece stays theirs.
+    learnArt(id, key) {
+      const L = LEGEND[id], e = entry(key);
+      if (!L) return 'pick';
+      if (c.cls !== 'blacksmith') return 'class';
+      if (c.forgeArts.includes(id)) return 'known';
+      if (!trialPiece(L, e, ITEMS[e?.id], c.name)) return 'trial';
+      c.forgeArts = [...c.forgeArts, id];
+      practise('smithing', 200);
+      changed('gear');
+      return 'ok';
+    },
+    // the fee for a Legend's mark on one of your Masterworks (null if it can't take one)
+    markCost(id, key) { const L = LEGEND[id], e = entry(key); return L && markable(L, e, ITEMS[e?.id], c.name, c.forgeArts) ? markFee(this.sellPrice(e)) : null; },
+    markPiece(id, key) {
+      const fee = this.markCost(id, key);
+      if (fee == null) return 'pick';
+      if (c.coins < fee) return poor(fee);
+      c.coins -= fee;
+      entry(key).mk = id;
+      changed('gear');
+      return 'ok';
+    },
     // Discoveries (data/discoveries.mjs): what you know how to build. Working one out uses up the
     // materials of the experiment; `built` is how many pieces stand on your land.
     known: () => knownOf(c),
@@ -1074,10 +1114,17 @@ export function createProgress(c, { save, onChange, onEvent }) {
     // levels above their own). The price is fair for what was asked: all coins, or fewer coins
     // with the materials brought (items.mjs orderCost). A hired smith's work is always Plain.
     orderDesigns: (market) => (MARKETS[market]?.forge ? orderDesigns(c) : []),
+    // The smith at a forge market (data/smiths.mjs): their name, their shop's name and their
+    // standing. Which great city's forge it is goes by where you stood when you went in (setShopSpot).
+    shopSpot: () => shopSpot,
+    setShopSpot(p) { shopSpot = p && Number.isFinite(p.x) ? { x: p.x, z: p.z } : null; },
+    smithHere: (market) => (MARKETS[market]?.forge ? smithAt(market, shopSpot?.x ?? c.location?.x ?? 0, shopSpot?.z ?? c.location?.z ?? 0) : null),
+    // the highest rank this smith makes to order (a town Smith stops lower than a Forgemaster)
+    orderMax(market) { return orderMaxOf(this.smithHere(market), ORDER.maxRank); },
     // the highest level you may ask for
-    orderTop: () => orderTop(c.level),
+    orderTop(market = null) { return orderTop(c.level, this.orderMax(market)); },
     order(design, rank, level, parts, market) {
-      const it = MARKETS[market]?.forge ? orderFor(c, design, rank, level) : null;
+      const it = MARKETS[market]?.forge ? orderFor(c, design, rank, level, this.orderMax(market)) : null;
       if (!it) return 'pick';
       const cost = orderCost(it, parts), id = it.id;
       if (c.coins < cost.coins) return poor(cost.coins);

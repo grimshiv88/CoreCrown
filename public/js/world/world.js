@@ -66,6 +66,7 @@ import { SIGHT, SITE_NEAR, isDen, landNameAt, isleName, townNear, mayChart } fro
 import { allSites, floorLevel, wardenLevel, campChiefLevel, lootCave, SITE_RETURNS_MS, campAway, moveCamp } from '../data/sites.mjs';
 import { buildTower, buildCamp } from './strongholds.js';
 import { createAscent } from './ascent.js';
+import { createLegends } from './legends.js';
 import { ASCENT_NAME, HALL_H, inTower, floorCave, floorCoins, floorLevel as towerLevel, FAKE_CHEST, chestCoins, FALL_COSTS_LIFE } from '../data/ascent.mjs';
 import { BREAKABLE, breakNeeds } from './scenery.js';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
@@ -616,6 +617,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         list.push([shop.x, g(shop.x, shop.z) + 1.4, shop.z, 4.5, () => (shop.building ? enterBuilding(shop) : onEvent?.(shop.id === 'guild' ? 'guild' : 'market', shop.id))]);
       }
       for (const it of doorsNear(pos.x, pos.z, 14)) list.push([it.d.x, it.d.y, it.d.z, 6, () => useDoor(it)]);
+      legends?.tapTargets(list, (L) => onEvent?.('legend', L));
     }
     if (!inside) for (const m of creatures?.list || []) if (canHarvest(m) && !m.kind.animal && Math.hypot(m.x - pos.x, m.z - pos.z) < 12) list.push([m.x, m.y + 0.3, m.z, 2.6, () => harvestBody(m)]);
     if (swimming) { const c = seaCities.traderNear(pos.x, pos.y, pos.z); if (c) { const tr = seaCities.trader(c); list.push([tr.x, tr.y, tr.z, 5, () => onEvent?.('market', 'merfolk')]); } }
@@ -895,6 +897,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // in the tower's doorway or its Lobby (not over its roofs)
   const inLobby = () => !!ascent?.built && !depth && !inside && pos.y < ascent.built.F + HALL_H && inTower(pos.x, pos.z);
   let ascent = null; // the Tower of Ascent (ascent.js), made once the monsters are
+  let legends = null; // the Living Legends' workshops (legends.js)
   let husbandry = null; // hunting, cooking and the farms (made below, with the creatures)
   let crops = null, riding = null, hatchery = null, livestock = null; // growing your own, and your horse (made with husbandry)
   let oil = null; // oil seeps, the Oil Companies' derricks and your test pits (see oil.js)
@@ -1606,6 +1609,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   ascent = createAscent({
     scene, colliders, hud: canvas.parentElement, say, onEvent: (type, data) => onEvent?.(type, data),
   });
+  // the Living Legends' workshops in the far mountains (see legends.js, data/smiths.mjs)
+  legends = createLegends({ scene, colliders, onFound: (L) => onEvent?.('legend-found', L) });
 
   // ---------- monster attacks on the towns (see raids.js), started by the realm's keepers ----------
   raids = createRaids({ creatures, say, beatenBefore: (id) => breakMarch.beatenBefore(id), getPos: () => (inside ? { x: inside.back.x, z: inside.back.z } : { x: pos.x, z: pos.z }), inWorld: () => !inside && !depth });
@@ -2991,6 +2996,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (seep) return ['Look at the oil', () => onEvent?.('oil-spot', seep), 'use_talk'];
       const van = caravans.traderNear(pos.x, pos.z);
       if (van) return [van.label, () => onEvent?.('caravan', van), 'use_talk'];
+      const legend = legends?.near();
+      if (legend) return [`Talk to ${legend.name}`, () => onEvent?.('legend', legend), 'use_talk'];
       const npc = npcNear(pos.x, pos.z);
       if (npc) return [`Talk to ${npc.name || 'them'}`, () => talkTo(npc), 'use_talk'];
       const shop = shopNear(pos.x, pos.z);
@@ -5887,7 +5894,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         const castle = castles.find((q) => Math.abs(pos.x - q.c.x) < 125 && Math.abs(pos.z - q.c.z) < 125);
         const wonder = wonders.find((q) => Math.hypot(pos.x - q.w.x, pos.z - q.w.z) < q.w.r + 150);
         if (castle) { const room = castle.built?.roomAt?.(pos.x, pos.z, pos.y); here = `${land} · ${castle.c.castle}${room ? ` · ${room}` : ''}`; }
-        else if (wonder) {
+        else if (legends?.list.some((q) => q.built && Math.hypot(pos.x - q.L.x, pos.z - q.L.z) < 150)) {
+          const q = legends.list.find((w) => Math.hypot(pos.x - w.L.x, pos.z - w.L.z) < 150);
+          here = `${regionName(q.L.region)} · ${q.L.shop}`;
+        } else if (wonder) {
           here = `${regionName(wonder.w.region)} · ${wonder.w.name}`;
           if (!wonder.seen) { wonder.seen = true; say(`You found ${wonder.w.name}`, 'note'); onEvent?.('wonder', wonder.w); }
         }
@@ -6049,7 +6059,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
     }
     for (const q of mobVillages.values()) q.built.update(t, pos, creatures.list);
-    if (!depth && !inside) { ascent.update(pos.x, pos.z, dt, t); husbandry.tick(dt, t); crops?.tick(t); livestock?.tick(t); riding?.tick(dt, t, speedNow, airborne); sailing?.tick(dt, t); harbours.animate(t, dt, pos); seaCities.tick(t, creatures); traderHint(t); dragonFight(dt); hatchery?.tick(dt, t); stepInFire(dt); lowFlight(dt); }
+    if (!depth && !inside) { ascent.update(pos.x, pos.z, dt, t); legends?.update(pos.x, pos.z, t); husbandry.tick(dt, t); crops?.tick(t); livestock?.tick(t); riding?.tick(dt, t, speedNow, airborne); sailing?.tick(dt, t); harbours.animate(t, dt, pos); seaCities.tick(t, creatures); traderHint(t); dragonFight(dt); hatchery?.tick(dt, t); stepInFire(dt); lowFlight(dt); }
     wildfire?.tick(dt, t, outside ? weather.rain : 0);
     showCrosshair(!!riding?.flyer() && !dead && !windowOpen?.());
     walkBuild?.update();
@@ -6401,6 +6411,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     get flying() { return !!riding?.flying; },
     get flyer() { return !!riding?.flyer(); },
     position: () => ({ x: pos.x, y: pos.y, z: pos.z, heading, look: yaw + Math.PI }), // (look: the way the camera faces)
+    outdoors: () => (inside ? { x: inside.back.x, z: inside.back.z } : { x: pos.x, z: pos.z }), // (where you stand, or the door you came in by)
     // for seeing each other: exactly where you are and what you are doing, and which place you are in
     presence() {
       const place = placeNow();

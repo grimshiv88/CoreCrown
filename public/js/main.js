@@ -108,6 +108,7 @@ import { renderPets } from './petsui.js';
 import { REVIVE_SECS, REVIVE_HP } from './data/pets.mjs';
 import { renderAcademy, renderCeremony } from './schoolui.js';
 import { renderAppraise } from './appraiseui.js';
+import { renderLegend, judgeText } from './legendui.js';
 import { piecesCost, isRuler, largestTerritory, COUNTRY_PLOTS } from './data/building.mjs';
 import { money, moneyWords } from './data/money.mjs';
 import { GATE_PRICE } from './data/rifts.mjs';
@@ -1190,6 +1191,7 @@ function startGame(character) {
     else if (name === 'nations') renderNations(overlay, ui.nations, { pick: ui.nationPick, message: ui.nationMsg, busy: ui.nationBusy, here: world?.here() });
     else if (name === 'rooms') renderRooms(overlay, game, { rentals: ui.rentals, pick: ui.roomPick, message: ui.roomMsg, busy: ui.roomBusy, castle: !!ui.roomsCastle, emperor: !!ui.groups?.nation });
     else if (name === 'appraise') renderAppraise(overlay, game, ui.appraise || {});
+    else if (name === 'legend' && ui.legend) renderLegend(overlay, game, ui.legend, ui.legendS || {});
     else if (name === 'colosseum') arena?.render(overlay);
     else if (name === 'mentor') mentors?.render(overlay);
     else if (name === 'parents') renderParents(overlay, game, { visited: ui.parentsVisited });
@@ -1254,7 +1256,7 @@ function startGame(character) {
     else overlay.innerHTML = helpHtml();
     preview.mount(overlay.querySelector('[data-preview]'));
     if (name === 'map') updateMapBasket();
-    if (name === 'bag' || name === 'shop' || name === 'market' || name === 'smith') fillIcons(overlay);
+    if (name === 'bag' || name === 'shop' || name === 'market' || name === 'smith' || name === 'legend') fillIcons(overlay);
   }
   const openPanel = (name) => {
     // the Blacksmith window (forging, merging, minting) is for Blacksmiths alone
@@ -2355,6 +2357,18 @@ function startGame(character) {
     if ((v = t('data-drop-all')) != null) { if (v.startsWith('gear:')) dropStack(v.slice(5)); else dropFromBag(v, Infinity); return; }
     if ((v = t('data-craft')) != null) { game.craft(game.recipes.find((r) => r.makes === v)); return; }
     if ((v = t('data-item')) != null) { ui.selected = ui.selected === v ? null : v; drawPanel(); return; }
+    // at a Living Legend's workshop (legendui.js): a piece judged, an art learned, a mark stamped
+    if ((v = t('data-legend-judge')) != null && ui.legend) { ui.legendS = { judged: { key: v, text: judgeText(ui.legend, game.entry(v)) } }; drawPanel(); return; }
+    if ((v = t('data-legend-learn')) != null && ui.legend) {
+      const r = game.learnArt(ui.legend.id, v);
+      ui.legendS = r === 'ok' ? { message: `${ui.legend.name} turns your piece over in the light, and nods. You learned ${ui.legend.art.name}.` } : { bad: true, message: r === 'trial' ? 'That piece is not good enough to show.' : r === 'known' ? 'You already know this art.' : 'Only Blacksmiths can learn this.' };
+      drawPanel(); return;
+    }
+    if ((v = t('data-legend-mark')) != null && ui.legend) {
+      const r = game.markPiece(ui.legend.id, v);
+      ui.legendS = r === 'ok' ? { message: `${ui.legend.name} stamps the mark into the metal, just below the guard.` } : { bad: true, message: r === 'coins' ? 'Not enough coins.' : 'That piece cannot take a mark.' };
+      drawHud(); drawPanel(); return;
+    }
     if ((v = t('data-mint')) != null) {
       const made = game.mint(v);
       ui.smithMsg = made ? `The Blacksmith strikes your ${ITEMS[v].name} into ${moneyWords(made)}.` : 'You have none of that ore.';
@@ -2415,7 +2429,7 @@ function startGame(character) {
       // the materials go on the anvil, then the hammer work decides how good the piece is
       const at = ui.forgeAt, r = game.forgeBegin(v, t('data-ore') || null, at);
       ui.smithMsg = r === 'ok' ? '' : FORGE_SAYS[r];
-      if (r === 'ok') playForge({ item: ITEMS[v], level: character.level, need: game.forgeNeed(v, at), nameOk: (t) => game.weaponName(t), canInlay: game.canInlay }, (made) => {
+      if (r === 'ok') playForge({ item: ITEMS[v], level: character.level, need: game.forgeNeed(v, at), eye: game.artEye(v), nameOk: (t) => game.weaponName(t), canInlay: game.canInlay }, (made) => {
         const job = game.forgeEnd(made ? made.quality.q : null, made?.w, made || {});
         ui.smithMsg = job ? `Forged: ${made.nm ? `${made.nm}, ` : ''}${qualityName(ITEMS[v].name, made.quality.q)}${job.plus ? ` +${job.plus}` : ''} (score ${made.total} of 100). It is in your bag.` : 'You scrapped the piece. The materials are gone.';
         drawPanel();
@@ -2623,7 +2637,7 @@ function startGame(character) {
       if (type === 'harbour') { ui.harbour = data; ui.harbourMsg = ''; ui.harbourBad = false; openPanel('harbour'); return; }
       if (type === 'derrick') { ui.well = data; ui.econMsg = ''; ui.econBad = false; openPanel('derrick'); loadOil().then(drawPanel); return; }
       if (type === 'oil-spot') { ui.oilSpot = data; ui.econMsg = ''; ui.econBad = false; openPanel('oilspot'); loadOil().then(drawPanel); return; }
-      else if (type === 'market') { ui.market = data; openPanel('market'); }
+      else if (type === 'market') { ui.market = data; game.setShopSpot(world?.outdoors?.()); openPanel('market'); }
       if (type === 'indoors') {
         $('minimap').classList.add('hidden');
         if (data.kind === 'castle') {
@@ -2708,6 +2722,9 @@ function startGame(character) {
       if (type === 'portal') drawHud();
       if (type === 'portal' && data) showArea(portalShut(data, castleRights()) ? `${data.name}: private, for the castle's own people. The public portal stands outside the south gate.` : `${data.name}: press {key:portal} (or tap Portal) to travel to another portal on this continent.`);
       if (type === 'wonder' && data) showArea(`${data.name}: ${data.text}`);
+      // the Living Legends (data/smiths.mjs): found, and talked to
+      if (type === 'legend-found' && data && game.meetLegend(data.id)) showArea(`You found ${data.shop}, the workshop of ${data.name}, a Living Legend of the forge. It is on your map now.`);
+      if (type === 'legend' && data) { game.meetLegend(data.id); ui.legend = data; ui.legendS = {}; openPanel('legend'); }
       if (type === 'found-isle') {
         const w = wildLand(data), chart = ui.charts[data];
         showArea(chart ? `Land ahead: ${chart.name}, charted by ${chart.by}${chart.owner ? `, the nation of ${chart.owner}` : ''}.`
