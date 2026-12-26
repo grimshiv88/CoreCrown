@@ -19,6 +19,7 @@ import { SKILLS } from './skills.mjs';
 import { SPELLS, SELF_KINDS, spellPower } from './spells.mjs';
 import { uniqueAbility } from './unique.mjs';
 import { beastPower } from './beastpower.mjs';
+import { corePowerOf, powerMoves } from './corepowers.mjs';
 import { elementPower, elementsOf } from './elements.mjs';
 import { RACES } from './game-data.mjs';
 import { GADGETS } from './gadgets.mjs';
@@ -54,6 +55,7 @@ export function fighterOf(c) {
     weapon, skills, spells: new Set(c.spells || []),
     unique: c.uniqueSkill ? uniqueAbility(c) : null,
     beast: beastPower(c), // (only in monster form)
+    core: corePowerOf(c) ? Object.fromEntries(powerMoves(c).map((m) => [m.id, m])) : null, // (the main power's moves, data/corepowers.mjs)
     downUntil: Number(c.downUntil) || 0,
     gadgets: new Set((c.inventory || []).filter((s) => GADGETS[s?.id]?.kind === 'drone').map((s) => s.id)), // (fighting drones in the bag)
   };
@@ -99,6 +101,13 @@ export function blowOf(f, b) {
     const g = GADGETS[b.id];
     if (g?.kind !== 'drone' || !f.gadgets?.has(b.id)) return null;
     return { mult: g.mult, magic: false, reach: g.range + LAG_REACH * 2, gap: Math.max(0, g.every * 1000 - CD_SLACK_MS), key: `g:${b.id}` };
+  }
+  if (b.k === 'power') {
+    // a main power's attack move (data/corepowers.mjs): it hits with whichever is stronger, ATK or EATK
+    const sk = f.core?.[b.id];
+    if (!sk?.mult) return null;
+    const reach = sk.type === 'ambush' ? 4 : (sk.reach || 4) + (sk.radius || 0);
+    return { mult: sk.mult, magic: f.stats.matk > f.stats.atk, reach: reach + LAG_REACH, gap: cd(sk.cd || 1), key: `c:${b.id}` };
   }
   if (b.k === 'spell') {
     const sp = SPELLS[b.id];

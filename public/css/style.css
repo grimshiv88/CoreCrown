@@ -1237,6 +1237,7 @@ body.war-ground #game::after { content: '⚔ War zone'; color: #ff5a4a; }
 .sk-cost { display: block; color: #8fb7ff; }
 .sk-el { display: block; color: #b9ab8a; }
 .sk-el-own { color: #8fe08f; }
+.sk-el-bought { color: #9fd0ff; }
 .sk-el-opposite { color: #ff8a7a; }
 .sk-desc { display: block; margin-top: 2px; font-style: italic; color: #d8cba8; line-height: 1.35; }
 .sk-desc[hidden] { display: none; }
@@ -1568,6 +1569,8 @@ body.pad :focus { outline: 3px solid var(--gold-2); outline-offset: 2px; }
 /* the Unique Skill's button on the skill bar */
 .sk-btn.sk-unique { border-color: #c98cff; background: radial-gradient(circle at 40% 35%, #3a1f52, #120818); box-shadow: 0 0 10px rgba(190, 120, 255, 0.45); }
 .sk-unique-row .sk-icon { filter: drop-shadow(0 0 4px #b77cff); }
+.sk-btn.sk-power { border-color: var(--pw, #5fb8ff); background: radial-gradient(circle at 40% 35%, color-mix(in srgb, var(--pw, #5fb8ff) 35%, #0b1220), #060a12); box-shadow: 0 0 10px color-mix(in srgb, var(--pw, #5fb8ff) 55%, transparent); }
+.sk-btn.sk-power .sk-icon { filter: drop-shadow(0 0 4px var(--pw, #5fb8ff)); }
 .sk-btn.sk-mythic { border-color: #ff5050; background: radial-gradient(circle at 40% 35%, #4a1414, #140505); box-shadow: 0 0 10px rgba(255, 80, 80, 0.45); }
 .sk-btn.sk-beast { border-color: #5fd08a; background: radial-gradient(circle at 40% 35%, #143a22, #051208); box-shadow: 0 0 10px rgba(95, 208, 138, 0.45); }
 .sk-btn.sk-off { filter: grayscale(1) brightness(0.5); }

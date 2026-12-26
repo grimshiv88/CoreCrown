@@ -1073,3 +1073,19 @@ a.part:hover { color: var(--gold); }
   .id-picks, .id-switches { grid-template-columns: 1fr; }
   .id-lines > div { grid-template-columns: 5.5rem 1fr; }
 }
+
+/* ---------- Living Legends (bot smiths) on Makers ---------- */
+.legends { margin-top: 2.5rem; }
+.smith-mark.legend { border-color: #b98cff; background: radial-gradient(circle, rgba(170, 120, 255, 0.32), var(--deep) 75%); color: #e2d2ff; }
+.tag.bot { border-color: #b98cff; color: #d6c1ff; }
+.work-mark { font-size: 0.85rem; color: #d6c1ff; }
+.legend-works { display: grid; gap: 1rem; padding: 0; list-style: none; }
+.legend-work { display: grid; grid-template-columns: 160px 1fr; gap: 1.2rem; align-items: start; padding: 1rem; border: 1px solid var(--line); border-left: 4px solid var(--rank); border-radius: 8px; background: var(--slate); }
+.legend-work h3 { margin: 0 0 0.3rem; }
+.legend-work .work-what { margin: 0 0 0.6rem; color: var(--ink-quiet); font-size: 0.9rem; }
+.legend-work .work-pic img, .legend-work .work-pic .plate { width: 160px; height: 160px; }
+@media (max-width: 600px) { .legend-work { grid-template-columns: 1fr; } .legend-work .work-pic { justify-self: center; } }
+@media (max-width: 600px) {
+  .smith-head { grid-template-columns: 1fr; }
+  .smith-head .smith-mark.big { width: 3.6rem; height: 3.6rem; font-size: 1.7rem; }
+}
