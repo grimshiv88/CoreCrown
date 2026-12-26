@@ -9,6 +9,7 @@
 // Only a few joints are turned per striking monster each frame (no new meshes or materials).
 
 import { ITEMS } from '../data/items.mjs';
+import { poseModelBlow } from '../characters/glbmodel.js';
 
 export const BLOW_TIME = 0.6;   // seconds from the wind-up back to rest
 export const BLOW_LANDS = 0.45; // the share of the move when it lands
@@ -35,6 +36,7 @@ export function blowStyle(m, n = 0) {
   if (a) return a.shape === 'quad' && a.len >= 1.8 ? 'maul' : 'bite';
   const rig = m.body.userData.rig;
   if (!rig) return 'none';
+  if (rig.glb) return 'smash'; // (a body made in Blender: its own Attack, a two-handed blow)
   if (rig.slither) return 'strike';
   if (rig.body && rig.core && !rig.arms) return 'slam';
   if (rig.torso && !rig.arms) return rig.tail && n % 3 === 2 ? 'tail' : 'bite';
@@ -57,6 +59,7 @@ export function poseBlow(m, b, k) {
   const [wind, hit, on] = phases(k);
   if (m.kind.animal) { poseAnimal(m.body.userData.beast, b.style, wind, hit); return; }
   const rig = m.body.userData.rig;
+  if (rig?.glb) { poseModelBlow(rig, k); return; } // (a body made in Blender plays its own Attack)
   if (!rig || (rig.arms && !rig.legs?.[0]?.knee)) return; // (the walk sets these joints again each frame)
   const H = rig.root.userData.height || 1.7;
   switch (b.style) {
