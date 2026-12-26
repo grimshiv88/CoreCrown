@@ -13,6 +13,8 @@ import { renderCastlePlan, createCastleMini, renderCastleTrain, createCastleTrai
 import { startIntro } from './intro.js';
 import { createLoading } from './loading.js';
 import * as api from './api.js';
+import { GADGETS, readyIn, startRest, recallBlock } from './data/gadgets.mjs';
+import { renderReboot } from './rebootui.js';
 import { chestWindow } from './chestui.js';
 import { paintCloudBanks } from './clouds.js';
 import { openCreator } from './creator.js';
@@ -98,7 +100,7 @@ import { createGamepad } from './gamepad.js';
 import { thisDevice, uiScaleFor } from './data/device.mjs';
 import { startTutorial } from './tutorial.js';
 import { startJourney } from './journey.js';
-import { ageOf, isChild, ceremonyDue, SCHOOLS, PARENT_JOBS, familyHome } from './data/birth.mjs';
+import { ageOf, isChild, ceremonyDue, SCHOOLS, PARENT_JOBS, familyHome, houseDoor } from './data/birth.mjs';
 import { UNDYING_LEVEL, WAIT_FROM_LEVEL, RENEW_AGE, MARRY_AGE, diedOfAge, downFor, deathWaitOff } from './data/life.mjs';
 import { BODYGUARDS } from './data/hire.mjs';
 import { suitorsFor } from './data/family.mjs';
@@ -535,7 +537,11 @@ function startGame(character) {
       // (a change with no note was made by the player themselves on the website: no beam for that)
       if (!notes.length) { world.say('Your character was changed outside this window (on the website).', 'note'); return; }
       world.blessing();
-      const said = notes.map((n) => n.text).filter(Boolean).join('; ');
+      // (a friend's Core Reboot comes the same way, but it was not the owner)
+      const rebooted = notes.filter((n) => n.reboot), owner = notes.filter((n) => !n.reboot);
+      if (rebooted.length) world.say(`${rebooted.map((n) => n.reboot).join(' and ')} restarted your Core with a Core Reboot. You may leave the Repair Bay now`, 'area');
+      if (!owner.length) return;
+      const said = owner.map((n) => n.text).filter(Boolean).join('; ');
       world.say(`The game's owner changed your character${said ? `: ${said}` : ''}`, 'area');
     } catch (e) { console.warn('admin change', e); } finally { adminTaking = false; }
   };
@@ -756,6 +762,66 @@ function startGame(character) {
     trySkill(b.dataset.skill);
   });
   // ---------- the item hotbar (hotbar.js) ----------
+  // ---------- gear and gadgets (data/gadgets.mjs, world/gadgets.js) ----------
+  // where a Recall Beacon takes you: your own house in a city, else your family's house, else the nearest Beacon
+  function recallTarget() {
+    const own = (ui.homes || []).find((h) => h.mine);
+    const door = own && houseDoor(own.city, own.house);
+    if (door) return { x: door.x, z: door.z, name: 'your house' };
+    const fam = familyHome(character);
+    if (fam) return { x: fam.x, z: fam.z, name: 'your family\'s house' };
+    const b = world.nearestBeacon();
+    return { x: b.x, z: b.z, name: `the Beacon at ${b.name}` };
+  }
+  // use a gadget from the Bag or the hotbar: it must be yours, rested, and within your level
+  function useGadget(key) {
+    const e = game.entry(key), id = e?.id, g = GADGETS[id];
+    if (!g || !world) return;
+    const name = ITEMS[id].name;
+    if (character.level < g.level) { world.say(`${name} needs level ${g.level}`, 'hurt'); return; }
+    const wait = readyIn(character, id);
+    if (wait > 0) { world.say(`${name}: resting, ready in ${Math.ceil(wait / 1000)} s`, 'hurt'); return; }
+    let r;
+    if (g.kind === 'reboot') { openReboot(); return; }
+    if (g.kind === 'jets') r = world.hovering ? 'Your jets are already on.' : world.hover(g.secs, g.height);
+    else if (g.kind === 'drone') r = world.gadgets.droneOut() ? 'Your drone is already out.' : world.gadgets.startDrone(id);
+    else if (g.kind === 'scan') r = world.gadgets.startScan(id);
+    else if (g.kind === 'repair') r = world.gadgets.repairing() ? 'A repair is already running.' : character.hp >= game.stats().hp ? 'Your frame is already whole.' : world.gadgets.startRepair(id);
+    else if (g.kind === 'recall') {
+      r = recallBlock(world.recallState()) || (world.gadgets.recalling() ? 'The beacon is already charging.' : null);
+      if (!r) {
+        const to = recallTarget();
+        r = world.gadgets.startRecall(id, () => { if (world.moveTo(to.x, to.z)) world.say(`The Recall Beacon carries you to ${to.name}`, 'exp'); });
+      }
+    }
+    if (r !== true) { world.say(r || `${name}: not now`, 'hurt'); return; }
+    if (g.used) game.removeItem(key, 1);
+    startRest(character, id);
+    game.touch('bag');
+    hotbar.draw();
+    if (overlay.dataset.panel === 'bag' && !overlay.classList.contains('hidden')) { if (!game.entry(key)) ui.selected = null; drawPanel(); }
+  }
+  // the Core Reboot's window: who could be woken, then waking one (the server checks it all)
+  function openReboot() {
+    ui.reboot = { list: null, msg: '' };
+    openPanel('reboot');
+    api.rebootList().then((l) => { ui.reboot.list = l; }).catch((err) => { ui.reboot.list = { has: false, down: [] }; ui.reboot.msg = err.message; }).finally(() => { if (overlay.dataset.panel === 'reboot') drawPanel(); });
+  }
+  async function wakeFriend(name) {
+    const st = ui.reboot;
+    if (!st || st.busy) return;
+    if (!game.entry('core_reboot')) { st.msg = 'You have no Core Reboot in your bag.'; drawPanel(); return; }
+    st.busy = true; st.msg = ''; drawPanel();
+    try {
+      await game.saveNow(); // (the server checks the Reboot on its own copy of your bag)
+      game.removeItem('core_reboot', 1); // (out of the bag first, so it can never be used twice)
+      try { await api.reboot(name); } catch (err) { game.addItem('core_reboot', 1); throw err; }
+      game.touch('bag');
+      world?.say(`You restarted ${name}'s Core. They step out of the Repair Bay now`, 'exp');
+      st.msg = `${name} is back on their feet.`;
+      st.list = await api.rebootList().catch(() => st.list);
+    } catch (err) { st.msg = err.message; } finally { st.busy = false; if (overlay.dataset.panel === 'reboot') drawPanel(); }
+  }
   // use what is in hand: eat or drink it, hold a torch, put armour on or take it off, take up a weapon
   function useHeld() {
     const e = game.hotEntry(character.hotPick), it = e && ITEMS[e.id];
@@ -763,6 +829,7 @@ function startGame(character) {
     // horse and animal food in hand: fed to the horse or animal beside you, else eaten
     if (it.feed && world?.feedHere()) { /* fed */ }
     else if (it.kind === 'food') world?.say(game.use(e.uid || e.id) === 'full' ? `Your ${it.tank.el} cell is already full` : `${it.name}: used`, 'note');
+    else if (it.kind === 'gadget') useGadget(e.uid || e.id);
     else if (e.id === 'torch') world?.holdTorch();
     else if (it.kind === 'armour') game.equip(e.uid);
     else if (it.kind === 'weapon') { if (character.equipped.weapon !== e.uid) game.equip(e.uid); }
@@ -1167,6 +1234,7 @@ function startGame(character) {
     else if (name === 'citygate' && ui.cityGate) renderIdCard(overlay, game, { city: ui.cityGate.city, inner: ui.cityGate, courts: ui.courts || [], nation: ui.groups?.nation?.name, passports: passports(), perks: passPerks(), message: ui.cityGateMsg || '' });
     else if (name === 'smith') renderSmith(overlay, game, ui.pick, ui.smithMsg, { at: ui.forgeAt });
     else if (name === 'potions') renderPotions(overlay, game, ui.potionMsg || '');
+    else if (name === 'reboot') renderReboot(overlay, ui.reboot);
     else if (name === 'quests') renderQuests(overlay, game, tabsHtml, ui.questMsg);
     else if (name === 'guild') renderGuild(overlay, game, ui.questMsg, ui.bounty, here());
     else if (name === 'caravan' && ui.caravan) renderCaravan(overlay, game, ui.caravan, ui.caravanMsg || '');
@@ -1752,7 +1820,7 @@ function startGame(character) {
     hot: (i, key) => { if (game.setHot(i, key) === 'full') world?.say('Your bag is full: make room before taking it off the hotbar.', 'note'); drawPanel(); },
     hotSwap: (i, j) => { game.swapHot(i, j); drawPanel(); },
     move: (key, to) => { game.moveInBag(key, to); drawPanel(); },
-    wear: (key) => { const it = ITEMS[game.entry(key)?.id]; if (isGear(it)) { game.equip(key); ui.selected = key; } else if (it?.kind === 'food') useFood(key); drawPanel(); },
+    wear: (key) => { const it = ITEMS[game.entry(key)?.id]; if (isGear(it)) { game.equip(key); ui.selected = key; } else if (it?.kind === 'food') useFood(key); else if (it?.kind === 'gadget') { useGadget(key); return; } drawPanel(); },
     takeOff: (key) => { game.equip(key); drawPanel(); },
     drop: (key) => dropFromBag(key, 1),
   });
@@ -2319,6 +2387,8 @@ function startGame(character) {
     if ((v = t('data-spread')) != null) { ui.pending = spreadPoints(character, character.unspentPoints, v); drawPanel(); return; }
     if ((v = t('data-equip')) != null) { game.equip(v); return; }
     if ((v = t('data-use')) != null) { useFood(v); if (!game.entry(v)) ui.selected = null; drawPanel(); return; }
+    if ((v = t('data-gadget')) != null) { if (GADGETS[game.entry(v)?.id]?.kind !== 'reboot') closePanel(); useGadget(v); return; }
+    if ((v = t('data-reboot-wake')) != null) { wakeFriend(v); return; }
     if ((v = t('data-drop')) != null) { dropFromBag(v, 1); return; }
     if ((v = t('data-drop-all')) != null) { if (v.startsWith('gear:')) dropStack(v.slice(5)); else dropFromBag(v, Infinity); return; }
     if ((v = t('data-craft')) != null) { game.craft(game.recipes.find((r) => r.makes === v)); return; }

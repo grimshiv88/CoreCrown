@@ -7,7 +7,7 @@
 //   - Children can't fight and can't be hurt by a player.
 //   - Someone who has just risen at a shrine has SHIELD_MS of peace (they can't be hit, and their
 //     own blows on players don't land until it ends).
-//   - The game says what blow it struck (a swing, an arrow, a skill or a spell, by its id) and at
+//   - The game says what blow it struck (a swing, an arrow, a skill, a spell or a drone's shot, by its id) and at
 //     whom; the server checks the attacker really has that skill or spell, that it is not still
 //     resting, that the target is close enough, then works out the damage from both players' own
 //     numbers (as in the Colosseum: arena.mjs duelDamage) and the blow's element (elements.mjs).
@@ -21,6 +21,7 @@ import { uniqueAbility } from './unique.mjs';
 import { beastPower } from './beastpower.mjs';
 import { elementPower, elementsOf } from './elements.mjs';
 import { RACES } from './game-data.mjs';
+import { GADGETS } from './gadgets.mjs';
 
 export const SHIELD_MS = 60 * 1000;
 export const MAX_TARGETS = 5;      // one blow (a sweep, a burst) can catch this many players at most
@@ -54,6 +55,7 @@ export function fighterOf(c) {
     unique: c.uniqueSkill ? uniqueAbility(c) : null,
     beast: beastPower(c), // (only in monster form)
     downUntil: Number(c.downUntil) || 0,
+    gadgets: new Set((c.inventory || []).filter((s) => GADGETS[s?.id]?.kind === 'drone').map((s) => s.id)), // (fighting drones in the bag)
   };
 }
 
@@ -91,6 +93,12 @@ export function blowOf(f, b) {
     // a Unique Skill hits with whichever is stronger, ATK or MATK (see world.js useSkill)
     const magic = sk.unique && !sk.magic ? f.stats.matk > f.stats.atk : !!sk.magic;
     return { mult: sk.mult * pw, magic, reach: (reach || 3) + LAG_REACH, gap: cd(sk.cd || 1), key: `s:${b.id}` };
+  }
+  // a shot from your Fighting Drone (data/gadgets.mjs): only a drone you carry, as often as it shoots
+  if (b.k === 'gadget') {
+    const g = GADGETS[b.id];
+    if (g?.kind !== 'drone' || !f.gadgets?.has(b.id)) return null;
+    return { mult: g.mult, magic: false, reach: g.range + LAG_REACH * 2, gap: Math.max(0, g.every * 1000 - CD_SLACK_MS), key: `g:${b.id}` };
   }
   if (b.k === 'spell') {
     const sp = SPELLS[b.id];

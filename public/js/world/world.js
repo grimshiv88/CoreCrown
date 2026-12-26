@@ -130,6 +130,8 @@ import { createPractice } from './practice.js';
 import { awakenLook } from '../data/awakening.mjs';
 import { createDrops } from './drops.js';
 import { createHost } from './host.js';
+import { createGadgets } from './gadgets.js';
+import { droneDamage } from '../data/gadgets.mjs';
 import { BIND_SECS, BIND_REACH, REST_SECS, HOST_ORDERS, hostCap, fieldCap, bindChance, bindCost, unbindable, newSoul, soldierStats } from '../data/host.mjs';
 import { PICK_NEAR, SCENT, animalEats, isFood, landing } from '../data/drops.mjs';
 import { createParkour, CLIFF, SPRINT, COST, MANTLE_S, VAULT_S, OVER_S, SLIDE_S, poseClimb, poseMantle, poseVault, poseSlide } from './parkour.js';
@@ -846,6 +848,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let heading = loc.heading ?? Math.PI;
   let velY = 0;
   let airborne = false;
+  let gadgets = null; // hover jets, fighting drone, scanner, repair kit, recall beacon (gadgets.js; made once the foes are known)
   let fallFrom = 0; // the height a fall started from
   let depth = null; // { cave, built, back, leftExit } while you're underground
   // A monster's tag shows only when it is in plain sight. Underground: close, and never through
@@ -1417,7 +1420,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // on the ground can reach: its bite, claws or blade can't touch you there (only a great beast in the
   // sky, a breath or a ranged attack can). `feetY`: the bottom of whoever it swings at.
   const REACH_UP = 0.6; // (how far above its own head a monster can still strike)
-  const aloftMe = () => !!riding?.flying || (!!powers.fly && airborne && !inside && !depth && !riding?.riding);
+  const aloftMe = () => !!riding?.flying || ((!!powers.fly || !!gadgets?.hovering()) && airborne && !inside && !depth && !riding?.riding); // (Hover Jets too)
   function aboveReach(m, feetY) { return !m.kind.beast && !m.kind.ranged && feetY > m.y + m.height + REACH_UP; }
   // The walk map round you (pathing.js, by Recast Navigation): monsters and townsfolk find their way
   // round walls and buildings with it. Ground is open where a body could stand: not in water, and
@@ -1909,6 +1912,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (powers.nodeath) { game?.heal(1); if (cause === 'drown' || cause === 'fall') say('Death passes you by.', 'note'); return; }
     if (cause !== 'age' && depth?.cave.tower && depth.cave.tower < FALL_COSTS_LIFE) { towerFall(); return; } // (a fall low in the Tower of Ascent costs no life)
     dead = true;
+    gadgets?.stopAll();
     onEvent?.('defeated', { by: m.kind.name, cause });
   }
   // Hurt by the weather or the land (lightning, a tornado, the cold, a rockslide, quicksand): `part`
@@ -3058,6 +3062,57 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     onFell(s) { say(`Your ${s.soul.title.toLowerCase()} is beaten. Its gem goes back into your Gem Lantern to rest for ${REST_SECS / 60} minutes`, 'hurt'); game.touch('bag'); },
     floatText,
   });
+  // ---------- gear and gadgets (gadgets.js, data/gadgets.mjs) ----------
+  // the foes round you for the drone and the Scanner: monsters (only those fighting you, or the one
+  // you are locked on to, unless `all`), and players (out where players may fight, unless `all`)
+  function gadgetFoes(range, all = false) {
+    const out = [], lvl = game?.character.level || 1;
+    for (const m of creatures.list) {
+      if (m.dead || m.hp <= 0 || m.farm || m.noHit) continue;
+      const dx = m.x - pos.x, dz = m.z - pos.z;
+      if (Math.abs(dx) > range || Math.abs(dz) > range) continue;
+      const d = Math.hypot(dx, dz);
+      if (d > range || (!all && m !== lockOn && !m.angry)) continue;
+      out.push({ ref: m, monster: true, locked: m === lockOn, fighting: !!m.angry, dist: d, x: m.x, y: m.y, z: m.z, height: m.height,
+        name: m.title || m.kind.name, level: m.level, hpShare: m.hp / Math.max(1, m.maxHp), strong: !m.wb && gapShrink(lvl, m.level) < 0.3, boss: !!(m.boss || m.chief || m.kind.beast?.king) });
+    }
+    if (all || onFightingGround()) {
+      const place = placeNow();
+      for (const o of others.targets(pos.x, pos.z, range)) {
+        if (!all && place === 'out' && !fightingGround('out', o.x, o.z)) continue;
+        const d = Math.hypot(o.x - pos.x, o.z - pos.z);
+        if (d > range) continue;
+        out.push({ ref: o.id, player: true, hitMeAt: pvpHitBy.get(o.id) || 0, dist: d, x: o.x, y: o.y, z: o.z, height: o.height, name: o.name, live: () => others.get(o.id) });
+      }
+    }
+    return out;
+  }
+  gadgets = createGadgets(scene, {
+    me: () => ({ x: pos.x, y: pos.y, z: pos.z, heading, height: bodyH, dead: !!dead }),
+    foes: gadgetFoes,
+    shootMonster(m, mult) {
+      const s = game.stats();
+      let dmg = droneDamage(s.atk * buffed('atk'), mult, m.def || 0);
+      if (!m.wb) dmg = Math.max(1, Math.round(dmg * gapShrink(game.character.level, m.level)));
+      floatText(`${dmg}`, new THREE.Vector3(m.x, m.y + m.height + 0.2, m.z), 'dmg');
+      fight.fought(clock.elapsedTime);
+      finishHit(m, creatures.hit(m, dmg, 'pierce'));
+      return dmg;
+    },
+    shootPlayer: (id, gid) => pvp?.hit({ k: 'gadget', id: gid, o: [id] }),
+    heal: (n) => game?.heal(n),
+    maxHp: () => game?.stats().hp || 1,
+    hurtAt: () => lastHurt,
+    say: (text, kind) => say(text, kind),
+    sparks: (x, y, z, kind, n) => fight.sparks(x, y, z, kind, n),
+    layer: floatLayer,
+    toScreen(x, y, z) {
+      const v = scanV.set(x, y, z).project(camera);
+      if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) return null;
+      return { x: (v.x + 1) / 2 * viewW, y: (1 - v.y) / 2 * viewH };
+    },
+  });
+  const scanV = new THREE.Vector3();
   const isBinder = () => game?.character.cls === 'soulbinder';
   const hostOf = () => (game.character.host ??= { order: 'fight', souls: [], next: 1 });
   let hostSyncT = 0;
@@ -3880,6 +3935,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (!pvpQueue) { pvpQueue = { key, b: { ...b, n: b.k === 'swing' ? Math.round(mult * 100) / 100 : undefined }, o: [] }; queueMicrotask(flushPvp); }
     if (!pvpQueue.o.includes(m.pvp)) pvpQueue.o.push(m.pvp);
   }
+  // when a player last hit you, and who (your Fighting Drone shoots back; no Recall Beacon in a fight)
+  let pvpHurtAt = 0;
+  const pvpHitBy = new Map();
   // what the server says of a fight between players (see live.js onFight)
   function fightNews(m) {
     if (m.t === 'hit') {
@@ -3887,6 +3945,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (o) floatText(`${m.dmg}${m.crit ? '!' : ''}`, new THREE.Vector3(o.x, o.y + o.height + 0.2, o.z), m.crit ? 'crit' : 'dmg');
     } else if (m.t === 'hurt') {
       if (!game || dead) return;
+      pvpHurtAt = Date.now();
+      if (Number.isInteger(m.from)) pvpHitBy.set(m.from, pvpHurtAt);
       lastHurt = clock.elapsedTime;
       floatText(`-${m.dmg}${m.crit ? '!' : ''}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
       if (game.damage(m.dmg)) defeated({ kind: { name: m.by } }, 'player');
@@ -5440,6 +5500,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (riding.flying) swimming = false;
       ground = pos.y; velY = 0; airborne = false; fallFrom = pos.y;
     }
+    else if (gadgets.hovering() && (dead || inside || depth || riding?.riding || sailing?.aboard)) gadgets.stopHover();
+    else if (gadgets.hovering()) {
+      // Hover Jets (or flying under Wind): hold Jump to rise, let go to drift down; no fall damage
+      pos.y = underCeiling(gadgets.hoverY(dt, pos.y, ground, held('jump') || held('flyup') || jumpQueued, flyDownHeld() || flyDown), pos.y);
+      velY = 0; airborne = pos.y > ground + 0.05; fallFrom = pos.y;
+    }
     else if (flying) {
       const climb = (running ? 18 : 7) * dt;
       if (held('flyup') || jumpQueued) pos.y = underCeiling(pos.y + climb, pos.y);
@@ -5460,7 +5526,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // walking down a slope keeps your feet on it; only a real drop (a cliff, a ledge) is a fall
     const drop = pos.y - ground;
     // stepping up (a stair, a log, a bridge) lifts you over a moment instead of in one jump
-    if (flying || feat) { /* held in the air above (or carried by a vault or pull-up) */ } else if (!airborne && drop < 0.35 + speedNow * dt * 2.2) { pos.y = drop < -0.05 && drop > -0.85 ? pos.y + Math.min(-drop, dt * 5) : ground; velY = 0; } else {
+    if (flying || feat || gadgets.hovering()) { /* held in the air above (or carried by a vault or pull-up, or by jets) */ } else if (!airborne && drop < 0.35 + speedNow * dt * 2.2) { pos.y = drop < -0.05 && drop > -0.85 ? pos.y + Math.min(-drop, dt * 5) : ground; velY = 0; } else {
       if (!airborne && drop > 0) { airborne = true; fallFrom = pos.y; }
       velY -= 9.81 * dt;
       const rise = underCeiling(pos.y + velY * dt, pos.y);
@@ -5559,6 +5625,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     moveHelper(dt, t);
     moveGuard(dt, t);
     tickHost(dt, t);
+    gadgets.tick(dt, t);
     others.tick(dt, t);
     drops.update(dt);
     lookAtDrops(dt);
@@ -6260,6 +6327,22 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return n;
     },
     commandDragon: () => commandDragon(),
+    // ---------- gear and gadgets (gadgets.js; main.js checks the bag, the level and the rest) ----------
+    // hover(secs, height): jets on (also for flying under Wind); scanFoes(radius): foes round you
+    hover(secs, height) { if (dead || inside || depth || riding?.riding || sailing?.aboard) return 'Hover Jets work outdoors, on foot.'; return gadgets.startHover(secs, height); },
+    get hovering() { return gadgets.hovering(); },
+    scanFoes: (radius) => gadgets.scanFoes(radius),
+    gadgets,
+    // why a Recall Beacon can't be used now (data/gadgets.mjs recallBlock)
+    recallState: () => ({ dead: !!dead, hall: !!inHall, depth: !!depth, duel: !!arenaLock || !!duelFoe, pvpAt: pvpHurtAt }),
+    // the nearest Beacon out in the open (where you would rise): { x, z, name }
+    nearestBeacon() {
+      const spots = placesWithPositions().filter((p) => !p.cave && (p.city || p.village || p.spawn));
+      const at = inside ? inside.back : pos;
+      const best = spots.reduce((q, r) => (Math.hypot(r.x - at.x, r.z - at.z) < Math.hypot(q.x - at.x, q.z - at.z) ? r : q));
+      if (best.city) { updateSites(best.x, best.z); const c = builtCities().find((q) => q.place.id === best.id)?.built.checkpoint; if (c) return { x: c.x, z: c.z, name: best.name }; }
+      return { x: best.x + 3, z: best.z + 3, name: best.name };
+    },
     petOrder, castSpellNamed,
     hostList, hostOrder, hostCall, hostRelease,
     petNow: () => { const c = riding?.companion(), m = riding?.mount(); return c ? { kind: 'dragon', id: c.id, item: m?.item, name: BEASTS[c.id].name } : m ? { kind: 'mount', id: m.id, item: m.item, name: ITEMS[m.item]?.name } : null; },

@@ -2226,3 +2226,16 @@ export async function ascentAct(body) {
   }
   return request('api/ascent', { method: 'POST', body });
 }
+
+// The Core Reboot (data/gadgets.mjs, server/reboot.js): your friends and party members who are knocked
+// down now ({ has, down: [{ name, left, friend, party, by }] }), and waking one ({ ok, name }). Only the
+// online game's server can do it: it checks the friendship, the wait and your bag itself.
+const REBOOT_ONLINE = 'The Core Reboot works in the online game, where the server can reach your friend.';
+export async function rebootList() {
+  if (await isPreviewMode()) return { ok: true, has: true, down: [], preview: REBOOT_ONLINE };
+  return request('api/reboot');
+}
+export async function reboot(name) {
+  if (await isPreviewMode()) throw new Error(REBOOT_ONLINE);
+  return request('api/reboot', { method: 'POST', body: { name } });
+}

@@ -35,7 +35,7 @@ function createFights({ now, players, sendTo, onKill = () => {}, rnd = Math.rand
     p.hpAt = t;
   }
 
-  // a blow: { o: [target ids], k: 'swing'|'arrow'|'skill'|'spell', id, n } (n: a swing's combo strength)
+  // a blow: { o: [target ids], k: 'swing'|'arrow'|'skill'|'spell'|'gadget', id, n } (n: a swing's combo strength)
   function hit(p, msg) {
     const t = now();
     const ids = (Array.isArray(msg?.o) ? msg.o : [msg?.o]).filter(Number.isInteger).slice(0, V.MAX_TARGETS);
