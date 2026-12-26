@@ -162,6 +162,8 @@ export function startGameServer(token, { onMove, onPlayers, onAct, onFix = () =>
         case 'boss': if (m.b) onBoss(m); break;
         case 'fix': if ([m.x, m.y, m.z].every(Number.isFinite)) { lastSent = null; onFix(m); } break;
         case 'hit': case 'hurt': case 'dead': case 'kill': case 'nofight': case 'war': onFight(m); break;
+        // a Core Override (data/override.mjs): a dome opened near you, you were locked or let go, your Rollback
+        case 'dome': case 'lock': case 'free': case 'rb': onFight(m); break;
         case 'pong': if (Number.isFinite(m.n)) setServerNow(m.n + (performance.now() - (Number(m.c) || 0)) / 2); break;
         case 'hi':
           me = m.me; signedIn = true; tries = 0; lastSent = null; bodySent = ''; lastHp = null;
@@ -211,6 +213,9 @@ export function startGameServer(token, { onMove, onPlayers, onAct, onFix = () =>
     callWeather(o) { send({ t: 'w', ...o }); }, // (an admin with that power: see data/weathercall.mjs)
     // a blow at other players: { o: [ids], k, id, n } (the server works out whether it lands)
     hit(b) { send({ t: 'h', ...b }); },
+    // a Core Override where you stand (the server finds who it locks), and its Rollback
+    override(o) { send({ t: 'ov', x: r2(o.x), y: r2(o.y), z: r2(o.z) }); },
+    rollback() { send({ t: 'rb' }); },
     // your HP, when it changes (the server keeps it for fights between players)
     hp(n) { if (Math.round(n) !== lastHp) { lastHp = Math.round(n); send({ t: 'hp', hp: lastHp }); } },
     get on() { return signedIn; },

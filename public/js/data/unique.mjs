@@ -12,6 +12,7 @@
 // level 1000). It never costs SP; it rests (cd, seconds) between uses, less as it grows.
 import { uniqueDescription } from './descriptions.mjs';
 import { awakened, awakenPower, awakenRest, AWAKEN_NAMES } from './awakening.mjs';
+import { overrideLevel, overrideAt, overrideText, REST_S as OVERRIDE_REST } from './override.mjs';
 export const UNBOUND_LEVEL = 1000;
 // the evolutions (game-data.mjs EVOLUTION_LEVELS, after the first at level 1)
 const OPENS = [20, 50, 100, 200, 500];
@@ -31,7 +32,7 @@ const KINDS = {
 };
 export const UNIQUE_KINDS = Object.keys(KINDS);
 // each kind of power in plain words (for lists and filters)
-export const UNIQUE_KIND_NAMES = { strike: 'Blow', sweep: 'Blast around you', bolt: 'Shot', dash: 'Rush', heal: 'Cure', fury: 'War cry (+ATK)', ward: 'Ward (+DEF)', freeze: 'Freeze', devour: 'Life-stealing bite', appraise: 'Appraisal' };
+export const UNIQUE_KIND_NAMES = { strike: 'Blow', sweep: 'Blast around you', bolt: 'Shot', dash: 'Rush', heal: 'Cure', fury: 'War cry (+ATK)', ward: 'Ward (+DEF)', freeze: 'Freeze', devour: 'Life-stealing bite', appraise: 'Appraisal', override: 'Core Override (lock dome)' };
 
 // ---------- ranks ----------
 // Every Unique Skill is born with a rank, from F up to SSS (the same letters as skills and spells). The higher the rank, the stronger it hits
@@ -77,7 +78,7 @@ export function rankProofs(c) {
 export const climbedRank = (born, steps) => UNIQUE_RANKS[Math.min(UNIQUE_RANKS.length - 1, UNIQUE_RANKS.indexOf(born) + steps)];
 
 // The class each kind of power suits best (shown from birth, to help choose a school)
-const KIND_FIT = { strike: 'swordsman', sweep: 'tank', bolt: 'mage', dash: 'assassin', heal: 'healer', fury: 'blacksmith', ward: 'tank', freeze: 'potion_maker', devour: 'assassin' };
+const KIND_FIT = { strike: 'swordsman', sweep: 'tank', bolt: 'mage', dash: 'assassin', heal: 'healer', fury: 'blacksmith', ward: 'tank', freeze: 'potion_maker', devour: 'assassin', override: 'assassin' };
 
 // ---------- Appraisal ----------
 // One of a kind: only one person in the world holds it. It sees the true worth of anything (items,
@@ -95,7 +96,8 @@ const MADE = [
   ['Shadow Legion', 'sweep', 'Shadow', 'Shadows rise around you and tear at every foe.'],
   ['Midas Touch', 'bolt', 'Light', 'A shard of living gold, thrown with a king\'s weight.'],
   ['Dragon Heart', 'fury', 'Fire', 'A dragon\'s gem burns in you and your strength soars.'],
-  ['Time Step', 'freeze', 'Lightning', 'Time stutters for everyone but you.'],
+  // (Core Override replaced 'Time Step' on 2026-12-26: no time is stopped, the cores are locked; data/override.mjs)
+  ['Core Override', 'override', 'Lightning', 'Your core sends out a signal that locks every core around you. Nothing moves but you until it lets go.'],
   ['Iron Will', 'ward', 'Earth', 'You refuse to break.'],
   ['Storm Caller', 'sweep', 'Lightning', 'Call down a storm on everything around you.'],
   ['Mimic', 'strike', 'Wind', 'Strike back with the very blow your foe would have used.'],
@@ -166,7 +168,7 @@ for (const [element, words] of Object.entries(WORDS)) {
 }
 export const UNIQUE_COUNT = UNIQUE_SKILLS.length;
 // (old names a saved character may still carry)
-const RENAMED = { 'ox strength': 'boulder strength' };
+const RENAMED = { 'ox strength': 'boulder strength', 'time step': 'core override' };
 export const uniqueByName = (name) => { const n = String(name || '').toLowerCase(); return n === 'appraisal' ? APPRAISAL : BY_NAME.get(RENAMED[n] || n) || null; };
 
 // Pick one at random, leaving out names already held (by anyone) while any are left.
@@ -203,6 +205,13 @@ export function uniqueAbility(c) {
     return { id: 'unique', unique: true, name: u.name, kind: u.kind, element: u.element, icon: '👁️', type: 'appraise', sp: 0, cd: 2, tier: t, rank, fit: u.fit, desc: uniqueDesc(u),
       text: `${u.text} Use it to appraise what is around you, or anyone by name.` };
   }
+  // Core Override: a lock dome that grows with its level and rests a minute (data/override.mjs)
+  if (u.kind === 'override') {
+    const o = overrideAt(overrideLevel(c));
+    return { id: 'unique', unique: true, name: u.name, kind: u.kind, element: u.element, icon: '📡', type: 'override', sp: 0, cd: OVERRIDE_REST, tier: t, rank, fit: u.fit, desc: uniqueDesc(u),
+      radius: o.radius, secs: o.secs, pvpSecs: o.pvpSecs, jam: o.jam, virus: o.virus, rollback: o.rollback, level: o.level,
+      text: `${u.text} Now: ${overrideText(o.level)} Rests ${OVERRIDE_REST} s.` };
+  }
   const k = KINDS[u.kind];
   // (each Awakening Trial passed makes it stronger and quicker to be ready: data/awakening.mjs)
   const aw = awakened(c);
@@ -229,6 +238,6 @@ export const appraisalOf = (c, side = null) => ({
 
 // The kind of each Unique Skill power, in the same kinds as ordinary skills (data/skills.mjs
 // SKILL_CATEGORIES, defence to attack)
-export const UNIQUE_CATEGORY = { ward: 'defence', heal: 'healing', fury: 'support', appraise: 'support', freeze: 'control', dash: 'movement', strike: 'attack', sweep: 'attack', bolt: 'attack', devour: 'attack' };
+export const UNIQUE_CATEGORY = { ward: 'defence', heal: 'healing', fury: 'support', appraise: 'support', freeze: 'control', override: 'control', dash: 'movement', strike: 'attack', sweep: 'attack', bolt: 'attack', devour: 'attack' };
 // Sort Unique Skills from the highest rank to the weakest (SSS first, D last)
 export const byRank = (a, b) => UNIQUE_RANKS.indexOf(rankOf(b)) - UNIQUE_RANKS.indexOf(rankOf(a));
