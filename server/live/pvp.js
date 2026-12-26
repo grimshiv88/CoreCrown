@@ -6,10 +6,12 @@
 // is always taken, a rise only as fast as a fight allows (so a game can't make itself unkillable).
 const V = require('../../public/js/data/pvp.mjs');
 const { SHIELD_MS } = V;
+const { VIRUS_DEF } = require('../../public/js/data/override.mjs');
 
 // players: the hub's map of players; sendTo(p, msg); onKill(killer, victim) when a blow slays
 function createFights({ now, players, sendTo, onKill = () => {}, rnd = Math.random }) {
   const stats = { blows: 0, refused: 0, kills: 0 };
+  let locks = null; // Core Override (locks.js), set by the hub: locked players can't strike, blows on them wait
 
   // a fighter's numbers came in (on joining, and again now and then)
   function setFighter(p, f) {
@@ -25,7 +27,7 @@ function createFights({ now, players, sendTo, onKill = () => {}, rnd = Math.rand
 
   // their own game says how much HP they have now
   function reportHp(p, hp) {
-    if (!p.fight || !Number.isFinite(hp)) return;
+    if (!p.fight || !Number.isFinite(hp) || locks?.isLocked(p)) return; // (a locked game is held still)
     const t = now();
     const want = Math.max(0, Math.min(p.maxHp, Math.round(hp)));
     if (want <= p.hp || t - (p.combatAt || 0) > V.COMBAT_MS) { p.hp = want; p.hpAt = t; return; }
@@ -41,6 +43,9 @@ function createFights({ now, players, sendTo, onKill = () => {}, rnd = Math.rand
     const ids = (Array.isArray(msg?.o) ? msg.o : [msg?.o]).filter(Number.isInteger).slice(0, V.MAX_TARGETS);
     if (!ids.length || !canFight(p, t)) return refuse(p, 'You can\'t fight here.');
     if (shielded(p, t)) return refuse(p, 'You have just risen at the Beacon: you can\'t strike other players for a moment.');
+    if (locks?.isLocked(p, t)) return refuse(p, null);
+    // (Signal Jam, after a Core Override: no skills or Element Arts for a while)
+    if ((p.jamUntil || 0) > t && (msg.k === 'skill' || msg.k === 'spell')) return refuse(p, 'Your core is jammed: no skills or Element Arts for a moment.');
     const blow = V.blowOf(p.fight, { k: msg.k, id: typeof msg.id === 'string' ? msg.id.slice(0, 40) : '', n: msg.n });
     if (!blow) return refuse(p, null);
     p.rested ||= {};
@@ -50,10 +55,14 @@ function createFights({ now, players, sendTo, onKill = () => {}, rnd = Math.rand
       const q = players.get(id);
       if (!q || q === p || q.place !== p.place || !canFight(q, t) || shielded(q, t)) continue;
       if (Math.hypot(q.x - p.x, q.z - p.z) > blow.reach || Math.abs(q.y - p.y) > blow.reach + 4) continue;
-      const { dmg, crit } = V.blowDamage(p.fight, q.fight, blow, rnd);
-      q.hp = Math.max(0, q.hp - dmg);
+      // (a Core Override's Virus: their defence is down for a while)
+      const guard = (q.virusUntil || 0) > t ? { ...q.fight, stats: { ...q.fight.stats, def: q.fight.stats.def * VIRUS_DEF, mdef: q.fight.stats.mdef * VIRUS_DEF } } : q.fight;
+      const { dmg, crit } = V.blowDamage(p.fight, guard, blow, rnd);
       p.combatAt = q.combatAt = t;
       stats.blows++;
+      // locked by a Core Override: the blow is held back and lands with the rest when it lets go
+      if (locks?.hold(q, p, dmg, crit)) { sendTo(p, { t: 'hit', o: q.id, dmg, crit, hp: q.hp, max: q.maxHp, held: true }); continue; }
+      q.hp = Math.max(0, q.hp - dmg);
       sendTo(q, { t: 'hurt', by: p.name, from: p.id, dmg, crit, hp: q.hp });
       sendTo(p, { t: 'hit', o: q.id, dmg, crit, hp: q.hp, max: q.maxHp });
       if (q.hp <= 0) slay(p, q, t);
@@ -80,7 +89,7 @@ function createFights({ now, players, sendTo, onKill = () => {}, rnd = Math.rand
   // an admin ended their wait
   function woke(p) { p.downUntil = 0; }
 
-  return { setFighter, reportHp, hit, died, woke, stats: () => ({ ...stats }) };
+  return { setFighter, reportHp, hit, died, woke, slay, canFight, shielded, useLocks(l) { locks = l; }, stats: () => ({ ...stats }) };
 }
 
 module.exports = { createFights };

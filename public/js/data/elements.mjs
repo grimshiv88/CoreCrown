@@ -29,7 +29,7 @@ export const OTHER_POWER = 0.6;
 // words in Unique Skill names. A character saved before then is brought up to date when loaded;
 // returns true when something changed.
 const OLD_WORDS = { Alchemist: 'Chemist', Phoenix: 'Emberwing', Titan: 'Colossus', Leviathan: 'Tidemaw', Golem: 'Sentinel', Halo: 'Beacon', Seraph: 'Daybreak', Holy: 'Lumen', Grave: 'Murk', Wraith: 'Gloom', Blessing: 'Uplift', Rebirth: 'Reboot', Tomb: 'Vault' };
-const OLD_NAMES = { 'Blade Saint': 'Blade Paragon', 'Saint\'s Grace': 'Lifewarden\'s Grace', 'Ox Strength': 'Boulder Strength' };
+const OLD_NAMES = { 'Time Step': 'Core Override', 'Blade Saint': 'Blade Paragon', 'Saint\'s Grace': 'Lifewarden\'s Grace', 'Ox Strength': 'Boulder Strength' };
 export function renameOld(c) {
   if (!c) return false;
   let changed = false;
@@ -40,6 +40,11 @@ export function renameOld(c) {
   if (typeof u?.name === 'string') {
     const name = OLD_NAMES[u.name] || u.name.replace(/[A-Za-z]+/g, (w) => OLD_WORDS[w] || w);
     if (name !== u.name) { u.name = name; changed = true; }
+  }
+  // (Time Step became Core Override on 2026-12-26: a lock dome, no longer a freeze; data/override.mjs)
+  if (u?.name === 'Core Override' && u.kind !== 'override') {
+    Object.assign(u, { kind: 'override', text: 'Your core sends out a signal that locks every core around you. Nothing moves but you until it lets go.', fit: 'assassin' });
+    changed = true;
   }
   return changed;
 }

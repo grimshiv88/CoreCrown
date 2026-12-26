@@ -89,6 +89,8 @@ import { SPELLS, spellPower, spellName, darkSpells, SELF_KINDS, DARK_SPELL_POWER
 import { elementPower, blockedText, fitsElement, ELEMENT_FX, ELEMENT_CHANCE } from '../data/elements.mjs';
 import { BREATH_FX } from '../data/ailments.mjs';
 import { createAilments } from './ailmentfx.js';
+import { createOverrideFx } from './overridefx.js';
+import { lockFor, MIN_LOCK, VIRUS_SECS, VIRUS_DEF, ROLLBACK_S, ROLLBACK_REST_S } from '../data/override.mjs';
 import { fightingGround } from '../data/pvp.mjs';
 import { gemOf, GEM_SHARD } from '../data/gems.mjs';
 import { skyCard } from './skycard.js';
@@ -1405,6 +1407,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let crossOn = false;
   const showCrosshair = (on) => { if (on !== crossOn) { crossOn = on; crosshair.style.display = on ? 'block' : 'none'; } };
   const skillFx = createSkillFx(scene, richFx);
+  const overrideFx = createOverrideFx(scene); // Core Override domes and the lock screen (data/override.mjs)
   // frozen, burning, shocked...: what an element does to a monster it hits, and how it looks (ailmentfx.js)
   const ailments = createAilments(scene, camera, {
     onHurt(m, id, dps) {
@@ -3895,12 +3898,129 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     else if (m.t === 'kill') { say(`You beat ${m.name}! A Gem Shard is yours`, 'exp'); game.addItem(GEM_SHARD, 1); }
     else if (m.t === 'nofight' && m.why) say(m.why, 'note');
     else if (m.t === 'war' && m.text) say(m.text, 'exp');
+    else if (m.t === 'dome' || m.t === 'lock' || m.t === 'free' || m.t === 'rb') overrideNews(m);
   }
   function flushPvp() {
     const q = pvpQueue;
     pvpQueue = null;
     if (q?.o.length) pvp?.hit({ ...q.b, o: q.o });
   }
+
+  // ---------- Core Override (data/override.mjs, overridefx.js) ----------
+  // A grey dome opens round the user. Every monster inside is locked where it stands (creatures.js
+  // skips it, and the blows it takes are held back until it is let go: all of them land at once);
+  // on the game's server every player inside who may be fought is locked too, their own world held
+  // still behind a lock screen. Nobody outside may walk in. From level 200 a second press while it
+  // rests is Rollback: back to where you stood, and your health, ROLLBACK_S seconds ago.
+  const lockedMobs = [];    // monsters you locked: [{ m, virus }]
+  let myDome = null, lockedSaid = 0, jammedUntil = 0, rollbackAt = -1e9, ovrTint = false;
+  const trail = [];         // where you were and your health, every quarter second, for Rollback
+  const domesIn = new Set(); // domes you stood in as they opened (you may stay in one, not walk into one)
+  const immuneToLock = (m) => m.dead || m.kind?.beast || m.wb || m.boss || m.practice || m.duel || m.pvp;
+  function lockMonster(m, until, sk) {
+    if (immuneToLock(m) || m.locked > until) return;
+    const secs = lockFor(game.character.level, m.level, until - clock.elapsedTime) * (m.chief ? 0.5 : 1);
+    if (secs < MIN_LOCK) return;
+    m.locked = clock.elapsedTime + secs; m.held = 0; m.heldStrong = false;
+    if (!lockedMobs.some((e) => e.m === m)) lockedMobs.push({ m, virus: !!sk.virus });
+  }
+  function useOverride(sk) {
+    const t = clock.elapsedTime, y = depth || inside ? pos.y : heightAt(pos.x, pos.z);
+    myDome = overrideFx.open({ x: pos.x, y, z: pos.z, r: sk.radius, secs: sk.secs, owner: 'me' }, t);
+    myDome.sk = sk;
+    domesIn.add(myDome);
+    for (const m of creatures.list) if (Math.hypot(m.x - pos.x, m.z - pos.z) - (m.radius || 0) < sk.radius) lockMonster(m, t + sk.secs, sk);
+    // the game's server locks the players inside who may be fought, and shows the dome to everyone near
+    if (pvp?.override && onFightingGround()) pvp.override({ x: pos.x, y, z: pos.z });
+    faceLock();
+    skillFx.play({ ...sk, type: 'sweep', el: 'Steel' }, { p: pos.clone(), h: bodyH, heading });
+    fight.shake(0.25);
+    say(`${sk.name}: every core within ${sk.radius} m is locked for ${sk.secs} s`, 'exp');
+    return 'ok';
+  }
+  // let a locked monster go: everything it was dealt lands now
+  function releaseMonster(e, t) {
+    const m = e.m;
+    m.locked = 0;
+    if (e.virus && !m.dead) m.virusUntil = t + VIRUS_SECS;
+    const dmg = Math.round(m.held || 0);
+    m.held = 0;
+    if (!dmg || m.dead) return;
+    floatText(`${dmg}!`, new THREE.Vector3(m.x, m.y + m.height + 0.5, m.z), 'crit');
+    finishHit(m, creatures.hit(m, dmg, m.heldHow || 'blunt', true), { unarmed: false });
+  }
+  function overrideTick(t) {
+    overrideFx.update(t);
+    // monsters that wander into your dome while it is up are locked too, for the time it has left
+    if (myDome && myDome.until > t) {
+      for (const m of creatures.list) if (!m.locked && Math.hypot(m.x - myDome.x, m.z - myDome.z) < myDome.r) lockMonster(m, myDome.until, myDome.sk);
+    } else myDome = null;
+    for (let i = lockedMobs.length - 1; i >= 0; i--) {
+      const e = lockedMobs[i];
+      if (e.m.locked > t && !e.m.dead && creatures.list.includes(e.m)) continue;
+      lockedMobs.splice(i, 1);
+      releaseMonster(e, t);
+    }
+    // the walls of a dome that is not yours can't be walked into
+    if (overrideFx.domes.length) {
+      const was = { x: pos.x, z: pos.z };
+      overrideFx.keepOut(pos, t, bodyR, (d) => domesIn.has(d));
+      if ((was.x !== pos.x || was.z !== pos.z) && t - lockedSaid > 3) { lockedSaid = t; say('A grey dome of signal: you can\'t get in until it lets go', 'note'); }
+      for (const d of [...domesIn]) if (d.until <= t) domesIn.delete(d);
+    }
+    // inside your own dome the world loses its colour
+    const tint = !!myDome && Math.hypot(pos.x - myDome.x, pos.z - myDome.z) < myDome.r;
+    if (tint !== ovrTint) { ovrTint = tint; if (!canvas.style.filter.startsWith('grayscale')) canvas.style.filter = tint ? 'saturate(.25) contrast(1.05)' : ''; }
+    // where you were, for Rollback (not while dead, and only in the same place: out, a cave, a room)
+    if (!trail.length || t - trail[trail.length - 1].t >= 0.25) {
+      trail.push({ t, x: pos.x, y: pos.y, z: pos.z, hp: game.character.hp, where: placeNow() });
+      while (trail.length && t - trail[0].t > ROLLBACK_S + 2) trail.shift();
+    }
+  }
+  function rollback() {
+    const t = clock.elapsedTime;
+    if (dead || inHall) return false;
+    if (t - rollbackAt < ROLLBACK_REST_S) { say(`Rollback: ready in ${Math.ceil(ROLLBACK_REST_S - (t - rollbackAt))}s`, 'hurt'); return false; }
+    const here = placeNow();
+    const back = trail.find((e) => t - e.t <= ROLLBACK_S + 0.2 && e.where === here);
+    if (!back) { say('Rollback: nowhere to go back to here', 'hurt'); return false; }
+    rollbackAt = t;
+    // on the game's server it says where you were (it keeps its own record): see overrideNews 'rb'
+    if (pvp?.rollback && onFightingGround()) { pvp.rollback(); return true; }
+    rollTo(back.x, back.y, back.z, back.hp);
+    return true;
+  }
+  function rollTo(x, y, z, hp) {
+    pos.set(x, y, z); velY = 0; speedNow = 0; autoWalk = false; snapCam = true;
+    if (Number.isFinite(hp) && hp > game.character.hp) game.heal(hp - game.character.hp);
+    trail.length = 0;
+    skillFx.play({ type: 'sweep', el: 'Steel', name: 'Rollback', radius: 1.5 }, { p: pos.clone(), h: bodyH, heading });
+    say('Rollback: back where you stood', 'exp');
+  }
+  // what the game's server says of Core Overrides near you
+  function overrideNews(m) {
+    const t = clock.elapsedTime;
+    if (m.t === 'dome') {
+      if (m.mine || !Number.isFinite(m.x)) return;
+      const d = overrideFx.open({ x: m.x, y: Number.isFinite(m.y) ? m.y : heightAt(m.x, m.z), z: m.z, r: m.r, secs: m.secs, owner: m.by }, t);
+      if (Math.hypot(pos.x - m.x, pos.z - m.z) < m.r) domesIn.add(d);
+    } else if (m.t === 'lock') {
+      // your core is locked: your world holds still behind the lock screen until the server lets you go
+      overrideFx.lockScreen(m.secs, m.by, canvas);
+      hold('locked', true);
+      clearTimeout(lockTimer);
+      lockTimer = setTimeout(() => overrideNews({ t: 'free' }), (m.secs + 3) * 1000); // (in case the word is lost)
+    } else if (m.t === 'free') {
+      clearTimeout(lockTimer);
+      overrideFx.unlockScreen(canvas);
+      hold('locked', false);
+      if (m.jam > 0) { jammedUntil = performance.now() + m.jam * 1000; say(`Signal Jam: no skills or Element Arts for ${m.jam} s`, 'hurt'); }
+    } else if (m.t === 'rb' && [m.x, m.y, m.z].every(Number.isFinite)) rollTo(m.x, m.y, m.z, m.hp);
+  }
+  let lockTimer = 0;
+  // a locked monster's name tag can't be seen through the dome from outside it
+  const tagHidden = (m) => { const d = overrideFx.domeAt(m.x, m.z, clock.elapsedTime); return !!d && Math.hypot(camera.position.x - d.x, camera.position.z - d.z) > d.r; };
+  const jammed = () => performance.now() < jammedUntil;
 
   // Hit a monster with your weapon (or fists); `mult` and `magic` come from skills
   function damageMonster(m, mult = 1, magic = null, how = null, shotWith = null) {
@@ -3912,7 +4032,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // (an Iron Fist's bare hands hit with full ATK and more; anyone else's fists at 60%)
     const perk = perkOf(game.character.cls), fists = !w && !useMagic && perk.fists;
     let dmg = (fists ? s.atk * perk.fists : w || magic !== null ? (useMagic ? s.matk * buffed('matk') : s.atk) : s.base.atk * 0.6 + 2) * mult * buffed('atk') * hiddenEdge(perk, m, s.hp);
-    dmg = dmg * (0.9 + Math.random() * 0.2) - m.def * 0.5;
+    dmg = dmg * (0.9 + Math.random() * 0.2) - m.def * 0.5 * (m.virusUntil > clock.elapsedTime ? VIRUS_DEF : 1); // (a Core Override's Virus)
     // a foe far above your level barely feels your blows (world bosses are for a crowd: not there)
     const shrink = m.wb ? 1 : gapShrink(game.character.level, m.level);
     dmg *= shrink;
@@ -4073,7 +4193,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
   // Use a skill (see data/skills.mjs). Returns 'ok', 'sp' (not enough SP), 'none' (nothing to hit) or 'busy'.
   function useSkill(sk) {
-    if (!game || dead || resting()) return 'busy';
+    if (!game || dead || resting() || stoppedFor.has('locked')) return 'busy';
+    if (jammed() && sk.type !== 'appraise') { say('Your core is jammed: no skills for a moment', 'hurt'); return 'busy'; }
     if (sheathed && sk.type !== 'appraise') { sayPutAway(); return 'busy'; }
     // Appraisal: look at whatever is in front of you (a monster, if one is near) and open the window
     if (sk.type === 'appraise') {
@@ -4081,6 +4202,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       onEvent?.('appraise', { monster: m ? { name: m.title || m.kind?.name || 'Monster', level: m.level, hp: Math.round(m.hp), maxHp: m.maxHp, atk: m.atk, def: m.def, boss: !!m.boss, chief: !!m.chief } : null });
       return 'ok';
     }
+    if (sk.type === 'override') return useOverride(sk);
     const c = game.character;
     // a skill of another element is weaker in your hands, one of the element opposite yours can't
     // be used at all, and one of your own is the strongest (data/elements.mjs; a Unique Skill has none)
@@ -4207,6 +4329,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (was > TANK_LOW && tankLevel(c, el) <= TANK_LOW) say(`Your ${el} cell is running low`, 'note');
   }
   function castSpell(pick = null) {
+    if (jammed()) { say('Your core is jammed: no Element Arts for a moment', 'hurt'); return; }
     const c = game.character;
     const els = c.elements?.length ? c.elements : [RACES[c.race].element];
     const from = new THREE.Vector3(pos.x + Math.sin(heading) * 0.5, pos.y + bodyH * 0.7, pos.z + Math.cos(heading) * 0.5);
@@ -5091,7 +5214,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     hintAt = t;
     say(`A canyon! Shift + ${keyName(codeFor('builder'))} builds a bridge across it.`, 'note');
   }
-  const stoppedFor = new Set(); // why the world is stopped: 'builder' (the Builder View covers it), 'prayer'
+  const stoppedFor = new Set(); // why the world is stopped: 'builder' (the Builder View covers it), 'prayer', 'locked' (a Core Override)
+  function hold(why, on) {
+    if (on === stoppedFor.has(why)) return;
+    if (on) stoppedFor.add(why); else stoppedFor.delete(why);
+    if (on) { for (const f of floaters) f.el.remove(); floaters.length = 0; } // (no numbers left hanging over a stopped world)
+    if (why === 'prayer' && on) prayerSafeNow(true); // (and it stays on after, until you move)
+    keys.clear();
+  }
   let lastFrame = 0;
   renderer.setAnimationLoop((now) => {
     if (stoppedFor.size) { clock.getDelta(); return; }
@@ -5691,6 +5821,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     for (const k of skyCards.values()) { k.card.group.visible = !inside && !depth && Math.hypot(pos.x - k.place.x, pos.z - k.place.z) < 1500; if (k.card.group.visible) k.card.update(t, 42); }
     pathing.update(pos.x, pos.z, !!depth || !!inside);
     creatures.update(dt, t);
+    overrideTick(t);
     raids?.tick(dt); townChatter(dt);
     worldBosses.tick(dt, t);
     caravans.tick(dt, t);
@@ -5941,7 +6072,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (t - lastCrowd > 0.1) { lastCrowd = t; updateCrowd(camera.position.x, camera.position.y, camera.position.z, scene); }
     // monster name tags: just above each head, never overlapping, always on the screen
     camera.updateMatrixWorld();
-    placeTags(camera, viewW, viewH, seenTags(creatures.tags(), t));
+    placeTags(camera, viewW, viewH, seenTags(creatures.tags(overrideFx.domes.length ? tagHidden : null), t));
     const outdoors = !depth && !inside;
     if (outdoors) {
       // the mist lies on the land around you (and stays there as you jump or fly up out of it)
@@ -6315,6 +6446,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // and whether you stand where players may fight
     setPvp(link) { pvp = link; },
     fightNews,
+    rollback,
     get fightingGround() { return onFightingGround(); },
     // the game's server refused a move (further than anyone could go): back where it has you
     putBack(x, y, z) { pos.set(x, y, z); velY = 0; speedNow = 0; autoWalk = false; snapCam = true; },
@@ -6651,13 +6783,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     blessing: () => skillFx.blessing(() => pos, bodyH),
     get atPortal() { return atPortal; },
     // stop or carry on the world for one reason; it runs again once no reason is left
-    hold(why, on) {
-      if (on === stoppedFor.has(why)) return;
-      if (on) stoppedFor.add(why); else stoppedFor.delete(why);
-      if (on) { for (const f of floaters) f.el.remove(); floaters.length = 0; } // (no numbers left hanging over a stopped world)
-      if (why === 'prayer' && on) prayerSafeNow(true); // (and it stays on after, until you move)
-      keys.clear();
-    },
+    hold,
     // the Monster Kings' courts, from the server
     setCourts(list) {
       courts = list || [];
