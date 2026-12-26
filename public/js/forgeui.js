@@ -63,8 +63,8 @@ function pic(name) {
 }
 
 let running = null;
-// Plays one forging. `job`: { item, level, need, plus, ore, hammer, str, nameOk, canInlay, start,
-// finish } (plus = the better-metal bonus, for the name; nameOk(text) gives the tidied name, '' for
+// Plays one forging. `job`: { item, level, need, eye, plus, ore, hammer, str, nameOk, canInlay, start,
+// finish } (eye = a Legend's art; plus = the better-metal bonus, for the name; nameOk(text) gives the tidied name, '' for
 // none or null if it isn't allowed; canInlay(id) says if the ore for that inlay is in the bag;
 // start(body) and finish(run, steps, localPrint) are the server's two calls). onDone gets the score
 // with the make `w`, the print `fp` and its signature `fs`, the name `nm` and the inlay `inl` when
@@ -496,7 +496,7 @@ export function playForge(job, onDone = () => {}) {
   async function begin() {
     if (phase !== 'design' && phase !== 'lighting') return;
     phase = 'lighting'; show('[data-design]', false); show('[data-start]', false); say(TIPS.lighting);
-    const body = { item: it.id, ore: job.ore || null, w, p, hammer: job.hammer, need: job.need, level: job.level, str: job.str };
+    const body = { item: it.id, ore: job.ore || null, w, p, hammer: job.hammer, need: job.need, level: job.level, str: job.str, eye: job.eye || 0 };
     let s = null;
     try { s = await job.start(body); } catch (e) { console.warn('forge start:', e?.message || e); }
     if (!running) return;

@@ -1,5 +1,7 @@
 // The Bag (inventory with your character and equipment), the Shop and the Blacksmith's merging.
 // They share one window with the Status Window, with tabs along the top.
+import { regionName } from './data/world-layout.mjs';
+import { LEGEND, MARK_WORTH, STANDINGS, legendSpots, wayTo } from './data/smiths.mjs';
 import { aAn } from './data/words.mjs';
 import { giftText } from './data/artifacts.mjs';
 import { MOUNTS } from './data/mounts.mjs';
@@ -211,7 +213,8 @@ function pieceCard(it, e) {
   return `<dl class="gear-stats piece-card">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${why.length ? `<ul class="gear-notes">${why.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}`;
 }
 // what an item is and does, for the Bag and the pop-up: rows for gear, one line for the rest
-const infoBlock = (it, e, more = '') => (isGear(it)
+const markLine = (e) => (LEGEND[e?.mk] ? `<br><span class="legend-mark">✪ Bears the mark of ${esc(LEGEND[e.mk].name)}, a Living Legend: worth ${Math.round((MARK_WORTH - 1) * 100)}% more when sold</span>` : '');
+const infoBlock = (it, e, more = '') => (more = markLine(e) + more, isGear(it)
   ? `${gearInfoHtml(it, e?.plus || 0, e?.q, e?.w, e?.by, e?.inl, e)}${more ? `<p class="bag-stat">${more.replace(/^<br>/, '')}</p>` : ''}`
   : `<p class="bag-stat">${describe(it, e?.plus || 0, e?.q, e?.w, e?.by, e?.inl)}${more}</p>`);
 
@@ -384,12 +387,24 @@ function goodsHtml(land) {
   </details>`;
 }
 
+// The smith of a forge market: who they are, their standing, and what they say of the Living Legend
+// they know (the way to their workshop, from here)
+function smithCard(game, smith) {
+  const L = LEGEND[smith.hint], at = game.shopSpot?.(), spot = L && legendSpots().find((l) => l.id === L.id);
+  const first = smith.name.split(' ')[0] === 'Old' ? smith.name.split(' ')[1] : smith.name.split(' ')[0];
+  const way = spot && at ? `far to the ${wayTo(at.x, at.z, spot.x, spot.z)}, about ${Math.round(Math.hypot(spot.x - at.x, spot.z - at.z) / 1000)} km from here` : '';
+  const rumour = L ? `Ask ${esc(first)} about the great smiths and you hear of <b>${esc(L.name)}</b>, a Living Legend who still works at ${esc(L.shop)}, high in the mountains of ${esc(regionName(L.region).replace(/^The /, 'the '))}${way ? `, ${way}` : ''}. ${game.metLegend(L.id) ? 'You have met them: the workshop is on your map.' : '"Go and see, if your legs are good."'}` : '';
+  return `<div class="smith-card"><p class="smith-who">⚒ <b>${esc(smith.name)}</b> <span class="smith-standing">${esc(STANDINGS[smith.standing].name)}</span></p>
+    <p class="sys-hint">${esc(smith.text)}</p>${rumour ? `<p class="sys-hint smith-rumour">${rumour}</p>` : ''}</div>`;
+}
+
 // The shop, styled like a Solo Leveling system window. It only shows what your level can buy;
 // more appears as you level up.
 export function renderShop(el, game, message = '', market = null) {
   wearerForm = game.character.form;
   const c = game.character;
   const mk = market && MARKETS[market];
+  const smith = mk ? game.smithHere(market) : null; // (a forge's own smith: data/smiths.mjs)
   // a spawn-point market sells its own speciality stock (and unlocks it a few levels early)
   const list = shopFor(c), dark = !mk && c.side === 'monster';
   // the Shop's stock is each player's own and changes every 30 minutes: everyday things are always
@@ -434,13 +449,14 @@ export function renderShop(el, game, message = '', market = null) {
     ${c.cls === 'blacksmith' ? '<div class="sys-row"><span class="sys-name"><b>Use the forge yourself</b><small>Smelt steel and forge at the anvil here. Your own hands can make better than Plain.</small></span><button type="button" class="sys-button" data-use-forge>Step up to the anvil</button></div>' : ''}
     ${mendHtml(game)}
     <div data-order-form>${orderHtml(game, market)}</div>
-    <p class="sys-hint">The smith works from any design, at any level up to ${ORDER.ahead} above your own, and stops at ${RANKS[ORDER.maxRank].name}. A hired smith's work is always Plain: for Fine work or better, find a Blacksmith player.</p></div>`;
+    <p class="sys-hint">${smith ? esc(smith.name.split(' ')[0]) : 'The smith'} works from any design, at any level up to ${ORDER.ahead} above your own, and stops at ${RANKS[game.orderMax(market)].name}${smith?.standing === 'smith' ? ' (a Forgemaster goes up to ' + RANKS[ORDER.maxRank].name + ')' : ''}. A hired smith's work is always Plain: for Fine work or better, find a Blacksmith player.</p></div>`;
   const bad = /\bnot\b|\bneed|bag is full|sold out|as big as/i.test(message);
   el.innerHTML = `
-    <div class="system-window${dark ? ' dark-market' : ''}" role="dialog" aria-label="${mk ? esc(mk.name) : dark ? 'Dark Market' : 'Shop'}">
+    <div class="system-window${dark ? ' dark-market' : ''}" role="dialog" aria-label="${mk ? esc(smith?.shop || mk.name) : dark ? 'Dark Market' : 'Shop'}">
       <button type="button" class="sys-close" data-close aria-label="Close">×</button>
       ${mk ? '' : tabsHtml('shop')}
-      <div class="sys-title"><span class="sys-bang">!</span><h2>${mk ? esc(mk.name) : dark ? 'Dark Market' : 'Shop'}</h2></div>
+      <div class="sys-title"><span class="sys-bang">!</span><h2>${mk ? esc(smith?.shop || mk.name) : dark ? 'Dark Market' : 'Shop'}</h2></div>
+      ${smith ? smithCard(game, smith) : ''}
       ${dark ? '<p class="sys-hint">Gear made for monsters: cut for claws, horns, tails and hides. When you take humanoid form it reshapes to fit you.</p>' : ''}
       ${mk ? `<p class="sys-hint">${esc(withKeys(mk.text))}${mk.bot ? ' City shops charge more and pay less than player shops.' : ''}</p>` : ''}
       <p class="sys-top">Coins <b>${money(c.coins)}</b> <span>·</span> Level <b>${c.level}</b> <span>·</span> Bag <b>${game.bagSlots} slots</b>${next < Infinity ? ` <span>·</span> New items at level <b>${next}</b>` : ''}</p>
@@ -477,13 +493,13 @@ export const orderAsk = () => ({ ...ask });
 const ORDER_KINDS = [['sword', 'Sword'], ['dagger', 'Dagger'], ['axe', 'Axe'], ['mace', 'Mace'], ['club', 'Club'], ['spear', 'Spear'], ['bow', 'Bow'], ['staff', 'Staff'],
   ['head', 'Helmet'], ['body', 'Body armour'], ['legs', 'Leg armour'], ['feet', 'Boots'], ['shield', 'Shield']];
 function orderHtml(game, market) {
-  const c = game.character, top = game.orderTop(), all = game.orderDesigns(market);
+  const c = game.character, top = game.orderTop(market), all = game.orderDesigns(market), cap = game.orderMax(market);
   const kinds = ORDER_KINDS.filter(([k]) => all.some((it) => (it.type || it.slot) === k));
   if (!kinds.some(([k]) => k === ask.kind)) ask.kind = kinds[0][0];
   const designs = all.filter((it) => (it.type || it.slot) === ask.kind).sort((a, b) => gearLevel(a) - gearLevel(b) || a.name.localeCompare(b.name));
   if (!designs.some((it) => it.id === ask.design)) ask.design = designs[0].id;
   // the ranks whose levels you may ask for; the form opens on the best one you can use today
-  const ranks = RANKS.map((_, r) => r).filter((r) => r > 0 && r <= ORDER.maxRank && RANKS[r].levels[0] <= top);
+  const ranks = RANKS.map((_, r) => r).filter((r) => r > 0 && r <= cap && RANKS[r].levels[0] <= top);
   if (!ranks.includes(ask.rank)) ask.rank = ranks.findLast((r) => RANKS[r].levels[0] <= c.level) ?? ranks[0];
   const lo = RANKS[ask.rank].levels[0], hi = Math.min(RANKS[ask.rank].levels[1], top);
   ask.level = Math.max(lo, Math.min(hi, ask.level ?? c.level));

@@ -14,6 +14,7 @@ const { ITEMS, forgeLevel, workshopLevel, forgeCost } = require('../public/js/da
 const { HAMMERS, PROFILES, bestHammer } = require('../public/js/data/forging.mjs');
 const { forgeRun, printOf } = require('../public/js/data/forgeprint.mjs');
 const { sign } = require('./forgesign');
+const { artEye } = require('../public/js/data/smiths.mjs');
 
 const MAX_STEPS = 4000;            // far more than any real forging takes
 const MAX_AGE_MS = 3 * 3600 * 1000; // a forging left longer than this is cold and lost
@@ -35,7 +36,7 @@ async function start(acc, body) {
   const weapon = it.kind === 'weapon';
   const w = weapon && [-1, 0, 1].includes(body.w) ? body.w : 0;
   const p = weapon && Number.isInteger(body.p) && PROFILES[body.p] ? body.p : 0;
-  const spec = { level: c.level || 1, need: Number.isInteger(body.need) && body.need >= need ? body.need : need, w, p, metal: cost.ore, hammer, str: c.stats?.str || 0 };
+  const spec = { level: c.level || 1, need: Number.isInteger(body.need) && body.need >= need ? body.need : need, w, p, metal: cost.ore, hammer, str: c.stats?.str || 0, eye: artEye(c.forgeArts, it) };
   const seed = crypto.randomInt(1, 2 ** 31 - 1);
   const { rows: [row] } = await db.run('INSERT INTO forge_runs (account_id, item, spec, seed, at) VALUES (?, ?, ?, ?, ?) RETURNING id',
     acc.id, it.id, JSON.stringify(spec), seed, Date.now());

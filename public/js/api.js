@@ -804,7 +804,7 @@ export async function forgeStart(body) {
     const it = ITEMS[body.item], cost = it && forgeCost(it, body.ore || null);
     if (!cost) throw new Error('That cannot be forged.');
     const weapon = it.kind === 'weapon';
-    return { run: 0, seed: 1 + Math.floor(Math.random() * 2147483000), spec: { level: body.level || 1, need: body.need || 1, w: weapon ? body.w || 0 : 0, p: weapon ? body.p || 0 : 0, metal: cost.ore, hammer: body.hammer || 'forge_hammer', str: body.str || 0 } };
+    return { run: 0, seed: 1 + Math.floor(Math.random() * 2147483000), spec: { level: body.level || 1, need: body.need || 1, w: weapon ? body.w || 0 : 0, p: weapon ? body.p || 0 : 0, metal: cost.ore, hammer: body.hammer || 'forge_hammer', str: body.str || 0, eye: body.eye || 0 } };
   }
   return request('api/forge', { method: 'POST', body: { act: 'start', ...body } });
 }

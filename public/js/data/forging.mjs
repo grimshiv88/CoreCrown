@@ -171,9 +171,10 @@ export function clarity(level, need = 1) {
 
 // One forging. `rand` gives numbers in [0, 1).
 // `tools`: { metal, hammer, str, p } (the metal used, the hammer in hand, the smith's Strength and
-// the blade profile); left out, it is plain iron, the forge's own hammer and a Straight blade.
+// the blade profile, and `eye`: how much clearer a Living Legend's art makes the outline for this kind
+// of piece, data/smiths.mjs artEye); left out, it is plain iron, the forge's own hammer and a Straight blade.
 export function newForging(it, level, need = 1, rand = Math.random, w = 0, tools = {}) {
-  const c = clarity(level, need);
+  const c = Math.min(1, clarity(level, need) + (tools.eye || 0));
   const target = shapeFor(it, tools.p || 0).map((v) => Math.min(0.95, v * makeOf(w).thick));
   // what the smith is shown: the true shape, off by a waver that shrinks with skill
   const waver = (1 - c) * 0.15;

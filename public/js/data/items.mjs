@@ -572,9 +572,10 @@ function made(id) {
 }
 // Who may ask for what: any design of your own side's gear, at a rank up to Heroic and a level
 // no more than a few above your own
-export const orderTop = (level) => Math.min(RANKS[ORDER.maxRank].levels[1], level + ORDER.ahead);
+// (`maxRank`: the smith's own cap, lower for a town Smith than a Forgemaster: see data/smiths.mjs)
+export const orderTop = (level, maxRank = ORDER.maxRank) => Math.min(RANKS[maxRank].levels[1], level + ORDER.ahead);
 export const orderDesigns = (c) => Object.values(CATALOGUE).filter((it) => isDesign(it) && !it.beast === (c?.side !== 'monster'));
-export const orderFor = (c, design, rank, level) => (rank <= ORDER.maxRank && level <= orderTop(c.level) && orderDesigns(c).includes(CATALOGUE[design]) && made(madeId(design, rank, level))) || null;
+export const orderFor = (c, design, rank, level, maxRank = ORDER.maxRank) => (rank <= Math.min(maxRank, ORDER.maxRank) && level <= orderTop(c.level, maxRank) && orderDesigns(c).includes(CATALOGUE[design]) && made(madeId(design, rank, level))) || null;
 // What a smith asks for an order: the piece's worth and a third more, for the metal and the work.
 // Bring the materials yourself (the metal of its rank, iron for the steel, the fittings and the
 // firewood: see commissionCost) and what they are worth comes off the price, down to the labour alone.

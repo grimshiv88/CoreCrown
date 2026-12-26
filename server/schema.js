@@ -534,6 +534,8 @@ CREATE TABLE IF NOT EXISTS forge_runs (
   at         BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS forge_runs_by ON forge_runs (account_id);
+-- a Masterwork stamped with a Living Legend's mark (data/smiths.mjs LEGENDS id)
+ALTER TABLE forge_marks ADD COLUMN IF NOT EXISTS mk TEXT;
 -- a Blacksmith's shop on the website: open for orders, a few words, and their price for each piece
 CREATE TABLE IF NOT EXISTS smith_shops (
   account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
