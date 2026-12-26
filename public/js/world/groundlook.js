@@ -315,6 +315,94 @@ const fragNormal = /* glsl */`
 normal = normalize( mat3( viewMatrix ) * gNW );
 `;
 
+// ---------- the cliff rocks ----------
+// The rock pieces that stand out of the steep faces (cliffrocks.js) wear the same rock picture as
+// the ground's cliffs, laid on from the side in the world's directions at the same sizes, so where a
+// piece goes into the face its stone runs on into the ground's. Each piece's own colour (per
+// instance) holds data, not a colour: red, how light the stone is; green, how much it is the red
+// clay of the warrens and the deserts.
+const rockVertPars = /* glsl */`
+varying vec3 vGW;
+varying vec3 vRUp;
+uniform vec3 gOrigin;
+`;
+const rockVertMain = /* glsl */`
+{
+  vec4 gwp = vec4( transformed, 1.0 );
+#if defined USE_INSTANCING || defined USE_INSTANCING_INDIRECT
+  gwp = instanceMatrix * gwp;
+  vRUp = normalize( mat3( modelMatrix ) * mat3( instanceMatrix ) * vec3( 0.0, 1.0, 0.0 ) );
+#else
+  vRUp = vec3( 0.0, 1.0, 0.0 );
+#endif
+  vGW = ( modelMatrix * gwp ).xyz - gOrigin;
+}
+`;
+const rockFragPars = /* glsl */`
+varying vec3 vGW;
+varying vec3 vRUp;
+uniform sampler2D gRock, gDrift;
+uniform vec3 gRockCol, gClayCol;
+`;
+const rockFragColor = /* glsl */`
+vec3 gNW;
+{
+  vec3 gP = vGW, gPx = dFdx( gP ), gPy = dFdy( gP );
+  vec3 gN = normalize( cross( gPx, gPy ) ); // (the face's own slope: the pieces are cut flat)
+  float gDist = length( vViewPosition );
+  vec4 gD = texture( gDrift, gP.xz * ${(1 / PERIOD).toFixed(9)} );
+  vec3 gW = pow( abs( gN ), vec3( 4.0 ) );
+  gW /= gW.x + gW.y + gW.z;
+  vec3 gR3 = gP * ${(1 / ROCK_M).toFixed(9)}, gRx = gPx * ${(1 / ROCK_M).toFixed(9)}, gRy = gPy * ${(1 / ROCK_M).toFixed(9)};
+  vec4 gR; vec3 gRg;
+#ifdef GROUND_LITE
+  if ( gW.y > max( gW.x, gW.z ) ) { gR = textureGrad( gRock, gR3.xz, gRx.xz, gRy.xz ); gRg = vec3( gR.r * 2.0 - 1.0, 0.0, gR.g * 2.0 - 1.0 ); }
+  else if ( gW.x > gW.z ) { gR = textureGrad( gRock, gR3.zy, gRx.zy, gRy.zy ); gRg = vec3( 0.0, gR.g * 2.0 - 1.0, gR.r * 2.0 - 1.0 ); }
+  else { gR = textureGrad( gRock, gR3.xy, gRx.xy, gRy.xy ); gRg = vec3( gR.r * 2.0 - 1.0, gR.g * 2.0 - 1.0, 0.0 ); }
+#else
+  vec4 gAcc = vec4( 0.0 ); float gWu = 0.0; vec4 t; gRg = vec3( 0.0 );
+  if ( gW.x > 0.02 ) { t = textureGrad( gRock, gR3.zy, gRx.zy, gRy.zy ); gAcc += t * gW.x; gWu += gW.x; gRg += vec3( 0.0, t.g * 2.0 - 1.0, t.r * 2.0 - 1.0 ) * gW.x; }
+  if ( gW.y > 0.02 ) { t = textureGrad( gRock, gR3.xz, gRx.xz, gRy.xz ); gAcc += t * gW.y; gWu += gW.y; gRg += vec3( t.r * 2.0 - 1.0, 0.0, t.g * 2.0 - 1.0 ) * gW.y; }
+  if ( gW.z > 0.02 ) { t = textureGrad( gRock, gR3.xy, gRx.xy, gRy.xy ); gAcc += t * gW.z; gWu += gW.z; gRg += vec3( t.r * 2.0 - 1.0, t.g * 2.0 - 1.0, 0.0 ) * gW.z; }
+  gR = gAcc / gWu; gRg /= gWu;
+  float gWs = gW.x + gW.z;
+  if ( gWs > 0.04 ) {
+    vec3 gQ = gP * ${(1 / ROCK_BIG_M).toFixed(9)}, gQx = gPx * ${(1 / ROCK_BIG_M).toFixed(9)}, gQy = gPy * ${(1 / ROCK_BIG_M).toFixed(9)};
+    vec4 gRB = ( textureGrad( gRock, gQ.zy, gQx.zy, gQy.zy ) * gW.x + textureGrad( gRock, gQ.xy, gQx.xy, gQy.xy ) * gW.z ) / gWs;
+    gR.b = mix( gR.b, gR.b * gRB.b * 2.0, gWs );
+  }
+#endif
+  // (the instance's colour: red how light, green how much clay)
+  vec3 gIn = diffuseColor.rgb;
+  vec3 gC = mix( gRockCol, gClayCol, gIn.g ) * ( gR.b * 2.0 ) * gIn.r * mix( 0.82, 1.12, gD.b ) * mix( vec3( 1.04, 1.0, 0.94 ), vec3( 0.95, 0.99, 1.04 ), gD.g );
+  // tops that face the sky catch a little dust and weather paler; undersides sit in shade
+  gC *= mix( 0.8, 1.06, smoothstep( -0.6, 0.8, gN.y ) );
+  diffuseColor.rgb = gC;
+  vec3 gG = gRg - dot( gRg, gN ) * gN;
+  gNW = normalize( gN - gG * 0.6 * ( 1.0 - smoothstep( 80.0, 300.0, gDist ) ) );
+  // lit as if each face leaned a good way towards the piece's own up (out of the cliff, to the sky):
+  // the faces still read one from another, but those turned down or away from the sun don't go
+  // black as raw stone would under this game's soft sky light (the painted look of the reference games)
+  gNW = normalize( gNW + vRUp * 0.9 );
+}
+`;
+const rockFragNormal = /* glsl */`
+normal = normalize( mat3( viewMatrix ) * gNW );
+`;
+function dressRock(rmat, uniforms, groundMat) {
+  rmat.onBeforeCompile = (sh) => {
+    for (const k of ['gRock', 'gDrift', 'gOrigin', 'gRockCol', 'gClayCol']) sh.uniforms[k] = uniforms[k];
+    sh.vertexShader = swap(swap(sh.vertexShader, '#include <common>', rockVertPars), '#include <begin_vertex>', rockVertMain);
+    let f = swap(sh.fragmentShader, '#include <common>', rockFragPars);
+    f = swap(f, '#include <color_fragment>', rockFragColor);
+    f = swap(f, '#include <normal_fragment_maps>', rockFragNormal);
+    sh.fragmentShader = f;
+  };
+  rmat.customProgramCacheKey = () => 'cliffrock';
+  // (Battery saver: the lighter version, as the ground: setLite switches both)
+  rmat.defines = { ...(rmat.defines || {}), ...('GROUND_LITE' in groundMat.defines ? { GROUND_LITE: '' } : {}) };
+}
+
 const swap = (src, token, extra, where = 'after') => {
   if (!src.includes(token)) throw new Error(`groundlook.js: three's shader has no ${token}`);
   return src.replace(token, where === 'after' ? `${token}\n${extra}` : `${extra}\n${token}`);
@@ -337,6 +425,7 @@ export function groundLook(mat, colours) {
     gSea: { value: colours.sea },
   };
   mat.defines = { ...(mat.defines || {}), GROUND: '' };
+  const rocks = []; // (the cliff rocks' material, dressed to match)
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = swap(swap(sh.vertexShader, '#include <common>', vertPars), '#include <begin_vertex>', vertMain);
@@ -348,11 +437,14 @@ export function groundLook(mat, colours) {
   };
   mat.customProgramCacheKey = () => 'groundlook';
   return {
+    // give the cliff rocks (scenery.js, cliffrocks.js) the same rock as the ground's cliffs
+    dressRock(rmat) { dressRock(rmat, uniforms, mat); rocks.push(rmat); },
     update(x, z) { uniforms.gOrigin.value.set(Math.floor(x / PERIOD) * PERIOD, 0, Math.floor(z / PERIOD) * PERIOD); },
     setLite(on) {
       if (('GROUND_LITE' in mat.defines) === !!on) return;
       if (on) mat.defines.GROUND_LITE = ''; else delete mat.defines.GROUND_LITE;
       mat.needsUpdate = true;
+      for (const r of rocks) { if (on) r.defines.GROUND_LITE = ''; else delete r.defines.GROUND_LITE; r.needsUpdate = true; }
     },
   };
 }
