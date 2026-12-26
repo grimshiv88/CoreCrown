@@ -202,7 +202,7 @@ function toBlender(out, ids, item, plus, look) {
       if (blade?.isMesh) {
         // a forged copy's blade drawn as it was hammered, the same as on the game's own model
         if (look) {
-          blade.geometry = shapeBlade(blade.geometry.clone(), look);
+          blade.geometry = shapeBlade(plainGeometry(blade), look);
         }
         // +5: a gold edge on the steel, as on the game's own models
         if (plus >= 5 && !bespoke) { blade.material = blade.material.clone(); blade.material.color.lerp(new THREE.Color('#f2dc9a'), 0.25); }
@@ -214,6 +214,22 @@ function toBlender(out, ids, item, plus, look) {
       return null;
     });
   }).catch((e) => console.warn('[sword model] keeps the game model:', e.message));
+}
+// A copy of a model's mesh in plain metres, ready to be reshaped: the file packs its points as small
+// whole numbers scaled by the mesh's own transform, so they are unpacked and that transform is folded in
+function plainGeometry(o) {
+  const g = o.geometry.clone();
+  for (const k of ['position', 'normal']) {
+    const a = g.attributes[k];
+    if (!a) continue;
+    const f = new Float32Array(a.count * 3);
+    for (let i = 0; i < a.count; i++) { f[i * 3] = a.getX(i); f[i * 3 + 1] = a.getY(i); f[i * 3 + 2] = a.getZ(i); }
+    g.setAttribute(k, new THREE.BufferAttribute(f, 3));
+  }
+  o.updateMatrix();
+  g.applyMatrix4(o.matrix);
+  o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.set(1, 1, 1);
+  return g;
 }
 // the inlay on a Blender sword: a ring round the top of the grip and a line down each face of the
 // blade (file coordinates: blade along +Y, faces towards +Z and -Z)
