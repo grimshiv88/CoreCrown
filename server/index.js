@@ -523,6 +523,7 @@ app.post('/api/site/profile', requireAccount, async (req, res) => {
   res.status(r.banned ? 403 : r.error ? 400 : 200).json(r);
 });
 app.post('/api/site/picture', requireAccount, answer((body, acc) => profile.picture(acc, body)));
+app.post('/api/site/settings', requireAccount, answer((body, acc) => profile.settings(acc, body)));
 app.get('/api/site/player/:name', requireAccount, async (req, res) => {
   const r = await profile.friend(req.account, req.params.name);
   res.status(r.error ? 403 : 200).json(r);
@@ -545,6 +546,19 @@ app.post('/api/site/offers', requireAccount, answer((body, acc) => (body.action 
 const orders = require('./orders');
 app.get('/api/site/orders', requireAccount, answer((body, acc) => orders.list(acc)));
 app.post('/api/site/orders', requireAccount, answer((body, acc) => orders.act(acc, body)));
+// Blacksmiths' portfolios, their shops and who makes a piece (server/makers.js)
+const makers = require('./makers');
+app.get('/api/site/makers', requireAccount, async (req, res) => res.json(typeof req.query.item === 'string' ? await makers.forItem(req.query.item) : await makers.directory()));
+app.get('/api/site/makers/:name', requireAccount, async (req, res) => {
+  const r = await makers.portfolio(req.account, req.params.name);
+  res.status(r.error ? 404 : 200).json(r);
+});
+// secret techniques: the name and teaser line of those within this player's reach (server/secrets.js)
+app.get('/api/site/secrets', requireAccount, async (req, res) => res.json(await require('./secrets').forViewer(req.account)));
+app.post('/api/site/makers', requireAccount, async (req, res) => {
+  const r = await makers.saveShop(req.account, req.body || {});
+  res.status(r.banned ? 403 : r.error ? 400 : 200).json(r);
+});
 app.post('/api/support/appeal', (req, res) => answer((body) => support.appeal(body, Date.now(), req.ip))(req, res));
 
 app.post('/api/signout', async (req, res) => {

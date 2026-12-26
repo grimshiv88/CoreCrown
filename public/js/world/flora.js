@@ -33,10 +33,17 @@ export function floraPools() {
     p.castShadow = p.receiveShadow = true;
     p.initColorsTexture(); // (now, not at the first tree: that would make the material compile again)
     p.computeBVH({ margin: 0 });
+    const lo = spec.lo?.clone(); // (each pool its own copy: the stand-in is shared by every shape of a kind)
     if (spec.mid) p.addLOD(spec.mid, spec.mat, spec.full);
-    if (spec.lo) p.addLOD(spec.lo.clone(), spec.mat, spec.far); // (each pool its own copy: the stand-in is shared by every shape of a kind)
+    if (lo) p.addLOD(lo, spec.mat, spec.far);
     for (const l of p.LODinfo?.render.levels || []) l.object.receiveShadow = true;
-    if (spec.mid) {
+    if (spec.sameShadow) {
+      // (the cliff rocks: each casts its shadow with the build it is drawn with, or its faces would
+      // catch the shadow of a slightly different shape of themselves, and show dark)
+      p.addShadowLOD(spec.geo);
+      p.addShadowLOD(spec.mid, spec.full);
+      p.addShadowLOD(lo, spec.far);
+    } else if (spec.mid) {
       p.addShadowLOD(spec.mid);
       for (const l of p.LODinfo.shadowRender.levels) l.object.customDepthMaterial = spec.depth;
       p.customDepthMaterial = spec.depth;
@@ -87,6 +94,7 @@ export function floraPools() {
         let lv = 1;
         if (s.mid) p.updateLOD(lv++, s.full);
         if (s.lo) p.updateLOD(lv, s.far);
+        if (s.sameShadow) { p.updateShadowLOD(1, s.full); p.updateShadowLOD(2, s.far); }
       }
     },
   };

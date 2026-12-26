@@ -8,14 +8,19 @@ const { ITEMS } = require('../public/js/data/items.mjs');
 const { ageOf } = require('../public/js/data/birth.mjs');
 const { cleanCountry } = require('../public/js/data/countries.mjs');
 const { rankFor } = require('../public/js/data/game-data.mjs');
+const S = require('../public/js/data/social.mjs');
+const ID = require('../public/js/data/idcard.mjs');
 
 const about = (acc, row) => ({ bio: row?.bio || '', style: row?.style || null, country: acc.country || null, picture: row?.picture || null });
 const own = async (acc) => about(acc, await db.get('SELECT bio, style, picture FROM profiles WHERE account_id = ?', acc.id));
 
-// what it takes to draw the character as the game does (the body and what it wears)
-function looksOf(c) {
+// what it takes to draw the character as the game does (the body and what it wears). For someone
+// else's eyes (`forOthers`), the weapon and the armour are left out when the player hid them on their ID.
+function looksOf(c, forOthers = false) {
   const gear = {};
+  const on = ID.shownOf(c);
   for (const [slot, uid] of Object.entries(c.equipped || {})) {
+    if (forOthers && (slot === 'weapon' ? !on.weapon : !on.armour)) continue;
     const e = uid && (c.inventory || []).find((s) => s.uid === uid);
     if (e && ITEMS[e.id]) gear[slot] = { id: e.id, plus: e.plus || 0, ...(e.inl ? { inl: e.inl } : {}) };
   }
@@ -58,8 +63,39 @@ async function friend(acc, name) {
   const c = await characters.load(them.id);
   return {
     ok: true, username: them.username, joined: Date.parse(them.created_at) || null, ...about(them, await db.get('SELECT bio, style, picture FROM profiles WHERE account_id = ?', them.id)),
-    character: c ? { name: c.name, race: c.race, cls: c.cls, level: c.level || 1, rank: rankFor(c.level || 1), looks: looksOf(c) } : null,
+    character: c ? idCharacter(c) : null,
   };
 }
 
-module.exports = { own, looksOf, save, picture, friend };
+// the character on someone else's screen: only the parts of the ID its player left switched on
+function idCharacter(c) {
+  const on = ID.shownOf(c);
+  const s = S.statusSummary(c);
+  return {
+    name: c.name, race: c.race, cls: c.cls,
+    level: on.level ? c.level || 1 : null, rank: on.level ? rankFor(c.level || 1) : null,
+    stats: s.stats, weapon: s.weapon, power: s.power, titles: s.titles, looks: looksOf(c, true),
+  };
+}
+
+// The settings a player keeps on the website: who can open their ID, which parts it shows, and the
+// other "who may" choices that the game's Status window also has (one setting each, kept on the character).
+const settingsOf = (c) => ({
+  privacy: S.privacyOf(c), partyInvites: S.partyInvitesOf(c), shareLocation: S.shareLocationOf(c), shown: ID.shownOf(c),
+});
+async function settings(acc, body = {}) {
+  const c = await characters.load(acc.id);
+  if (!c) return { error: 'Your account has no character yet.' };
+  if (body.privacy !== undefined && !S.PRIVACY[body.privacy]) return { error: 'Choose Public, Friends only or Private.' };
+  if (body.partyInvites !== undefined && !S.PARTY_INVITES[body.partyInvites]) return { error: 'Choose Anyone or Friends only.' };
+  if (body.shareLocation !== undefined && !S.SHARE_LOCATION[body.shareLocation]) return { error: 'Choose My friends or Nobody.' };
+  if (body.privacy) c.privacy = body.privacy;
+  if (body.partyInvites) c.partyInvites = body.partyInvites;
+  if (body.shareLocation) c.shareLocation = body.shareLocation;
+  const shown = ID.cleanShown(body.shown);
+  if (shown) c.shown = { ...ID.shownOf(c), ...shown };
+  await characters.store(acc.id, c);
+  return { ok: true, settings: settingsOf(c), preview: idCharacter(c) };
+}
+
+module.exports = { own, looksOf, save, picture, friend, settings, settingsOf, idCharacter };

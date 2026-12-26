@@ -6,6 +6,8 @@ import { allPortals } from '../data/portals.mjs';
 import { landLevelAt } from '../data/wilds.mjs';
 import { findAt, findGeos, findMaterial, findPicked, FIND_BREAKABLE } from './islefinds.js';
 import { floraPools } from './flora.js';
+import { cliffPieces, cliffRocksSteps } from './cliffrocks.js';
+import { featureOn } from '../features.mjs';
 import { oakTree, pineTree, youngTree, greatTree, swampTree, glowTree, deadTree, berryBush, treeMaterials, windy, setLeafDetail, getLeafDetail, grownLite } from './trees.js';
 
 // ---------- building the models ----------
@@ -233,7 +235,9 @@ function nearPlace(x, z) {
   return false;
 }
 
-export function scenery() {
+// `ground`: the land's rock and clay colours and its look (groundlook.js, or null when it is off),
+// for the rocks standing out of the cliffs
+export function scenery(ground = null) {
   const geos = {
     cactus: cactusGeo(), reeds: withSway(reedsGeo(), 0.12), rock: rockGeo(),
     ...findGeos(),
@@ -280,6 +284,10 @@ export function scenery() {
   const tint = new THREE.Color();
   const s = {};
   flora = floraPools();
+  // the rocks in the cliffs (cliffrocks.js): one material for all, wearing the ground's own rock
+  const CLIFFS = featureOn('cliffrocks') && !!ground;
+  const cliffMat = CLIFFS ? new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }) : null;
+  if (CLIFFS && ground.look) ground.look.dressRock(cliffMat);
 
   // `isBroken(key)` says whether something here was already broken, so it stays gone
   // (built a few rows at a time: a generator, see forTileSteps; forTile builds it all at once)
@@ -330,9 +338,40 @@ export function scenery() {
       if (j % 4 === 3) yield;
     }
     yield;
+    // rocks set into the steep faces, a list per piece (with their solids, like the boulders')
+    const cliffs = [];
+    if (CLIFFS) {
+      yield* cliffRocksSteps(cx, cz, size, rng((cx * 50331653) ^ (cz * 12582917) ^ 0x5bd1), { // (its own numbers: the trees stay as they were)
+        heightAt: surfaceAt,
+        skip: (x, z) => nearPlace(x, z) || isPrepared(x, z) || inClearing(x, z) || (sample(x, z, s), s.h < s.water + 0.5),
+        look: (x, z) => (sample(x, z, s), { clay: s.look === 'warrens' || s.look === 'sun' }),
+        put(k, m, e, light, clay) {
+          const p = { x: e.x, z: e.z, y: surfaceAt(e.x, e.z), m: m.clone(), light, clay, ents: [e] };
+          (cliffs[k] ||= []).push(p);
+          solid.push(e);
+        },
+      });
+    }
     const group = new THREE.Group();
     const meshes = [];
     const links = []; // each mesh as drawn by its pool (flora.js)
+    cliffs.forEach((list, k) => {
+      if (!list) return;
+      const piece = cliffPieces()[k];
+      const mesh = new THREE.InstancedMesh(piece.full, cliffMat, list.length);
+      list.forEach((p, i) => {
+        mesh.setMatrixAt(i, p.m);
+        // (with the ground's look the colour is data: how light, how much red clay; see groundlook.js)
+        if (ground.look) tint.setRGB(p.light, p.clay, 0);
+        else tint.copy(p.clay ? ground.clay : ground.rock).multiplyScalar(p.light);
+        mesh.setColorAt(i, tint);
+        p.m = null;
+      });
+      mesh.visible = false;
+      group.add(mesh);
+      meshes.push(mesh);
+      links.push(Object.assign(flora.show(mesh, { key: `cliffrock${k}`, geo: piece.full, mat: cliffMat, mid: piece.mid, lo: piece.lo, sameShadow: true, ...reaches() }), { list }));
+    });
     // (each kind in each quarter of the tile keeps its own list: felling and levelled land find a
     // tree by its mesh and place in it)
     for (const [spot, list] of Object.entries(spots)) {
