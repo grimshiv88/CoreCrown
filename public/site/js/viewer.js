@@ -6,7 +6,7 @@
 import * as THREE from 'three';
 import { itemModel, lightStudio } from '../../js/characters/icons.js';
 
-let renderer = null, scene = null, camera = null, holder = null, current = null;
+let renderer = null, scene = null, camera = null, holder = null, current = null, studioEnv = null, bladeEnv = null;
 const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const view = { yaw: 0.6, pitch: 0.12, dist: 3, zoom: 1, idleAt: 0, turning: false, running: false, shown: false, box: null };
 
@@ -19,6 +19,7 @@ function setup() {
   scene = new THREE.Scene();
   camera = new THREE.PerspectiveCamera(30, 1, 0.01, 60);
   lightStudio(renderer, scene);
+  studioEnv = scene.environment;
   holder = new THREE.Group();
   scene.add(holder);
   const cv = renderer.domElement;
@@ -73,12 +74,39 @@ async function blenderModel(id) {
   const loader = await gltf;
   return (await loader.loadAsync(`../models/items/${encodeURIComponent(id)}.glb`)).scene;
 }
+// Mirror-polished Blender blades reflect what is round them, so they get a room of their own: dark,
+// with tall bright strips all round the horizon and a soft sky, so the flat of the blade catches a
+// clear line of light from any side instead of a dull grey. Made once, on the first Blender model.
+function bladeRoom() {
+  if (bladeEnv) return bladeEnv;
+  const room = new THREE.Scene();
+  room.background = new THREE.Color('#1e2733');
+  const strip = new THREE.PlaneGeometry(0.7, 6);
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2, warm = i % 3 === 0;
+    const m = new THREE.Mesh(strip, new THREE.MeshBasicMaterial({ color: new THREE.Color(warm ? '#ffe2b8' : '#eef4ff').multiplyScalar(i % 2 ? 3 : 6), side: THREE.DoubleSide }));
+    m.position.set(Math.cos(a) * 5, 0.5, Math.sin(a) * 5);
+    m.lookAt(0, 0.5, 0);
+    room.add(m);
+  }
+  const sky = new THREE.Mesh(new THREE.PlaneGeometry(8, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color('#9fb6d6').multiplyScalar(1.2), side: THREE.DoubleSide }));
+  sky.position.set(0, 5, 0);
+  sky.lookAt(0, 0, 0);
+  room.add(sky);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  bladeEnv = pmrem.fromScene(room, 0.01).texture;
+  pmrem.dispose();
+  strip.dispose();
+  room.traverse((o) => { if (o.geometry !== strip) o.geometry?.dispose(); o.material?.dispose(); });
+  return bladeEnv;
+}
 function dispose(o) { o.traverse((q) => { q.geometry?.dispose(); }); }
 
 function place(id, plus) {
   for (const o of [...holder.children]) { holder.remove(o); dispose(o); }
   const obj = itemModel(id, plus);
   if (!obj) return false;
+  scene.environment = studioEnv;
   obj.rotation.set(0, 0, 0); // (upright on the turntable, not leaning as in the bag's pictures)
   delete obj.userData.focus;
   fit(obj);
@@ -86,6 +114,7 @@ function place(id, plus) {
   if (!plus) blenderIds().then((ids) => (ids.has(id) ? blenderModel(id) : null)).then((m) => {
     if (!m || current !== id) return;
     for (const o of [...holder.children]) { holder.remove(o); dispose(o); }
+    scene.environment = bladeRoom();
     fit(m, true);
     wake();
   }).catch(() => {});
