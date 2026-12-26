@@ -85,6 +85,46 @@ function ringMaterial(color) {
   });
 }
 
+// the Gravity Well's dome: a glassy half-sphere standing over the well, with bands
+// that spiral down and in towards its middle, as if everything is being drawn there
+function wellMaterial(color) {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+    uniforms: { uTime: { value: 0 }, uColor: { value: new THREE.Color(color) }, uFade: { value: 0 } },
+    vertexShader: `
+      varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      void main() {
+        vUv = uv;
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vN = normalize(mat3(modelMatrix) * normal);
+        vV = normalize(cameraPosition - wp.xyz);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+        #include <logdepthbuf_vertex>
+      }`,
+    fragmentShader: `
+      uniform float uTime, uFade; uniform vec3 uColor;
+      varying vec2 vUv; varying vec3 vN; varying vec3 vV;
+      #include <logdepthbuf_pars_fragment>
+      void main() {
+        #include <logdepthbuf_fragment>
+        float ang = vUv.x * 6.2831853;
+        float h = vUv.y;                       // 0 at the ground, 1 at the top
+        // spiral bands sliding down the dome
+        float spiral = 0.5 + 0.5 * sin(ang * 7.0 - h * 14.0 + uTime * 5.0);
+        spiral = pow(spiral, 6.0);
+        // rings that climb from the ground to the top and vanish there
+        float climb = fract(h * 3.0 - uTime * 0.8);
+        float rings = smoothstep(0.08, 0.0, abs(climb - 0.5) - 0.42) * (1.0 - h);
+        float rim = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), 2.5);
+        float base = smoothstep(0.12, 0.0, h);  // a bright seam where it meets the ground
+        float a = (0.03 + spiral * 0.26 + rings * 0.3 + rim * 0.5 + base * 0.6) * uFade;
+        gl_FragColor = vec4(uColor * (0.8 + spiral * 0.8 + base), a);
+      }`,
+  });
+}
+
 export function createCorePowers(ctx) {
   const { scene } = ctx;
   const live = [];          // effects playing out: { update(dt) -> false when done }
@@ -98,6 +138,7 @@ export function createCorePowers(ctx) {
   const unitPlane = new THREE.PlaneGeometry(1, 1, 1, 1);
   const sphereGeo = new THREE.SphereGeometry(1, 32, 20);
   const ringGeo = new THREE.PlaneGeometry(2, 2);
+  const domeGeo = new THREE.SphereGeometry(1, 40, 14, 0, Math.PI * 2, 0, Math.PI / 2);
   const spikeGeo = new THREE.ConeGeometry(0.22, 1.5, 6);
   const chainGeo = new THREE.TorusGeometry(0.75, 0.06, 6, 24);
   const steel = new THREE.MeshStandardMaterial({ color: 0x9aa0ad, metalness: 0.95, roughness: 0.28 });
@@ -116,6 +157,35 @@ export function createCorePowers(ctx) {
     scene.add(mesh);
     let t = 0;
     live.push({ update(dt) { t += dt / secs; mat.uniforms.uT.value = Math.min(1, t); if (t >= 1) { scene.remove(mesh); mat.dispose(); return false; } return true; } });
+  }
+  // a standing dome over a Gravity Well, for as long as its pull holds
+  function wellDome(x, z, radius, secs, color) {
+    const mat = wellMaterial(color);
+    const mesh = new THREE.Mesh(domeGeo, mat);
+    const y = ctx.heightAt(x, z);
+    mesh.position.set(x, y, z);
+    mesh.renderOrder = 4;
+    scene.add(mesh);
+    const core = new THREE.Mesh(sphereGeo, fieldMaterial(color, 1.6));
+    core.position.set(x, y + radius * 0.35, z);
+    core.renderOrder = 5;
+    scene.add(core);
+    let t = 0;
+    const life = Math.max(1, Math.min(20, secs));
+    live.push({ update(dt) {
+      t += dt;
+      const grow = Math.min(1, t / 0.35), out = Math.min(1, Math.max(0, (life - t) / 0.5));
+      // it swells up out of the ground, then sinks back at the end
+      mesh.scale.set(radius * (0.6 + 0.4 * grow), radius * 0.75 * grow * (0.4 + 0.6 * out), radius * (0.6 + 0.4 * grow));
+      mat.uniforms.uTime.value = t;
+      mat.uniforms.uFade.value = grow * out;
+      const pulse = 0.35 + 0.08 * Math.sin(t * 9);
+      core.scale.setScalar(pulse * grow * out + 0.001);
+      core.material.uniforms.uTime.value = t;
+      core.material.uniforms.uFade.value = out;
+      if (t >= life) { scene.remove(mesh); scene.remove(core); mat.dispose(); core.material.dispose(); return false; }
+      return true;
+    } });
   }
   const forward = (d) => { const p = ctx.getPos(), h = ctx.getHeading(); return { x: p.x + Math.sin(h) * d, z: p.z + Math.cos(h) * d }; };
   const near = (x, z, r) => ctx.foesAround(x, z, r);
@@ -220,12 +290,14 @@ export function createCorePowers(ctx) {
     pull(sk) {
       const c = forward(4);
       const foes = near(c.x, c.z, sk.radius);
+      let held = lockFor(sk, sk.pin, 0, false, false);
       for (const m of foes) {
         const dx = c.x - m.x, dz = c.z - m.z, d = Math.hypot(dx, dz);
         if (d > 1) moveFoe(m, m.x + (dx / d) * (d - 1), m.z + (dz / d) * (d - 1));
-        lock(m, sk, sk.pin, 0);
+        held = Math.max(held, lock(m, sk, sk.pin, 0) || 0);
       }
       ring(c.x, c.z, sk.radius, sk.color, 0.9, 1);
+      wellDome(c.x, c.z, sk.radius, held, sk.color);
       return 'ok';
     },
     lift(sk) {
@@ -485,7 +557,13 @@ export function createCorePowers(ctx) {
           const c = String(m.c || '#ffffff').slice(0, 9), ty = String(m.ty || '');
           if (ty === 'spikes') { const h = Number(m.h) || 0; for (let d = 1.2; d <= 10; d += 0.9) spike(o.x + Math.sin(h) * d, o.z + Math.cos(h) * d, d * 0.03); }
           else if (ty === 'rift') riftSlash(m.x, m.z, Number(m.h) || 0, c);
-          else if (['crush', 'pull', 'lift', 'shove'].includes(ty)) ring(ty === 'lift' ? o.x : m.x, ty === 'lift' ? o.z : m.z, ty === 'pull' ? 8 : ty === 'lift' ? 4 : 3, c, 0.7, ty === 'pull' || ty === 'lift' ? 1 : 0);
+          else if (ty === 'pull') {
+            // their well stands 4 m in front of them, as in their own game
+            const h = Number(m.h) || 0, x = o.x + Math.sin(h) * 4, z = o.z + Math.cos(h) * 4;
+            ring(x, z, 8, c, 0.9, 1);
+            wellDome(x, z, 8, 2, c);
+          }
+          else if (['crush', 'lift', 'shove'].includes(ty)) ring(ty === 'lift' ? o.x : m.x, ty === 'lift' ? o.z : m.z, ty === 'pull' ? 8 : ty === 'lift' ? 4 : 3, c, 0.7, ty === 'pull' || ty === 'lift' ? 1 : 0);
         }
       },
       // a Scanner pulse: cloaked players within reach can be seen until it fades
