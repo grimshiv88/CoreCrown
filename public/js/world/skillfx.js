@@ -287,6 +287,10 @@ export function createSkillFx(scene, rich = null) {
     if (id === 'quick_wall') { if (rich?.buffOn('Earth', () => p, h / 1.8)) return; aura(p, h, '#b89a6a', '#8a7454'); return burst(from, '#8a7454', 16, 2, 0.7, 2); }
     if (id === 'blessing') return healRise(p, h, '#ffe68a', 'Light');
     if (id === 'haggle') { aura(p, h, '#ffd24a', null, 'Gold'); return coins(p, h); }
+    // flying on the wind, going silent, a Scanner pulse
+    if (sk.type === 'fly') { aura(p, h, '#dff4ff', '#9fd8ff', 'Wind'); ring(p, '#cfefff', 0.4, 3.2, 0.7, 0.1); return ring(p, '#9fd8ff', 0.2, 2.2, 0.9, 0.5); }
+    if (sk.type === 'quiet') { aura(p, h, '#5a6678', '#2e3440'); return ring(p, '#4a5566', 1.8, 0.3, 0.6, 0.1); }
+    if (sk.type === 'scan') { for (let i = 0; i < 3; i++) setTimeout(() => ring(p, '#7fffd4', 0.4, Math.min(40, sk.radius || 40), 1.4, 0.3), i * 260); return aura(p, h, '#7fffd4', null); }
     // the wider book of skills: drawn in their element's colours, bigger for higher ranks
     if (sk.el) {
       const tier = { F: 0, E: 0, D: 1, C: 2, B: 3, A: 4, S: 5, SS: 5, SSS: 6 }[sk.rank] || 0;

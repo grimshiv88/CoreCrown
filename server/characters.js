@@ -14,6 +14,7 @@ const { SKILLS } = require('../public/js/data/skills.mjs');
 const { MENTOR, cleanKnightQuests } = require('../public/js/data/mentors.mjs');
 const { ITEMS, EFFECTS, BAG_SLOTS, BAG_MAX, gearLevel } = require('../public/js/data/items.mjs');
 const { cleanTank } = require('../public/js/data/tank.mjs');
+const { cleanCorePower } = require('../public/js/data/corepowers.mjs');
 const { renameOld } = require('../public/js/data/elements.mjs');
 const H = require('../public/js/data/hotbar.mjs');
 const { SPELLS } = require('../public/js/data/spells.mjs');
@@ -436,7 +437,7 @@ async function saveProgress(accountId, p, now = Date.now()) {
     .filter((b) => SKILLS[b?.id] && (b.key === null || (typeof b.key === 'string' && /^[A-Za-z0-9]{1,20}$/.test(b.key))))
     .map((b) => ({ id: b.id, key: b.key }));
   // the bottom skill bar's look: button order and hidden buttons (skill ids, 'unique', 'mythic' or 'beast')
-  const barId = (id) => typeof id === 'string' && (id === 'unique' || id === 'mythic' || id === 'beast' || !!SKILLS[id]);
+  const barId = (id) => typeof id === 'string' && (id === 'unique' || id === 'mythic' || id === 'beast' || /^cp[1-4]$/.test(id) || !!SKILLS[id]);
   const barLook = { order: [...new Set(Array.isArray(p.barLook?.order) ? p.barLook.order.slice(0, 40).filter(barId) : [])], hide: [...new Set(Array.isArray(p.barLook?.hide) ? p.barLook.hide.slice(0, 40).filter(barId) : [])] };
   // the item hotbar's quick slots and the one in hand (data/hotbar.mjs)
   const hotbar = H.cleanHotbar(p.hotbar), hotPick = H.cleanHotPick(p.hotPick);
@@ -513,6 +514,11 @@ async function saveProgress(accountId, p, now = Date.now()) {
   // server's own (firsts, and the owner's changes), never taken from the game
   const deeds = cleanDeeds(p.deeds, character.deeds);
   const verdict = anticheat.check(character, { ...fields, stats, trained, growth, inventory }, now);
+  // the main power's points and use counts (the power itself is only ever set by server/corepowers.js)
+  if (character.corePower) {
+    const cp = cleanCorePower(p.corePower, character.corePower, (now - (character.corePower.at || now - 60000)) / 1000);
+    character.corePower = cp && { ...cp, at: now };
+  }
   Object.assign(character, fields, { tank: cleanTank(p.tank), deeds, mastered, mentorLost, knightQuests, known, tradesTaken, petNames, pets, host, crops, livestock, mount, pack, chosenMount, bagExtra, boat, boatBuild, berths, skipper, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, visas, growth, awaken, lifeSkills, secrets, visitPlay, neglect, guard, job, caravan, ageShift, spouse, children, lastChildPlay, techniques, forgeArts, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   // the titles worn (up to 3), only ones they hold (a game from before kept one `title`)
   const wear = p.titlesWorn ?? (p.title !== undefined ? [p.title] : null);

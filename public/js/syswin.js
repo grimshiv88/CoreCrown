@@ -17,7 +17,7 @@ const MAX_WAITING = 8; // more than this at once (a big jump in levels): the old
 // kind -> the small heading over the window
 const HEADS = {
   level: 'Level up', upgrade: 'Upgrade', evolve: 'Evolution', title: 'Title earned',
-  hidden: 'Hidden quest', cleared: 'Hidden quest cleared', rank: 'Unique Skill', first: 'A first in the realm',
+  hidden: 'Hidden quest', cleared: 'Hidden quest cleared', rank: 'Unique Skill', first: 'A first in the realm', core: 'Core Awakening', power: 'Main power',
 };
 
 export function createSystemWindow(host) {

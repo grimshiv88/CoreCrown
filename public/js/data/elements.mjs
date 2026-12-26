@@ -24,6 +24,8 @@ export const ELEMENT_FX = { Fire: 'burn', Water: 'soak', Lightning: 'shock', Nat
 export const ELEMENT_CHANCE = 0.2;
 export const OWN_POWER = 1.2;
 export const OTHER_POWER = 0.6;
+// an element core bought from the Core Surgeon (data/boughtcore.mjs, saved as c.boughtCore): weaker than born
+export const BOUGHT_POWER = 0.9;
 
 // Names changed on 2026-12-01 (no religious or occult words): the Dark element is Shadow, and a few
 // words in Unique Skill names. A character saved before then is brought up to date when loaded;
@@ -50,21 +52,22 @@ export function renameOld(c) {
 }
 export const elementsOf = (c) => (Array.isArray(c?.elements) ? c.elements : []);
 
-// 'own', 'other', 'opposite' or 'none' (no element: steel, gold, an unknown name)
+// 'own', 'bought', 'other', 'opposite' or 'none' (no element: steel, gold, an unknown name)
 export function affinity(c, el) {
   if (!OPPOSITE[el]) return 'none';
   const mine = elementsOf(c);
   if (mine.includes(el)) return 'own';
+  if (c?.boughtCore?.el === el) return 'bought';
   return mine.some((e) => OPPOSITE[e] === el) ? 'opposite' : 'other';
 }
 // whether a skill or spell of element `el` may be held: one of your own elements, or none at all
-export function fitsElement(c, el) { const a = affinity(c, el); return a === 'own' || a === 'none'; }
+export function fitsElement(c, el) { const a = affinity(c, el); return a === 'own' || a === 'bought' || a === 'none'; }
 // the same for one skill or spell by id, counting the ones an admin gave on purpose
 export const mayHold = (c, id, el) => fitsElement(c, el) || (Array.isArray(c?.elementWaived) && c.elementWaived.includes(id));
 // how strong a blow in element `el` is in this character's hands (0: they can't use it)
 export function elementPower(c, el) {
   const a = affinity(c, el);
-  return a === 'own' ? OWN_POWER : a === 'other' ? OTHER_POWER : a === 'opposite' ? 0 : 1;
+  return a === 'own' ? OWN_POWER : a === 'bought' ? BOUGHT_POWER : a === 'other' ? OTHER_POWER : a === 'opposite' ? 0 : 1;
 }
 // the element of yours that `el` is opposite to (for the message), or null
 export const opposedBy = (c, el) => elementsOf(c).find((e) => OPPOSITE[e] === el && !elementsOf(c).includes(el)) || null;
@@ -76,5 +79,5 @@ export function blockedText(c, el, name) {
 // a short tag for windows: "Your element", "Weaker (60%)", "Opposite: can't use"
 export function affinityTag(c, el) {
   const a = affinity(c, el);
-  return a === 'own' ? `Your element (${Math.round(OWN_POWER * 100)}%)` : a === 'other' ? `Not your element (${Math.round(OTHER_POWER * 100)}%)` : a === 'opposite' ? 'Opposite element: can\'t use' : '';
+  return a === 'own' ? `Your element (${Math.round(OWN_POWER * 100)}%)` : a === 'bought' ? `Bought core (${Math.round(BOUGHT_POWER * 100)}%)` : a === 'other' ? `Not your element (${Math.round(OTHER_POWER * 100)}%)` : a === 'opposite' ? 'Opposite element: can\'t use' : '';
 }
