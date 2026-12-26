@@ -2595,3 +2595,9 @@ body.player-dead #world { filter: grayscale(1) brightness(0.75); transition: fil
 .legend-art { margin: 4px 0; }
 .legend-mark { color: #ffd76a; }
 .sys-hint.good { color: #8fd47a; }
+/* the Core Reboot window (rebootui.js) */
+.reboot-window { max-width: 560px; }
+.reboot-window .reboot-list { display: grid; gap: 6px; margin-top: 10px; }
+/* the Scanner's marks over each foe it found (world/gadgets.js) */
+.scan-mark { position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap; padding: 3px 10px; border: 1.5px solid var(--mark, #8ff0c8); border-radius: 8px;
+  background: rgba(6, 14, 22, 0.72); color: var(--mark, #8ff0c8); font: 600 0.82rem 'Oswald', sans-serif; letter-spacing: 0.03em; box-shadow: 0 0 10px color-mix(in srgb, var(--mark, #8ff0c8) 45%, transparent); will-change: transform, opacity; }

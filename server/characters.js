@@ -32,6 +32,7 @@ const { BODYGUARDS } = require('../public/js/data/hire.mjs');
 const { cleanJob } = require('../public/js/data/jobs.mjs');
 const { cleanEscort, cleanBought } = require('../public/js/data/caravans.mjs');
 const { settleBag } = require('../public/js/data/artifacts.mjs');
+const { cleanRests } = require('../public/js/data/gadgets.mjs');
 const { cleanBeds } = require('../public/js/data/crops.mjs');
 const { cleanHerd } = require('../public/js/data/livestock.mjs');
 const artifacts = require('./artifacts');
@@ -483,6 +484,7 @@ async function saveProgress(accountId, p, now = Date.now()) {
     .map((q) => ({ item: q.item, fed: Number.isFinite(q.fed) ? Math.max(0, Math.min(100, Math.round(q.fed))) : 100 }));
   // the bag slots added by bag upgrades bought in the Shop
   const bagExtra = int(p.bagExtra ?? 0, 0, BAG_MAX - BAG_SLOTS) ?? 0;
+  const gadgetCd = cleanRests(p.gadgetCd); // (gear and gadgets resting after use, data/gadgets.mjs)
   // what the character has discovered how to build (data/discoveries.mjs)
   const known = cleanKnown(p.known ?? character.known, character.cls);
   // the boat you left on the water and the one a Shipwright is building for you (data/boats.mjs)
@@ -519,7 +521,7 @@ async function saveProgress(accountId, p, now = Date.now()) {
     const cp = cleanCorePower(p.corePower, character.corePower, (now - (character.corePower.at || now - 60000)) / 1000);
     character.corePower = cp && { ...cp, at: now };
   }
-  Object.assign(character, fields, { tank: cleanTank(p.tank), deeds, mastered, mentorLost, knightQuests, known, tradesTaken, petNames, pets, host, crops, livestock, mount, pack, chosenMount, bagExtra, boat, boatBuild, berths, skipper, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, visas, growth, awaken, lifeSkills, secrets, visitPlay, neglect, guard, job, caravan, ageShift, spouse, children, lastChildPlay, techniques, forgeArts, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { tank: cleanTank(p.tank), deeds, mastered, mentorLost, knightQuests, known, tradesTaken, petNames, pets, host, crops, livestock, mount, pack, chosenMount, bagExtra, boat, boatBuild, berths, skipper, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, visas, growth, awaken, lifeSkills, secrets, visitPlay, neglect, guard, job, caravan, ageShift, spouse, children, lastChildPlay, techniques, forgeArts, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, gadgetCd, potionMaker, trained, caves, villages, journey });
   // the titles worn (up to 3), only ones they hold (a game from before kept one `title`)
   const wear = p.titlesWorn ?? (p.title !== undefined ? [p.title] : null);
   if (wear) { character.titlesWorn = cleanWorn(wear).filter((id) => holdsTitle(character, id)); delete character.title; }
