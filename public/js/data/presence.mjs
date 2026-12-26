@@ -10,6 +10,7 @@ export const POLL_LIVE_MS = 2500;  // ...and with live movement, which moves the
 export const POLL_ALONE_MS = 4000; // ...and while nobody is
 export const POLL_SERVER_MS = 5000; // ...and on the game's own server, where the live connection does the rest
 export const SLOTS = ['weapon', 'head', 'body', 'legs', 'feet', 'shield'];
+const INLAY_IDS = ['silver', 'gold', 'emberglass', 'rime_crystal', 'bog_amber', 'fire_opal']; // (data/forging.mjs INLAYS)
 
 import { cleanWorn } from './titles.mjs';
 
@@ -82,7 +83,9 @@ export function cleanBody(b) {
   const gear = {};
   for (const slot of SLOTS) {
     const g = b.gear?.[slot];
-    if (g && typeof g.id === 'string' && /^\w{1,40}$/.test(g.id)) gear[slot] = { id: g.id, plus: Math.round(num(g.plus, 0, 99)), ...(g.inl === 'silver' || g.inl === 'gold' ? { inl: g.inl } : {}) };
+    if (g && typeof g.id === 'string' && /^\w{1,40}$/.test(g.id)) gear[slot] = { id: g.id, plus: Math.round(num(g.plus, 0, 99)), ...(INLAY_IDS.includes(g.inl) ? { inl: g.inl } : {}),
+      // a forged weapon's own look (data/forgeprint.mjs lookCode)
+      ...(slot === 'weapon' && typeof g.look === 'string' && /^[0-9a-z]{29,36}$/.test(g.look) ? { look: g.look } : {}) };
   }
   return {
     race: word(b.race, 24), form: word(b.form, 16) || 'monster', stage: Math.round(num(b.stage, 0, 20)),

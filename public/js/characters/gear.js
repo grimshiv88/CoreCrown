@@ -6,6 +6,8 @@ import { bakeCharacter } from './crowd.js';
 import { forgeWeapon, hasDesign } from './weaponforge.js';
 import { loadGlb, modelDetailSharp } from './glbmodel.js';
 import { featureOn } from '../features.mjs';
+import { bladeLook, shapeBlade } from './bladeshape.js';
+import { lookCode } from '../data/forgeprint.mjs';
 
 const cache = new Map();
 function mat(color, metal, props) {
@@ -164,10 +166,15 @@ export function weaponModel(item, plus = 0, detailed = true) {
     // looks like the design it was made from; the Artifacts and anything new fall back to the shapes below
     const design = [own, ITEMS[own]?.base, item.base].find((d) => d && hasDesign(d));
     const g = (design && forgeWeapon(design, plus, KIT)) || shapeWeapon(item, own, plus);
-    if (inlay) addInlay(g, item.type || ITEMS[own]?.type);
+    // a forged sword or dagger is drawn as it was hammered (bladeshape.js): its own code from the bag,
+    // or the one another player's game sent with their body
+    const it = ITEMS[own], type = item.type || it?.type;
+    const look = it && (type === 'sword' || type === 'dagger') ? bladeLook(it, item.look || (item.entry && lookCode(it, item.entry))) : null;
+    if (look) g.traverse((o) => { if (o.userData.blade && o.geometry) shapeBlade(o.geometry, look); });
+    if (inlay) addInlay(g, type);
     // its many small parts joined into a few meshes, one for each material
     const out = bakeCharacter(g);
-    if (detailed) toBlender(out, [own, ITEMS[own]?.base, item.base].filter(Boolean), item, plus);
+    if (detailed) toBlender(out, [own, ITEMS[own]?.base, item.base].filter(Boolean), item, plus, look);
     return out;
   } finally { swap = null; inlay = null; }
 }
@@ -180,12 +187,7 @@ export function weaponModel(item, plus = 0, detailed = true) {
 let blenderList = null;
 const blenderIds = () => (blenderList ||= fetch('models/items/index.json')
   .then((r) => (r.ok ? r.json() : [])).then((a) => new Set(Array.isArray(a) ? a : [])).catch(() => new Set()));
-// A forged copy's blade can be reshaped (wider, slimmer, cleaner edge): the forging code hands a
-// function here that takes the blade's geometry (a copy, blade along +Y, edges along X, thickness
-// along Z) and the bag entry (with its catalogue id), and changes it in place.
-let bladeShaper = null;
-export function setBladeShaper(fn) { bladeShaper = fn; }
-function toBlender(out, ids, item, plus) {
+function toBlender(out, ids, item, plus, look) {
   if (!featureOn('swordmodels')) return;
   const inl = item.entry?.inl || item.inl || null;
   blenderIds().then((have) => {
@@ -198,12 +200,9 @@ function toBlender(out, ids, item, plus) {
       m.rotation.x = Math.PI / 2; // (the file's blade runs along +Y, the game's along +Z)
       const blade = m.getObjectByName('blade');
       if (blade?.isMesh) {
-        // (a forged piece: its quality, make, forge print or maker; another player's weapon: its look)
-        const e = { ...item, ...(item.entry || {}), id: item.id || item.entry?.id };
-        if (bladeShaper && (e.q || e.w || e.fp || e.by || e.look)) {
-          blade.geometry = blade.geometry.clone();
-          bladeShaper(blade.geometry, e);
-          blade.geometry.computeVertexNormals();
+        // a forged copy's blade drawn as it was hammered, the same as on the game's own model
+        if (look) {
+          blade.geometry = shapeBlade(blade.geometry.clone(), look);
         }
         // +5: a gold edge on the steel, as on the game's own models
         if (plus >= 5 && !bespoke) { blade.material = blade.material.clone(); blade.material.color.lerp(new THREE.Color('#f2dc9a'), 0.25); }

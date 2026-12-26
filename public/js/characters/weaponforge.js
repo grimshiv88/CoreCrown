@@ -181,6 +181,7 @@ class Smith {
     geo.translate(0, 0, -depth / 2);
     const o = this.m(geo, [face, edge], (q) => { q.rotation.x = Math.PI / 2; q.position.z = at; });
     o.userData.faceAt = depth / 2 + thick; // how far each flat face sits from the middle
+    o.userData.blade = true; // (a forged copy's own shape is laid on it: bladeshape.js)
     this.last = { len, shape, at }; // (strips and runes laid on it follow its curve)
     return o;
   }

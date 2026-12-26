@@ -35,6 +35,7 @@ import { artifactOfGuard, ARTIFACT_NO } from './data/artifacts.mjs';
 import { playWork } from './workscene.js';
 import { playForge } from './forgeui.js';
 import { qualityName } from './data/forging.mjs';
+import { lookCode } from './data/forgeprint.mjs';
 import { renderAssess, renderParents } from './idcard.js';
 import { renderQuests, renderGuild, questTargets } from './quests.js';
 import { renderLand, renderCave, renderEstate } from './landui.js';
@@ -501,6 +502,7 @@ function startGame(character) {
       if (type === 'knight-summons') sysWin({ kind: 'hidden', main: `${data.mentor.name} summons you`, lines: [`Your tasks are done. Go to them ${postWords(data.mentor, PLACES.find((q) => q.id === data.mentor.city)?.name)}.`, 'Your summons opens every gate of the city.'] });
       if (type === 'hidden-quest') sysWin({ kind: 'hidden', main: 'A hidden quest has begun', lines: [data.how, 'Its reward is a secret title.'] });
       if (type === 'bag-full') world?.say('Your bag is full', 'hurt');
+      if (type === 'gear-wear') world?.say(data.state === 'broken' ? `Your ${data.name} has broken! ${data.weapon ? 'You fight with your fists' : 'It guards nothing'} until it is mended at a forge` : `Your ${data.name} is badly worn and ${data.weapon ? 'hits softer' : 'guards less'}. Have it mended at a forge`, 'hurt');
       if (type === 'gear-level') world?.say(`The ${data.name} needs level ${data.need} to ${data.weapon ? 'wield' : 'wear'}`, 'hurt');
       if (type === 'no-funds') noFunds(data.need);
       if (type === 'artifact-stays') showArea(ARTIFACT_NO);
@@ -2518,7 +2520,9 @@ function startGame(character) {
       // the materials go on the anvil, then the hammer work decides how good the piece is
       const at = ui.forgeAt, r = game.forgeBegin(v, t('data-ore') || null, at);
       ui.smithMsg = r === 'ok' ? '' : FORGE_SAYS[r];
-      if (r === 'ok') playForge({ item: ITEMS[v], level: character.level, need: game.forgeNeed(v, at), eye: game.artEye(v), nameOk: (t) => game.weaponName(t), canInlay: game.canInlay }, (made) => {
+      const now = r === 'ok' && game.forgingNow();
+      if (r === 'ok') playForge({ item: ITEMS[v], level: character.level, need: game.forgeNeed(v, at), eye: game.artEye(v), ore: now.ore, metal: now.ore, hammer: now.hammer, str: now.str,
+        nameOk: (t) => game.weaponName(t), canInlay: game.canInlay, start: (body) => api.forgeStart(body), finish: (run, steps, local) => api.forgeFinish(run, steps, local) }, (made) => {
         const job = game.forgeEnd(made ? made.quality.q : null, made?.w, made || {});
         ui.smithMsg = job ? `Forged: ${made.nm ? `${made.nm}, ` : ''}${qualityName(ITEMS[v].name, made.quality.q)}${job.plus ? ` +${job.plus}` : ''} (score ${made.total} of 100). It is in your bag.` : 'You scrapped the piece. The materials are gone.';
         drawPanel();
@@ -2534,6 +2538,11 @@ function startGame(character) {
     if (t('data-order-place') != null) {
       const a = orderAsk(), r = game.order(a.design, a.rank, a.level, a.parts, ui.market);
       ui.shopMsg = r === 'ok' ? `The smith forges you ${aAn(`${RANKS[a.rank].name} ${ITEMS[a.design].name}`)} for level ${a.level}. It is in your bag.` : FORGE_SAYS[r];
+      drawPanel(); return;
+    }
+    if ((v = t('data-mend')) != null) {
+      const r = game.repair(v, 'public');
+      ui.shopMsg = r === 'ok' ? 'Mended, good as it can be.' : r === 'parts' ? 'You need a piece of its own metal and a bundle of Firewood to mend it.' : r === 'coins' ? 'You need more coins to have it mended.' : 'It needs no mending.';
       drawPanel(); return;
     }
     if (t('data-use-forge') != null) { openPanel('smith'); ui.forgeAt = 'public'; drawPanel(); return; }
@@ -2979,7 +2988,7 @@ function startGame(character) {
     };
     const myBody = () => {
       const gear = {};
-      for (const [slot, g] of Object.entries(game.worn())) gear[slot] = { id: g.entry?.id || g.id, plus: g.plus || 0, ...(g.entry?.inl ? { inl: g.entry.inl } : {}) };
+      for (const [slot, g] of Object.entries(game.worn())) gear[slot] = { id: g.entry?.id || g.id, plus: g.plus || 0, ...(g.entry?.inl ? { inl: g.entry.inl } : {}), ...((l) => (l ? { look: l } : {}))(slot === 'weapon' && g.entry && lookCode(ITEMS[g.entry.id], g.entry)) };
       return { race: character.race, form: character.form, stage: character.stage || 0, look: { ...character.look, ...awakenLook(character) }, age: ageOf(character), gear, ...(character.titlesWorn?.length ? { titles: character.titlesWorn } : {}) };
     };
     // admins: how many are in the world right now; tap it for who and where
