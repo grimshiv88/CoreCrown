@@ -1,0 +1,6 @@
+[
+  { "name": "central-city", "about": "Central City, the main spawn: the busiest streets and crowds", "x": 0, "z": 0, "dx": 1, "dz": 0.3 },
+  { "name": "village", "about": "Old Crossroads, a village with houses for sale", "x": -9600, "z": -5600, "dx": 1, "dz": 1 },
+  { "name": "wilds", "about": "Open land and woods between the towns", "x": 6000, "z": 9000, "dx": -1, "dz": 0.4 },
+  { "name": "monster-city-walls", "about": "Outside the south wall of Ashgrave, a Monster City (inside, the watch walks visitors without a visa out at a moment that varies, so the numbers would too)", "x": -239200, "z": -16200, "dx": 1, "dz": 0 }
+]
