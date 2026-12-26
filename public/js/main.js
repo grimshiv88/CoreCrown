@@ -1,4 +1,5 @@
 // Front door flow: intro → title docks → Choose → Sign Up / Sign In → clouds → next screen.
+import { powerMove, corePowerLevel, CORE_POWERS, knowSecrets, AWAKEN_LEVEL } from './data/corepowers.mjs';
 import { aAn } from './data/words.mjs';
 import { RACES, CLASSES, changeClass, changeRace, awakenClass, WATER_FIGHT, spreadPoints } from './data/game-data.mjs';
 import { applyBeastRules } from './data/beasts.mjs';
@@ -412,6 +413,34 @@ function startGame(character) {
     } catch { /* not yet, or the rank is full: tried again on the next proof */ }
     climbing = false;
   }
+  // The main power (data/corepowers.mjs): at level 10 the server gives it, free and for life, by a
+  // roll it makes once; later it opens secret techniques. Asked on start, on levelling, and now and then.
+  let coreAsking = false;
+  async function checkCore() {
+    if (coreAsking || !game || character.child) return;
+    if (!character.corePower && (character.level || 1) < AWAKEN_LEVEL) return;
+    coreAsking = true;
+    try {
+      await game.saveNow();
+      const r = await api.corePower(character);
+      if (r?.ok) {
+        const had = (character.corePower?.tech || []).length;
+        if (r.corePower) character.corePower = { ...r.corePower, xp: Math.max(r.corePower.xp || 0, character.corePower?.xp || 0), used: { ...(r.corePower.used || {}), ...(character.corePower?.used || {}) } };
+        knowSecrets(r.secrets);
+        const P = r.corePower && CORE_POWERS[r.corePower.id];
+        if (r.awakened && P) {
+          sysWin({ kind: 'core', main: `${P.icon} ${P.name}`, lines: [`Your ${P.part} wakes inside you. This power is yours for life.`, P.moves.map((m) => m.name).join(' · '), 'Its moves are on your skill bar.'] });
+          world?.say(`Core Awakening: ${P.name}! ${P.text}`, 'exp');
+        }
+        const now = (character.corePower?.tech || []).length;
+        if (now > had && !r.awakened) { const s = r.secrets[r.secrets.length - 1]; if (s) sysWin({ kind: 'power', main: `Secret technique: ${s.name}`, lines: [s.teaser] }); }
+        drawSkillBar();
+      }
+    } catch { /* tried again later */ }
+    coreAsking = false;
+  }
+  setTimeout(checkCore, 4000);
+  setInterval(checkCore, 3 * 60 * 1000);
   // ---------- the System window and first titles (data/titles.mjs) ----------
   const sysWin = (w) => sharedSystemWindow($('game')).show(w);
   // who holds each first title ({ id: { name, mine } }), and the ones already asked for this session
@@ -492,6 +521,9 @@ function startGame(character) {
           : { kind: 'upgrade', main: `Level ${data.level}`, lines: ['Every stat +2.', data.skill ? `New skill: ${SKILLS[data.skill].name}` : ''] });
         if (data.skill) { world?.say(`New skill: ${SKILLS[data.skill].name}`, 'exp'); drawSkillBar(); newPower({ kind: 'skill', id: data.skill }); }
       }
+      // the Core Awakening at level 10, and the main power's own level going up
+      if (type === 'level' && !character.corePower && data >= AWAKEN_LEVEL) checkCore();
+      if (type === 'power-level' && character.corePower) { const P = CORE_POWERS[character.corePower.id]; if (P) { sysWin({ kind: 'power', main: `${P.name}: level ${data.level}`, lines: ['Every move lasts a little longer and hits a little harder.'] }); drawSkillBar(); } if (data.level % 10 === 0) checkCore(); }
       // an evolution lets more of the Unique Skill out
       if (type === 'level' && uniqueTier(data) > ui.uniqueTier) { ui.uniqueTier = uniqueTier(data); drawSkillBar(); newPower({ kind: 'unique' }); }
       // an Awakening Trial is ready (see awakening.js)
@@ -719,7 +751,7 @@ function startGame(character) {
   const skillBar = $('skill-bar');
   let barSig = '';
   function drawSkillBar() {
-    const sig = JSON.stringify([character.skillBar, character.barLook, uniqueTier(character.level), codeFor('unique'), codeFor('mythic'), game.knownSkills(), game.mythic()?.name, codeFor('beast'), game.beast()?.sp]);
+    const sig = JSON.stringify([character.skillBar, character.barLook, character.corePower?.id, corePowerLevel(character), uniqueTier(character.level), codeFor('unique'), codeFor('mythic'), game.knownSkills(), game.mythic()?.name, codeFor('beast'), game.beast()?.sp]);
     if (sig === barSig) return;
     barSig = sig;
     renderSkillBar(skillBar, game);
@@ -727,7 +759,7 @@ function startGame(character) {
   }
   const readyAt = {}; // skill id -> time (ms) it can be used again
   // the Unique Skill is used like a skill, at the strength its tier allows
-  const rawSkill = (id) => (id === 'unique' ? uniqueAbility(character) : id === 'mythic' ? (game.mythic() || { cd: 40, sp: 0, name: 'Mythic skill' })
+  const rawSkill = (id) => (/^cp[1-4]$/.test(id) ? powerMove(character, id) : id === 'unique' ? uniqueAbility(character) : id === 'mythic' ? (game.mythic() || { cd: 40, sp: 0, name: 'Mythic skill' })
     : id === 'beast' ? (game.beast() || { cd: 1, sp: 0, name: racePower(character.race)?.name || 'Monster power' }) : SKILLS[id]);
   // Elves are gifted with skills: ready sooner and cheaper in SP. In deep water every skill rests longer.
   const skillOf = (id) => {
@@ -2704,7 +2736,7 @@ function startGame(character) {
         if (act === 'hotnext' || act === 'hotprev') { game.pickHot(character.hotPick + (act === 'hotnext' ? 1 : -1)); hotbar.draw(); }
         if (act === 'useitem' && !e.repeat) useHeld();
       }
-      if (overlay.classList.contains('hidden')) { const b = character.skillBar.find((x) => x.key === e.code); if (b) trySkill(b.id); else if (act === 'unique') trySkill('unique'); else if (act === 'mythic') trySkill('mythic'); else if (act === 'beast') trySkill('beast'); }
+      if (overlay.classList.contains('hidden')) { const b = character.skillBar.find((x) => x.key === e.code); if (b) trySkill(b.id); else if (act === 'unique') trySkill('unique'); else if (/^cp[1-4]$/.test(act || '')) trySkill(act); else if (act === 'mythic') trySkill('mythic'); else if (act === 'beast') trySkill('beast'); }
       if (act === 'land') toggleLand();
       if (act === 'keyset' && !e.repeat) { const n = useKeySet(); showArea(`Key set ${n + 1} is on`); if (overlay.dataset.panel === 'controls' && !overlay.classList.contains('hidden')) drawPanel(); }
       if (act === 'voicecmd' && !e.repeat) ui.voiceCmd?.toggle();

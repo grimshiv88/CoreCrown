@@ -1425,7 +1425,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       }
       // a torch or a campfire keeps you hidden (but not from monsters attacking a town); a safe zone
       // keeps you from all of them (but a monster city's royals, in their own city)
-      const hidden = (p.praying && !other) || (p.safe && !m.hurtBy && !m.raid && !other) || otherFloor || (p.zone && !other && !m.kind.royal && !m.practice); // (a practice or bout fighter fights you anyway)
+      const hidden = (p.praying && !other) || (p.cloak && !other && !m.raid) || (p.safe && !m.hurtBy && !m.raid && !other) || otherFloor || (p.zone && !other && !m.kind.royal && !m.practice); // (a practice or bout fighter fights you anyway)
       // lurkers wait without moving until you walk into them (or hit one)
       if (m.state === 'lurk') {
         if (!p.dead && (dist < 13 || m.hurtBy)) spring(m.pack);

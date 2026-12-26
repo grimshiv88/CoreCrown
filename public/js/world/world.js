@@ -132,6 +132,7 @@ import { createDrops } from './drops.js';
 import { createHost } from './host.js';
 import { BIND_SECS, BIND_REACH, REST_SECS, HOST_ORDERS, hostCap, fieldCap, bindChance, bindCost, unbindable, newSoul, soldierStats } from '../data/host.mjs';
 import { PICK_NEAR, SCENT, animalEats, isFood, landing } from '../data/drops.mjs';
+import { createCorePowers } from './corepowers.js';
 import { createParkour, CLIFF, SPRINT, COST, MANTLE_S, VAULT_S, OVER_S, SLIDE_S, poseClimb, poseMantle, poseVault, poseSlide } from './parkour.js';
 
 const WALK = 3.4;   // metres per second, a brisk game walking pace
@@ -887,6 +888,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let inside = null; // { built, back, shop, leftExit } while you're inside a building
   const FALL_SAFE = 4; // metres you can drop without getting hurt
   let creatures = null; // made below; caves built before then get their guards later
+  let corePw = null; // the main power's moves in the world (world/corepowers.js), made with the monsters
   // in the tower's doorway or its Lobby (not over its roofs)
   const inLobby = () => !!ascent?.built && !depth && !inside && pos.y < ascent.built.F + HALL_H && inTower(pos.x, pos.z);
   let ascent = null; // the Tower of Ascent (ascent.js), made once the monsters are
@@ -1439,7 +1441,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     getOthers: () => others.spots(),
     onHitAlly: (m, s) => (s.caravan ? caravans.hurt(s, m) : s.townSoldier ? breakMarch.hurt(s, m) : host.hurt(s, m)), // (a caravan's wagon or guard, a town's soldier, or a Soulbinder's soldier)
     onNet: (k, a) => share({ k, ...a }),
-    getPlayer: () => ({ x: pos.x, z: pos.z, y: pos.y, heading, radius: bodyR, dead, safe: isSafe(pos.x, pos.z), praying: prayerSafe, monster: RACES[(game?.character || character).race]?.side === 'monster', level: game?.character.level || character.level || 1, stage: game?.character.stage || 0, moving: speedNow > 1, running: runningNow && speedNow > WALK, underground: !!depth || !!inside, flying: aloftMe(), swim: swimming, boat: !!sailing?.aboard, grudges: game?.character.grudges || null, lure: speedNow < 0.3 && !riding?.riding && !!game?.character.inventory.some((e) => ITEMS[e.id]?.feed) }),
+    getPlayer: () => ({ ...(corePw?.decoyAt() ? { x: corePw.decoyAt().x, z: corePw.decoyAt().z } : { x: pos.x, z: pos.z }), cloak: !!corePw && (corePw.cloaked() || corePw.disguised()), y: pos.y, heading, radius: bodyR, dead, safe: isSafe(pos.x, pos.z), praying: prayerSafe, monster: RACES[(game?.character || character).race]?.side === 'monster', level: game?.character.level || character.level || 1, stage: game?.character.stage || 0, moving: speedNow > 1, running: runningNow && speedNow > WALK, underground: !!depth || !!inside, flying: aloftMe(), swim: swimming, boat: !!sailing?.aboard, grudges: game?.character.grudges || null, lure: speedNow < 0.3 && !riding?.riding && !!game?.character.inventory.some((e) => ITEMS[e.id]?.feed) }),
     isNight: () => night,
     sight: () => (depth || inside ? 1 : sightIn(weather)), // (fog, driving snow and blowing sand hide you)
     groundAt: (x, z, fromY) => groundAt(x, z, fromY),
@@ -1527,12 +1529,17 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       fight.shake(breath ? 0.45 : 0.3);
       fight.fought(clock.elapsedTime);
       if (m.practice) { const d = Math.max(1, Math.round(monsterHit(m.atk, m.level, game.stats().def * buffed('def'), game.character.level))); floatText(`-${d}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt'); m.onStrike?.(d); return; }
+      // a hologram copy (Invisibility) takes the blow meant for you
+      if (!breath && corePw?.decoyTakes(m)) return;
       const s = game.stats();
       // (the King of the Wild Dragons: his breath of the void, falling stars, and the Supernova)
       // your guard, if it is up and facing the blow, stops some (or, parried, all) of it
       const through = guardTake(m, breath);
       if (through <= 0) return;
-      const dmg = Math.max(1, Math.round(monsterHit(m.atk, m.level, s.def * buffed('def'), game.character.level) * (breath ? ({ cosmic: 1.6, star: 1.2, nova: 2.5, tail: 1.3 }[breath] ?? 1.5) : 1) * through * scale)); // (scale: a breath is weaker far off)
+      const hit = Math.max(1, Math.round(monsterHit(m.atk, m.level, s.def * buffed('def'), game.character.level) * (breath ? ({ cosmic: 1.6, star: 1.2, nova: 2.5, tail: 1.3 }[breath] ?? 1.5) : 1) * through * scale)); // (scale: a breath is weaker far off)
+      // a Field Bubble or Iron Plating (Core Powers) takes some or all of it first
+      const dmg = corePw ? corePw.absorb(hit) : hit;
+      if (dmg <= 0) { floatText('Blocked', pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'note'); return; }
       lastHurt = clock.elapsedTime;
       lastFoe = { m, at: clock.elapsedTime }; // (your dragon turns on whatever attacks you)
       floatText(breath ? `${{ fire: '🔥', frost: '❄️', storm: '⚡', water: '🌊', cosmic: '🌌', star: '☄️', nova: '💥', tail: '💢' }[breath] || ''} -${dmg}` : `-${dmg}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
@@ -1546,6 +1553,51 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   });
 
   for (const s of sites) if (s.built && s.place.cave) postGuards(s); // caves built before the monsters existed
+  // ---------- Core Powers (data/corepowers.mjs): walls, bubbles, cloaks, copies, gravity, space, metal ----------
+  const cloakLook = new THREE.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.12, depthWrite: false });
+  corePw = createCorePowers({
+    scene, colliders, time: () => clock.elapsedTime, say: (...a) => say(...a), share: (a) => share(a),
+    getPos: () => pos, getHeading: () => heading, bodyH: () => bodyH, maxHp: () => game.stats().hp,
+    heightAt: (x, z) => groundAt(x, z),
+    indoors: () => !!depth || !!inside,
+    safeAt: (x, z) => !!safeZoneAt(x, z),
+    reachNear: () => bodyR + Math.max(1.8, weaponReach(game.weapon()).reach) * Math.max(0.8, bodyH / 1.8),
+    foeAt: (range) => foeAt(pos.x, pos.z, heading, range),
+    foesInFront: (range, arc) => foesAt(pos.x, pos.z, heading, range, arc),
+    // every foe within r of a spot (monsters, players on fighting ground, a duel foe)
+    foesAround(x, z, r) {
+      const out = creatures.list.filter((m) => !m.dead && !m.farm && Math.hypot(m.x - x, m.z - z) - (m.radius || 0.5) < r);
+      for (const q of playerFoes(x, z, 0, r, 4)) if (Math.hypot(q.x - x, q.z - z) < r + 0.45) out.push(q);
+      const f = foeProxy();
+      if (f && Math.hypot(f.x - x, f.z - z) < r + f.radius) out.unshift(f);
+      return out.slice(0, 24);
+    },
+    aimPoint(reach) {
+      const m = foeAt(pos.x, pos.z, heading, reach, 0.5);
+      return m ? { x: m.x, z: m.z } : { x: pos.x + Math.sin(heading) * reach * 0.6, z: pos.z + Math.cos(heading) * reach * 0.6 };
+    },
+    hit(m, mult) { const st = game.stats(); return damageMonster(m, mult, st.matk > st.atk, howOf({ skill: { type: 'sweep' }, weapon: game.weapon() })); },
+    pin: (m, secs) => pinFoe(m, secs),
+    spark: (x, y, z) => fight.sparks(x, y, z, 'magic', 16),
+    shake: (n) => fight.shake(n),
+    heavyWeapon: () => ['mace', 'club', 'axe', 'hammer', 'maul'].includes(game.weapon()?.type),
+    // a Space Step may go where you could walk: not through walls, rock or off a cliff
+    openAt(x, z) {
+      if (inside) return false;
+      if (depth) return depth.built.openAt(x, z, bodyR * 0.6);
+      return !blockedAt(x, z, bodyR, pos.y + 0.5) && Math.abs(groundAt(x, z) - pos.y) < 2.5;
+    },
+    moveTo(x, z) { pos.x = x; pos.z = z; pos.y = Math.max(pos.y, groundAt(x, z)); },
+    // cloaked: your own body shows only as a faint shimmer, so you still see where you are
+    setCloak(on) {
+      avatar.traverse((o) => {
+        if (!o.isMesh) return;
+        if (on && !o.userData.preCloak) { o.userData.preCloak = o.material; o.material = cloakLook; }
+        else if (!on && o.userData.preCloak) { o.material = o.userData.preCloak; delete o.userData.preCloak; }
+      });
+    },
+    setOtherHidden: (o, on) => others.hide(o.id, on),
+  });
   // the Tower of Ascent and its endless climb (see ascent.js)
   ascent = createAscent({
     scene, colliders, hud: canvas.parentElement, say, onEvent: (type, data) => onEvent?.(type, data),
@@ -3888,8 +3940,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     } else if (m.t === 'hurt') {
       if (!game || dead) return;
       lastHurt = clock.elapsedTime;
-      floatText(`-${m.dmg}${m.crit ? '!' : ''}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
-      if (game.damage(m.dmg)) defeated({ kind: { name: m.by } }, 'player');
+      const took = corePw ? corePw.absorb(m.dmg) : m.dmg; // (your bubble or plating, as on the server's word)
+      floatText(`-${took}${m.crit ? '!' : ''}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
+      if (took > 0 && game.damage(took)) defeated({ kind: { name: m.by } }, 'player');
       else flinch(m.crit ? 1.6 : 1.1);
     } else if (m.t === 'dead') defeated({ kind: { name: m.by } }, 'player');
     else if (m.t === 'kill') { say(`You beat ${m.name}! A Gem Shard is yours`, 'exp'); game.addItem(GEM_SHARD, 1); }
@@ -3904,6 +3957,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
   // Hit a monster with your weapon (or fists); `mult` and `magic` come from skills
   function damageMonster(m, mult = 1, magic = null, how = null, shotWith = null) {
+    corePw?.struck(); // (a blow shows you: the Light-Bend Cloak and a Disguise end)
     const w = shotWith || game?.weapon();
     const s = game.stats();
     const useMagic = magic ?? !!w?.magic;
@@ -4031,6 +4085,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (row && Number.isInteger(row.id) && ITEMS[row.item?.id] && [row.x, row.y, row.z].every(Number.isFinite) && from && from.distanceTo(new THREE.Vector3(row.x, row.y, row.z)) < 20 && m.p === placeNow()) drops.thrown(row, from);
       return;
     }
+    if (m.k === 'cpow') { const q = others.get(m.i); if (q) corePw?.fromOther(m, { id: m.i, ...q }); return; }
     const o = others.entry(m.i);
     if (!o || !o.body.visible) return;
     const b = o.body, p = b.position.clone(), h = b.userData.height || 1.8, hd = b.rotation.y;
@@ -4071,6 +4126,27 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
   }
 
+  // A Core Power's move: GP, the move itself, the body's move and its points toward the power's level
+  function usePower(sk) {
+    const c = game.character;
+    if (c.sp < sk.sp) return 'sp';
+    blowKind = { k: 'power', id: sk.id };
+    faceLock();
+    const before = c.sp;
+    const r = corePw.use(sk);
+    if (r !== 'ok') { blowKind = { k: 'swing' }; return r; }
+    c.sp = Math.max(0, before - sk.sp);
+    game.touch('sp');
+    game.powerUsed?.(sk.id, 1);
+    const mv = moveFor({ type: sk.slot === 'attack' ? (sk.type === 'ambush' ? 'strike' : 'bolt') : 'buff', stat: 'def' });
+    attackT = -1; swungAt = clock.elapsedTime;
+    skillPose = { move: mv, t: 0, dur: mv.dur };
+    const f = { x: pos.x + Math.sin(heading) * 6, z: pos.z + Math.cos(heading) * 6 };
+    share({ k: 'cpow', t: 'fx', ty: sk.type, x: rd(f.x), z: rd(f.z), h: rd(heading), c: sk.color });
+    say(sk.name, 'exp');
+    return 'ok';
+  }
+
   // Use a skill (see data/skills.mjs). Returns 'ok', 'sp' (not enough SP), 'none' (nothing to hit) or 'busy'.
   function useSkill(sk) {
     if (!game || dead || resting()) return 'busy';
@@ -4082,6 +4158,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return 'ok';
     }
     const c = game.character;
+    // a Core Power's move (data/corepowers.mjs, played by world/corepowers.js)
+    if (sk.power) return usePower(sk);
     // a skill of another element is weaker in your hands, one of the element opposite yours can't
     // be used at all, and one of your own is the strongest (data/elements.mjs; a Unique Skill has none)
     if (!sk.unique && sk.mult) {
@@ -5691,6 +5769,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     for (const k of skyCards.values()) { k.card.group.visible = !inside && !depth && Math.hypot(pos.x - k.place.x, pos.z - k.place.z) < 1500; if (k.card.group.visible) k.card.update(t, 42); }
     pathing.update(pos.x, pos.z, !!depth || !!inside);
     creatures.update(dt, t);
+    corePw?.update(dt); // (after the monsters: a lifted one floats above where they stood it)
     raids?.tick(dt); townChatter(dt);
     worldBosses.tick(dt, t);
     caravans.tick(dt, t);
