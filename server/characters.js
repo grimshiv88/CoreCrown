@@ -19,6 +19,7 @@ const H = require('../public/js/data/hotbar.mjs');
 const { SPELLS } = require('../public/js/data/spells.mjs');
 const { INLAYS, tidyName, nameShape } = require('../public/js/data/forging.mjs');
 const { cleanText } = require('../public/js/data/social.mjs');
+const { cleanPrint } = require('./forgesign');
 const { cleanPetName } = require('../public/js/data/voicecmd.mjs');
 const { cleanPets } = require('../public/js/data/pets.mjs');
 const { cleanHost } = require('../public/js/data/host.mjs');
@@ -246,6 +247,21 @@ function cleanItem(s) {
     if (!INLAYS[s.inl] || ITEMS[s.id]?.kind !== 'weapon') return null;
     item.inl = s.inl;
   }
+  // its forge print, kept only with the server's own signature (server/forgesign.js); the quality is
+  // then the print's, whatever the save says
+  if (s.fp !== undefined) {
+    const kept = cleanPrint(s.id, s.fp, s.fs);
+    if (kept) { Object.assign(item, kept); if (kept.fp.q) item.q = kept.fp.q; else delete item.q; }
+  }
+  // the wear left on a weapon or armour, and how often it was mended (data/forgeprint.mjs)
+  if (s.dur !== undefined && ['weapon', 'armour'].includes(ITEMS[s.id]?.kind)) {
+    if (int(s.dur, 0, 100000) === null) return null;
+    item.dur = s.dur;
+  }
+  if (s.rep !== undefined) {
+    if (int(s.rep, 0, 1000) === null) return null;
+    if (s.rep) item.rep = s.rep;
+  }
   // a coating a Blacksmith put on a weapon: its effect and the hits left
   if (s.coat !== undefined) {
     if (!EFFECTS[s.coat?.id] || int(s.coat?.hits, 1, 100) === null) return null;
@@ -302,6 +318,12 @@ async function saveProgress(accountId, p, now = Date.now()) {
     const item = cleanItem(s);
     if (!item) return { error: 'Bad inventory item.' };
     sent.push(item);
+  }
+  // one forging makes one piece: a print copied onto a second piece is taken off it
+  const prints = new Set();
+  for (const e of sent) {
+    if (!e.fp) continue;
+    if (prints.has(e.fp.n)) { delete e.fp; delete e.fs; } else prints.add(e.fp.n);
   }
   // artifacts are in the bag only if the artifacts table says this player bears them (and then always)
   const inventory = settleBag(sent, await artifacts.heldBy(accountId));

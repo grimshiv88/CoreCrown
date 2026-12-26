@@ -795,6 +795,25 @@ export async function saveProgress(progress) {
   return request('api/character/progress', { method: 'POST', body: { ...progress, adminRev } });
 }
 
+// ---------- forging (server/forge.js) ----------
+// A forging begins: the server notes the smith, hammer and metal, and gives it a seed of its own.
+// { run, seed, spec }. The preview has no server: the seed is made here and the piece is unsigned.
+export async function forgeStart(body) {
+  if (await isPreviewMode()) {
+    const { ITEMS, forgeCost } = await import('./data/items.mjs');
+    const it = ITEMS[body.item], cost = it && forgeCost(it, body.ore || null);
+    if (!cost) throw new Error('That cannot be forged.');
+    const weapon = it.kind === 'weapon';
+    return { run: 0, seed: 1 + Math.floor(Math.random() * 2147483000), spec: { level: body.level || 1, need: body.need || 1, w: weapon ? body.w || 0 : 0, p: weapon ? body.p || 0 : 0, metal: cost.ore, hammer: body.hammer || 'forge_hammer', str: body.str || 0 } };
+  }
+  return request('api/forge', { method: 'POST', body: { act: 'start', ...body } });
+}
+// The work is done: the server replays every step and signs the print. { fp, fs }
+export async function forgeFinish(run, steps, local) {
+  if (await isPreviewMode()) return { fp: local, fs: 'preview' };
+  return request('api/forge', { method: 'POST', body: { act: 'finish', run, steps } });
+}
+
 // ---------- the Gates (see data/rifts.mjs) ----------
 // Preview: who closed each Gate, and which guild bought which, is a small document of its own in the
 // page's database (read again before a close or a sale is written, so the first is the one named).

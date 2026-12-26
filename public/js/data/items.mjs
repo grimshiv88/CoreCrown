@@ -185,6 +185,11 @@ const CATALOGUE = {
   arrow: { name: 'Arrow', icon: '🏹', kind: 'material', price: 1, text: 'A straight wooden shaft with an iron head and feathers. A bow uses one with every shot.' },
   arrow_bundle: { name: 'Bundle of 10 Arrows', icon: '🏹', kind: 'material', price: 10, unpack: ['arrow', 10], text: 'Ten arrows, tied together. They go into your bag as 10 Arrows.' },
   // a trap you set with a hunted animal's body as bait (see world/husbandry.js)
+  // Smith's hammers (data/forging.mjs HAMMERS): the best one in the bag is used at the anvil
+  rough_hammer: { name: 'Rough Hammer', icon: '🔨', kind: 'material', hammer: true, price: 60, text: 'A cheap smithing hammer with a pitted face. Better than the forge\'s old one, but it leaves its marks on the steel.' },
+  iron_hammer: { name: 'Iron Hammer', icon: '🔨', kind: 'material', hammer: true, price: 400, text: 'A sound smithing hammer: blows land where they are aimed, and strong ones move a little more metal.' },
+  steel_hammer: { name: 'Steel Hammer', icon: '🔨', kind: 'material', hammer: true, price: 2500, text: 'A true, heavy smithing hammer with a polished face: truer blows, more metal moved, a clean finish.' },
+  master_hammer: { name: 'Master\'s Hammer', icon: '🔨', kind: 'material', hammer: true, price: 20000, text: 'Balanced like a part of the hand. Every blow lands where the smith means it, and leaves the steel mirror-smooth.' },
   taxidermy_kit: { name: 'Trophy Kit', icon: '🧰', kind: 'material', price: 12, text: 'Wire, stuffing and glass lenses, to keep a beaten creature\'s frame as a trophy ({key:use_body} beside the wreck, then Trophy). A head takes 1 kit, a head with paws 2, the full body 3.' },
   bait_trap: { name: 'Hunter\'s Snare Trap', icon: '🪤', kind: 'material', price: 25, text: 'Set it under a beaten creature\'s wreck ({key:use_body} beside it). The hum of its cell draws a bigger creature, and the snare holds it fast while you shoot or strike it.' },
   hunting_knife: { name: 'Salvage Knife', icon: '🔪', kind: 'material', price: 15, text: 'For stripping a beaten creature. Keeps about three quarters of its cells. (A sword, dagger or axe in your hand works too, but a poor blade spoils more.)' },
@@ -725,7 +730,7 @@ export const slotOf = (it) => (it.kind === 'weapon' ? 'weapon' : it.slot);
 // Plain gear (no upgrade, forging marks, name, skills, spells or coating) is all alike, so pieces of the
 // same kind stack: they show as one "2x" in the bag and share one bag space, as stackable things do.
 // Anything special keeps a space of its own.
-export const isPlainGear = (e) => !!e?.uid && isGear(ITEMS[e.id]) && !e.plus && !e.q && !e.w && !e.by && !e.nm && !e.inl && !e.skills?.length && !e.coat && !e.spells?.length;
+export const isPlainGear = (e) => !!e?.uid && isGear(ITEMS[e.id]) && !e.plus && !e.q && !e.w && !e.by && !e.nm && !e.inl && !e.skills?.length && !e.coat && !e.spells?.length && !e.fp && e.dur == null && !e.rep;
 export const stackKey = (e) => (isPlainGear(e) ? `gear:${e.id}` : e.uid || e.id);
 // Creatures and boats you own (horses, camels, dragons, hatchlings, farm animals, ships) are not
 // things in the bag: they live in the Pets, mounts & ships window (petsui.js). They are still kept
@@ -836,7 +841,7 @@ export const forgeOres = (it) => (it.ore ? [it.ore] : FORGE_ORES.slice(oreTier(i
 // stock things the ordinary shop doesn't (ore, wood, gems, more cells and cans).
 export const MARKETS = {
   central: { name: 'Central Market', text: 'A bit of everything, and plenty of cells and cans.', kinds: ['food', 'weapon', 'armour', 'coating'], extra: ['arrow_bundle', 'bait_trap', 'taxidermy_kit', 'log', 'iron_ore', 'roast_meat', 'stew', 'apple', 'water_flask'] },
-  crossroads: { forge: true, name: 'Crossroads Armoury', text: 'Weapons of every kind, bows and arrows too.', kinds: ['weapon', 'coating'], extra: ['arrow_bundle', 'iron_ore', 'silver_ore'] },
+  crossroads: { forge: true, name: 'Crossroads Armoury', text: 'Weapons of every kind, bows and arrows too.', kinds: ['weapon', 'coating'], extra: ['arrow_bundle', 'iron_ore', 'silver_ore', 'rough_hammer', 'iron_hammer', 'steel_hammer', 'master_hammer'] },
   riverhold: { name: 'Riverhold Apothecary', text: 'Medicine, herbs and energy cells.', kinds: ['food'], extra: ['herb', 'herbal_tea', 'honey_cake', 'stew', 'roast_meat', 'apple', 'water_flask', 'slime_gel', 'fae_dust'] },
   hills: { name: 'Hillfort Outfitters', text: 'Armour and shields.', kinds: ['armour'], extra: ['iron_ore', 'copper_ore', 'silver_ore', 'log'] },
   warrens: { name: 'Warren Trading Post', text: 'Goblin goods: crude weapons and cells.', kinds: ['weapon', 'food'], extra: ['goblin_ear', 'iron_ore', 'roast_meat'] },
@@ -854,7 +859,7 @@ Object.assign(MARKETS, {
   // the Pearl Trader of an underwater city (data/seacities.mjs)
   merfolk: { name: 'The Pearl Grotto', text: 'The Tidekin trade the goods of the deep. An Air Pearl lets you breathe under water.', items: ['air_pearl', 'pearl', 'sea_scale', 'shark_tooth'] },
   city_potions: { bot: true, name: 'The Green Vial', text: 'Small tonics and remedies, run by the city.', items: ['potion', 'sp_potion', 'calm_draught', 'herb', 'big_potion', 'strength_potion', 'stone_potion', 'swift_potion', ...BOTTLE_IDS] },
-  city_smith: { bot: true, forge: true, name: 'City Forge', text: 'Basic weapons and tools, run by the city.', items: [...basicGear('weapon'), 'poison_potion', 'fire_oil', 'frost_oil', 'torch', 'tent', 'hunting_knife', 'firewood', 'shovel', 'arrow_bundle', 'bait_trap', 'taxidermy_kit'] },
+  city_smith: { bot: true, forge: true, name: 'City Forge', text: 'Basic weapons and tools, run by the city.', items: [...basicGear('weapon'), 'poison_potion', 'fire_oil', 'frost_oil', 'torch', 'tent', 'hunting_knife', 'firewood', 'shovel', 'arrow_bundle', 'bait_trap', 'taxidermy_kit', 'rough_hammer', 'iron_hammer'] },
   city_armoury: { bot: true, name: 'City Armoury', text: 'Plain armour and shields, run by the city.', items: basicGear('armour') },
   city_tailor: { bot: true, name: 'The Silk Thread', text: 'Clothes to wear for looks, not for battle.', items: ['linen_shirt', 'wide_trousers', 'felt_hat', 'sandals', 'embroidered_tunic', 'turban', 'riding_boots', 'silk_robe'] },
   city_food: { bot: true, name: 'The Olive Tree', text: 'Cells and batteries that heal and give a short boost.', items: ['bread', 'apple', 'lentil_soup', 'falafel_wrap', 'lamb_kebab', 'chicken_rice', 'date_bowl', 'stew'] },

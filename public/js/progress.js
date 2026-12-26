@@ -15,7 +15,8 @@ import { ITEMS, shopStock, stockOf, gearLevel, orderDesigns, orderTop, orderFor,
 import { mergeOutcome } from './data/merges.mjs';
 import { buyFactor, sellFactor, marketLand, landAt, SALTWOOD, SALTWOOD_LOGS } from './data/goods.mjs';
 import { HOT_SLOTS, cleanHotbar, cleanHotPick } from './data/hotbar.mjs';
-import { withQuality, qualityOf, makeOf, inlayOf, tidyName, nameShape } from './data/forging.mjs';
+import { withQuality, qualityOf, makeOf, inlayOf, tidyName, nameShape, bestHammer } from './data/forging.mjs';
+import { attributes, wearFrom, repairPrice, repairMetal } from './data/forgeprint.mjs';
 import { cleanText } from './data/social.mjs';
 import { deathOutcome, applyRise, setDeathWaitForAll } from './data/life.mjs';
 import { PERKS, SOCIAL_SKILL } from './data/standing.mjs';
@@ -214,6 +215,15 @@ export function createProgress(c, { save, onChange, onEvent }) {
     // a weapon forged heavy or light hits and swings that way, and a silver inlay makes it a little
     // stronger (see MAKES and INLAYS in data/forging.mjs)
     if ((e.w || e.inl) && g.kind === 'weapon') { const m = makeOf(e.w); g.power = Math.round(g.power * m.power * (inlayOf(e.inl)?.power || 1)); g.speed = Math.round(g.speed * m.speed * 100) / 100; }
+    // the piece's own attributes from its forge print, and the wear on it (data/forgeprint.mjs): a
+    // keen, well-balanced copy hits a little harder or swings a little quicker, a badly worn one hits
+    // softer, and a broken one does nothing until it is mended
+    if (g.kind === 'weapon' || g.kind === 'armour') {
+      const a = attributes(ITEMS[e.id], e);
+      g.broken = a.state.id === 'broken';
+      if (g.kind === 'weapon') { g.power = Math.round(g.power * a.power); g.speed = Math.round(g.speed * a.speed * 100) / 100; }
+      else if (a.state.id === 'worn' || g.broken) { g.def = Math.round((g.def || 0) * (g.broken ? 0 : a.state.power)); g.mdef = Math.round((g.mdef || 0) * (g.broken ? 0 : a.state.power)); }
+    }
     return g;
   };
 
@@ -222,7 +232,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     const b = { atk: 0, matk: 0, def: 0, mdef: 0, sp: 0, hp: 0 };
     for (const [slot] of SLOTS) {
       const g = gearIn(slot);
-      if (!g) continue;
+      if (!g || g.broken) continue;
       // an artifact's own gift to its wearer (data/artifacts.mjs)
       for (const [k, v] of Object.entries(g.gift || {})) b[k] += v;
       // how well a piece was forged counts too (see data/forging.mjs)
@@ -464,7 +474,49 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return made;
     },
     gearIn,
-    weapon: () => gearIn('weapon'),
+    // the weapon in hand (a broken one is no weapon at all: you fight with your fists)
+    weapon: () => { const g = gearIn('weapon'); return g?.broken ? null : g; },
+    // Wear: a blow struck with the weapon in hand, or taken on a piece of armour (`hard`: a strong
+    // blow). Says once when a piece goes badly worn, and when it breaks.
+    wear(slot, hard = false) {
+      const e = c.equipped[slot] && c.inventory.find((s) => s.uid === c.equipped[slot]);
+      const it = e && ITEMS[e.id];
+      if (!it || it.artifact || (it.kind !== 'weapon' && it.kind !== 'armour')) return null;
+      const r = wearFrom(it, e, hard);
+      if (!r.cost) return null;
+      e.dur = r.dur;
+      const now = attributes(it, e).state;
+      if (now.id !== r.before.state.id && (now.id === 'worn' || now.id === 'broken')) onEvent?.('gear-wear', { name: e.nm || it.name, state: now.id, weapon: it.kind === 'weapon' });
+      changed(now.id === 'broken' ? 'gear' : 'bag');
+      return now.id;
+    },
+    // Mending a piece at a forge. A Blacksmith mends their own with metal (one of the piece's own and
+    // a bundle of Firewood); anyone else pays the forge's smith. Every mend takes a little off the
+    // piece's best (data/forgeprint.mjs REPAIR_FATIGUE, never below REPAIR_FLOOR).
+    // 'ok', 'whole' (nothing to mend), 'parts', 'coins'
+    repairCost(key) {
+      const e = entry(key), it = e && ITEMS[e.id];
+      if (!it || (it.kind !== 'weapon' && it.kind !== 'armour')) return null;
+      const a = attributes(it, e);
+      return { a, coins: repairPrice(it, a), metal: repairMetal(it), own: c.cls === 'blacksmith' };
+    },
+    repair(key, at = null) {
+      const e = entry(key), k = this.repairCost(key);
+      if (!k || !at) return 'forge';
+      if (k.a.dur >= k.a.maxDur) return 'whole';
+      if (k.own) {
+        if (count(k.metal) < 1 || count('firewood') < 1) return 'parts';
+        removeItem(k.metal, 1); removeItem('firewood', 1);
+        practise('smithing', 10);
+      } else {
+        if (c.coins < k.coins) return 'coins';
+        c.coins -= k.coins; changed('coins');
+      }
+      e.rep = (e.rep || 0) + 1;
+      e.dur = attributes(ITEMS[e.id], e).maxDur;
+      changed('gear');
+      return 'ok';
+    },
     isEquipped: (e) => !!e.uid && Object.values(c.equipped).includes(e.uid),
     // What to draw on the character: { weapon: item, head: item, ... }
     worn() {
@@ -1012,7 +1064,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
       if (r !== 'ok') return r;
       const cost = forgeCost(ITEMS[id], ore);
       for (const [n, k] of cost.needs) removeItem(n, k);
-      forging = { id, plus: cost.bonus };
+      forging = { id, plus: cost.bonus, ore: cost.ore, hammer: bestHammer((h) => count(h) > 0) };
       changed('bag');
       return 'ok';
     },
@@ -1027,12 +1079,16 @@ export function createProgress(c, { save, onChange, onEvent }) {
     // the work is done: the piece goes in the bag with the quality it earned (null = scrapped), the
     // make it was given (heavy or light), signed with the smith's name. A weapon can also be given a
     // name of its own and an inlay of silver or gold (the ore is used now; without it there's none).
-    forgeEnd(q, w = 0, { nm = '', inl = null } = {}) {
+    // the piece now on the anvil: what it is made of and with ({ id, plus, ore, hammer }, or null)
+    forgingNow: () => forging && { ...forging, str: c.stats.str || 0 },
+    forgeEnd(q, w = 0, { nm = '', inl = null, fp = null, fs = null } = {}) {
       const job = forging;
       forging = null;
       if (!job || q == null) return null;
       const weapon = ITEMS[job.id].kind === 'weapon';
-      const marks = { by: c.name };
+      // its forge print, as the server signed it (the server keeps the quality the print says)
+      const marks = { by: c.name, ...(fp && fs ? { fp, fs } : {}) };
+      if (fp && fs) q = fp.q;
       if (weapon && (nm = this.weaponName(nm))) marks.nm = nm;
       if (weapon && this.canInlay(inl)) { removeItem(inlayOf(inl).ore, inlayOf(inl).n); marks.inl = inl; }
       addItem(job.id, 1, job.plus, q, weapon ? w : 0, marks);
@@ -1232,8 +1288,13 @@ export function createProgress(c, { save, onChange, onEvent }) {
       changed('hp');
     },
     // Returns true if this hit defeated you
-    damage(n) {
+    damage(n, struck = false) {
       if (shielded) return false; // (prayer time: see world.js prayerSafe)
+      // a blow from a foe lands on a piece of the armour you wear, and wears it a little
+      if (struck && n > 0) {
+        const worn = ['head', 'body', 'legs', 'feet', 'shield'].filter((s) => c.equipped[s]);
+        if (worn.length) this.wear(worn[Math.floor(Math.random() * worn.length)], n > stats().hp * 0.15);
+      }
       // an admin who can't die (data/staff.mjs) is never brought below 1 HP
       if (noDeath) { c.hp = Math.max(Math.min(c.hp, 1), c.hp - n); changed('hp'); return false; }
       c.hp = Math.max(0, c.hp - n);

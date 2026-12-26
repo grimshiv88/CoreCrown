@@ -1536,7 +1536,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       lastHurt = clock.elapsedTime;
       lastFoe = { m, at: clock.elapsedTime }; // (your dragon turns on whatever attacks you)
       floatText(breath ? `${{ fire: '🔥', frost: '❄️', storm: '⚡', water: '🌊', cosmic: '🌌', star: '☄️', nova: '💥', tail: '💢' }[breath] || ''} -${dmg}` : `-${dmg}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
-      if (game.damage(dmg)) defeated(m);
+      if (game.damage(dmg, true)) defeated(m);
       // (a blow your guard took doesn't throw you: you hold your ground behind it)
       else if (through >= 1) { knockBack(m, breath || (m.kind.ranged ? 'ranged' : null)); flinch(1 + Math.min(1, (dmg / s.hp) * 5), m); }
       // (a warrior dragon's Glacial Ring slows you, its Thunderclap stuns you for a moment)
@@ -1568,7 +1568,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const dmg = Math.max(1, Math.round(monsterHit(m.atk, m.level, game.stats().def * buffed('def')) * 2.2 * through));
       lastHurt = clock.elapsedTime;
       floatText(`💥 -${dmg}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
-      if (game.damage(dmg)) defeated(m);
+      if (game.damage(dmg, true)) defeated(m);
       else if (through >= 1) { knockBack(m, 'slam'); flinch(2, m); }
     },
     // your share once it falls
@@ -3929,6 +3929,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     fight.shake(heavy ? 0.3 : 0.14);
     if (heavy) fight.hitStop(0.07);
     fight.fought(clock.elapsedTime);
+    // the blade takes wear from every blow (more from hard ones), unless it was an arrow or Element Arts
+    if (w && !shotWith && !useMagic) game.wear('weapon', heavy || m.def > s.atk * 0.5);
     // the weapon's own effect, and a coating's, if it has one
     if (w && !magic) {
       const own = weaponEffect(w, w.plus);

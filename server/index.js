@@ -192,6 +192,8 @@ app.get('/api/cities', async (req, res) => res.json({ raised: { ...(await cityGa
 app.post('/api/rift/clear', requireAccount, answer((body, acc) => require('./rifts').clear(acc, body)));
 app.post('/api/rift/buy', requireAccount, answer((body, acc) => require('./rifts').buy(acc, body)));
 app.post('/api/gifts', requireAccount, answer((body, acc) => gifts.act(acc.id, body)));
+// forging at the anvil: the server seeds each forging and replays its blows (server/forge.js)
+app.post('/api/forge', requireAccount, answer((body, acc) => require('./forge').act(acc, body)));
 
 app.post('/api/character/ceremony', requireAccount, async (req, res) => {
   const result = await characters.ceremony(req.account.id);
