@@ -14,6 +14,7 @@ const { SKILLS } = require('../public/js/data/skills.mjs');
 const { MENTOR, cleanKnightQuests } = require('../public/js/data/mentors.mjs');
 const { ITEMS, EFFECTS, BAG_SLOTS, BAG_MAX, gearLevel } = require('../public/js/data/items.mjs');
 const { cleanTank } = require('../public/js/data/tank.mjs');
+const { cleanCorePower } = require('../public/js/data/corepowers.mjs');
 const { renameOld } = require('../public/js/data/elements.mjs');
 const H = require('../public/js/data/hotbar.mjs');
 const { SPELLS } = require('../public/js/data/spells.mjs');
@@ -508,6 +509,11 @@ async function saveProgress(accountId, p, now = Date.now()) {
   // server's own (firsts, and the owner's changes), never taken from the game
   const deeds = cleanDeeds(p.deeds, character.deeds);
   const verdict = anticheat.check(character, { ...fields, stats, trained, growth, inventory }, now);
+  // the main power's points and use counts (the power itself is only ever set by server/corepowers.js)
+  if (character.corePower) {
+    const cp = cleanCorePower(p.corePower, character.corePower, (now - (character.corePower.at || now - 60000)) / 1000);
+    character.corePower = cp && { ...cp, at: now };
+  }
   Object.assign(character, fields, { tank: cleanTank(p.tank), deeds, mastered, mentorLost, knightQuests, known, tradesTaken, petNames, pets, host, crops, livestock, mount, pack, chosenMount, bagExtra, boat, boatBuild, berths, skipper, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, visas, growth, awaken, lifeSkills, secrets, visitPlay, neglect, guard, job, caravan, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   // the titles worn (up to 3), only ones they hold (a game from before kept one `title`)
   const wear = p.titlesWorn ?? (p.title !== undefined ? [p.title] : null);
