@@ -364,7 +364,7 @@ function smithCard(game, smith) {
   const L = LEGEND[smith.hint], at = game.shopSpot?.(), spot = L && legendSpots().find((l) => l.id === L.id);
   const first = smith.name.split(' ')[0] === 'Old' ? smith.name.split(' ')[1] : smith.name.split(' ')[0];
   const way = spot && at ? `far to the ${wayTo(at.x, at.z, spot.x, spot.z)}, about ${Math.round(Math.hypot(spot.x - at.x, spot.z - at.z) / 1000)} km from here` : '';
-  const rumour = L ? `Ask ${esc(first)} about the great smiths and you hear of <b>${esc(L.name)}</b>, a Living Legend who still works at ${esc(L.shop)}, high in the mountains of ${esc(regionName(L.region))}${way ? `, ${way}` : ''}. ${game.metLegend(L.id) ? 'You have met them: the workshop is on your map.' : '"Go and see, if your legs are good."'}` : '';
+  const rumour = L ? `Ask ${esc(first)} about the great smiths and you hear of <b>${esc(L.name)}</b>, a Living Legend who still works at ${esc(L.shop)}, high in the mountains of ${esc(regionName(L.region).replace(/^The /, 'the '))}${way ? `, ${way}` : ''}. ${game.metLegend(L.id) ? 'You have met them: the workshop is on your map.' : '"Go and see, if your legs are good."'}` : '';
   return `<div class="smith-card"><p class="smith-who">⚒ <b>${esc(smith.name)}</b> <span class="smith-standing">${esc(STANDINGS[smith.standing].name)}</span></p>
     <p class="sys-hint">${esc(smith.text)}</p>${rumour ? `<p class="sys-hint smith-rumour">${rumour}</p>` : ''}</div>`;
 }
