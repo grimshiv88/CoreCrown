@@ -33,6 +33,8 @@ export const LOOK = {
 // never makes the pattern jump. (Its frequencies below must be whole numbers per metre... or whole
 // numbers per PERIOD: each noise below repeats on a grid of PERIOD * frequency cells.)
 const PERIOD = 256;
+// how far (metres, each way) the wide far shadow reaches from its centre (see world.js farSun)
+export const FAR_SHADOW = 420;
 
 for (const k of ['standard', 'physical']) THREE.ShaderLib[k].uniforms.look = { value: LOOK };
 
@@ -155,8 +157,27 @@ const water = /* glsl */`
 #endif
 `;
 
+// The sun's shadow: the sharp near shadow (light 0), and past its edge the wide far shadow (light 1,
+// which gives no light itself), blended across the last part of the near one so no line shows
+const nearFar = /* glsl */`
+		#if ( UNROLLED_LOOP_INDEX == 0 ) && ( NUM_DIR_LIGHT_SHADOWS > 1 )
+		if ( directLight.visible && receiveShadow ) {
+			vec3 rlNear = vDirectionalShadowCoord[ 0 ].xyz / vDirectionalShadowCoord[ 0 ].w;
+			float rlEdge = smoothstep( 0.78, 0.96, max( abs( rlNear.x * 2.0 - 1.0 ), abs( rlNear.y * 2.0 - 1.0 ) ) );
+			float rlSh = 1.0;
+			if ( rlEdge < 1.0 ) rlSh = getShadow( directionalShadowMap[ 0 ], directionalLightShadows[ 0 ].shadowMapSize, directionalLightShadows[ 0 ].shadowBias, directionalLightShadows[ 0 ].shadowRadius, vDirectionalShadowCoord[ 0 ] );
+			if ( rlEdge > 0.0 ) rlSh = mix( rlSh, getShadow( directionalShadowMap[ 1 ], directionalLightShadows[ 1 ].shadowMapSize, directionalLightShadows[ 1 ].shadowBias, directionalLightShadows[ 1 ].shadowRadius, vDirectionalShadowCoord[ 1 ] ), rlEdge );
+			directLight.color *= rlSh;
+		}
+		#else
+		$&
+		#endif`;
+
 const C = THREE.ShaderChunk;
 C.lights_physical_pars_fragment += pars;
+const DIR_SHADOW = 'directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;';
+if (!C.lights_fragment_begin.includes(DIR_SHADOW)) throw new Error('realism.js: three changed its sun shadow code');
+C.lights_fragment_begin = C.lights_fragment_begin.replace(DIR_SHADOW, nearFar.replace('$&', DIR_SHADOW));
 C.normal_fragment_maps += detail;
 C.lights_fragment_end += after;
 C.opaque_fragment = water + C.opaque_fragment;

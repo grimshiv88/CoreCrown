@@ -13,7 +13,7 @@ import { setLeanDetail, mergeStill } from './merge.js';
 import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
 import { CAM_GAP, fitCam, roomAlong, outOfMount } from '../data/camfit.mjs';
 import { setAir, stillAir } from './atmosphere.js';
-import { setLook } from './realism.js';
+import { setLook, FAR_SHADOW } from './realism.js';
 import { createSky, HORIZON } from './sky.js';
 import { createSunRays } from './sunrays.js';
 import { createWeatherFx } from './weatherfx.js';
@@ -203,6 +203,19 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.05;
   scene.add(sun, sun.target);
+  // The far shadows: the sharp shadows above reach only 45 m, so beyond them a second, wider shadow
+  // from the same sun (it gives no light of its own) shades the buildings, trees and hills out to
+  // about 400 m (realism.js blends the two). It is drawn again only when you have moved on a good way
+  // or the sun has moved, so it costs little; Far view and Finest detail only (quality.js farShadow).
+  const farSun = new THREE.DirectionalLight(0x000000, 0);
+  farSun.castShadow = false;
+  const fsc = farSun.shadow.camera;
+  fsc.left = -FAR_SHADOW; fsc.right = FAR_SHADOW; fsc.top = FAR_SHADOW; fsc.bottom = -FAR_SHADOW; fsc.near = 1; fsc.far = 1800;
+  farSun.shadow.bias = -0.0006;
+  farSun.shadow.normalBias = 0.5;
+  farSun.shadow.autoUpdate = false;
+  scene.add(farSun, farSun.target);
+  const farAt = { x: Infinity, z: Infinity, dir: new THREE.Vector3() };
 
   const land = createLand(scene);
   // Graphics quality (see quality.js): sharpness, shadows, how far you see, and a frame cap on phones
@@ -222,6 +235,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     setCrowdFar(q.crowdFar, q.crowdMax);
     setCityDetail(q.detailFar, q.cityFar);
     sun.castShadow = q.shadows;
+    farSun.castShadow = q.shadows && !!q.farShadow;
+    if (q.farShadow && farSun.shadow.mapSize.x !== q.farShadow) { farSun.shadow.mapSize.set(q.farShadow, q.farShadow); farSun.shadow.map?.dispose(); farSun.shadow.map = null; }
+    farAt.x = Infinity; // (drawn afresh)
     glowLights.setSize(q.lights);
     sunRays.setSteps(q.rays);
     weatherFx.setDrops(q.drops);
@@ -1105,7 +1121,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const LAKES = lakesWithLevels();
   const waterNear = (x, z) => { for (const L of LAKES) if (Math.hypot(x - L.x, z - L.z) < L.r * LAKE_DRAWN + 60) return L.level; return SEA_Y; };
   let waterAt = -1, waterY = SEA_Y;
-  const skyLook = new THREE.Color(), sunLook = new THREE.Color();
+  const skyLook = new THREE.Color(), sunLook = new THREE.Color(), farAhead = new THREE.Vector3();
   // How thick the forest roof is over you (0 open land to 1 deep woods), and how gloomy those woods
   // are (the Dark Forests): looked at twice a second, eased so walking under the trees fades in
   let canopy = 0, canopyDark = 0;
@@ -5817,6 +5833,19 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     lightTorches(t);
     sun.position.copy(pos).addScaledVector(lightDir, 120);
     sun.target.position.copy(pos);
+    if (farSun.castShadow && sun.intensity > 0) {
+      // (centred a little ahead of where you look, on a 60 m grid; drawn again when that moves or
+      // the sun has turned more than about a degree)
+      camera.getWorldDirection(farAhead).setY(0).normalize();
+      const fx = Math.round((pos.x + farAhead.x * 150) / 60) * 60, fz = Math.round((pos.z + farAhead.z * 150) / 60) * 60;
+      if (fx !== farAt.x || fz !== farAt.z || farAt.dir.dot(lightDir) < 0.99985) {
+        farAt.x = fx; farAt.z = fz; farAt.dir.copy(lightDir);
+        farSun.target.position.set(fx, pos.y, fz);
+        farSun.position.copy(farSun.target.position).addScaledVector(lightDir, 900);
+        farSun.target.updateMatrixWorld(); farSun.updateMatrixWorld();
+        farSun.shadow.needsUpdate = true;
+      }
+    }
     const castleOpen = mayEnterCastle(castleAccess);
     for (const s of sites) s.built?.update?.(t, pos, blockedAt, castleOpen);
     // a Ceremony: the townsfolk gather round the shrine while you stand there for yours, and while
@@ -6471,8 +6500,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugHold(id) { const q = holds.find((h) => h.s.id === id); if (!q) return null; return { x: q.s.x, z: q.s.z, away: campAway(q.s), leaving: !!q.leaving, built: !!q.built, manned: q.manned, home: holdHome(id), monsters: (creatures?.list || []).filter((m) => m.site === id).map((m) => ({ kind: m.kind.name, level: m.level, y: Math.round(m.y * 10) / 10, dead: !!m.dead })) }; },
     debugStone: (x, z, y) => ({ blocked: stoneAt(x, z, y), ceiling: ceilingOver(x, z, y) }),
     debugPos: () => ({ x: pos.x, y: pos.y, z: pos.z }),
-    // (tests: how long one picture of the view takes to draw, and what it took)
-    debugRender(n = 5) { const gl = renderer.getContext(); renderer.render(scene, camera); gl.finish(); const t0 = performance.now(); for (let i = 0; i < n; i++) renderer.render(scene, camera); gl.finish(); return { ms: (performance.now() - t0) / n, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length }; },
+    // (tests: how long one picture of the view takes to draw, and what it took; `farToo` draws the
+    // far shadow again each time too, to see what that costs)
+    debugRender(n = 5, farToo = false) { const gl = renderer.getContext(); renderer.render(scene, camera); gl.finish(); const t0 = performance.now(); for (let i = 0; i < n; i++) { if (farToo) farSun.shadow.needsUpdate = true; renderer.render(scene, camera); } gl.finish(); return { ms: (performance.now() - t0) / n, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length }; },
     // a foe beside you, angry (tests); and how your guard and flinch stand
     debugSpawnFoe(kind = 'goblin', level = 5, dx = 0, dz = 2.2) { const m = creatures.spawnAt(kind, level, pos.x + dx, pos.z + dz, { angry: true, keep: true }); return m && { hp: m.hp, atk: m.atk }; },
     debugGuard(up, since = 1, kind = null) { guardUp = up; guardFrom = clock.elapsedTime - since; parryOk = true; guardWith = kind || guardKind(game.worn(), sheathed); },
