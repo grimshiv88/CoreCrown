@@ -35,6 +35,7 @@ const { cleanBeds } = require('../public/js/data/crops.mjs');
 const { cleanHerd } = require('../public/js/data/livestock.mjs');
 const artifacts = require('./artifacts');
 const { cleanKnown } = require('../public/js/data/discoveries.mjs');
+const { isLegend, cleanArts } = require('../public/js/data/smiths.mjs');
 const { cleanBoatOut, cleanBoatBuild, cleanBerths, cleanSkipper, boatItem } = require('../public/js/data/boats.mjs');
 const { cleanFound } = require('../public/js/data/discovery.mjs');
 const { cleanAwaken } = require('../public/js/data/awakening.mjs');
@@ -246,6 +247,8 @@ function cleanItem(s) {
     if (!INLAYS[s.inl] || ITEMS[s.id]?.kind !== 'weapon') return null;
     item.inl = s.inl;
   }
+  // a Living Legend's mark (data/smiths.mjs): only ever on a Masterwork with its smith's name on it
+  if (s.mk !== undefined && isLegend(s.mk) && item.q === 3 && item.by && ['weapon', 'armour'].includes(ITEMS[s.id]?.kind)) item.mk = s.mk;
   // a coating a Blacksmith put on a weapon: its effect and the hits left
   if (s.coat !== undefined) {
     if (!EFFECTS[s.coat?.id] || int(s.coat?.hits, 1, 100) === null) return null;
@@ -420,6 +423,8 @@ async function saveProgress(accountId, p, now = Date.now()) {
   // Skills: known skill ids, up to 6 on keys
   const skills = (Array.isArray(p.skills) ? p.skills.slice(0, 200) : []).filter((id) => typeof id === 'string' && SKILLS[id]);
   // techniques learned as a child at school (two per school)
+  // the Living Legends whose art a Blacksmith learned (data/smiths.mjs)
+  const forgeArts = cleanArts([...(Array.isArray(character.forgeArts) ? character.forgeArts : []), ...(Array.isArray(p.forgeArts) ? p.forgeArts.slice(0, 10) : [])]); // (only ever grows)
   const techniques = [...new Set((Array.isArray(p.techniques) ? p.techniques.slice(0, 20) : []).filter((id) => typeof id === 'string' && SKILLS[id]))];
   // secret techniques taught by masters after a sparring bout (data/mentors.mjs), and when you last lost to each master
   const mastered = [...new Set((Array.isArray(p.mastered) ? p.mastered.slice(0, 40) : []).filter((id) => typeof id === 'string' && SKILLS[id]?.mastery))];
@@ -508,7 +513,7 @@ async function saveProgress(accountId, p, now = Date.now()) {
   // server's own (firsts, and the owner's changes), never taken from the game
   const deeds = cleanDeeds(p.deeds, character.deeds);
   const verdict = anticheat.check(character, { ...fields, stats, trained, growth, inventory }, now);
-  Object.assign(character, fields, { tank: cleanTank(p.tank), deeds, mastered, mentorLost, knightQuests, known, tradesTaken, petNames, pets, host, crops, livestock, mount, pack, chosenMount, bagExtra, boat, boatBuild, berths, skipper, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, visas, growth, awaken, lifeSkills, secrets, visitPlay, neglect, guard, job, caravan, ageShift, spouse, children, lastChildPlay, techniques, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
+  Object.assign(character, fields, { tank: cleanTank(p.tank), deeds, mastered, mentorLost, knightQuests, known, tradesTaken, petNames, pets, host, crops, livestock, mount, pack, chosenMount, bagExtra, boat, boatBuild, berths, skipper, found, stats, inventory, equipped, boosts, quests, questNext, questDay, guildQuests, guildNext, room, injury, dayPass, visas, growth, awaken, lifeSkills, secrets, visitPlay, neglect, guard, job, caravan, ageShift, spouse, children, lastChildPlay, techniques, forgeArts, torches, skills, skillBar, barLook, hotbar, hotPick, skillPicks, spells, spellPick, tent, potionMaker, trained, caves, villages, journey });
   // the titles worn (up to 3), only ones they hold (a game from before kept one `title`)
   const wear = p.titlesWorn ?? (p.title !== undefined ? [p.title] : null);
   if (wear) { character.titlesWorn = cleanWorn(wear).filter((id) => holdsTitle(character, id)); delete character.title; }
