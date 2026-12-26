@@ -9,6 +9,8 @@ import { createEvacTimer } from '../evactimer.js';
 import { place as placeTags, restore as restoreTags } from './nametags.js';
 import { createLand, solidAt } from './land.js';
 import { pickQuality, createSmoothness, isMobile, isLean, lowerTier, learnLower, QUALITY } from './quality.js';
+import { createRichFx } from './efkfx.js';
+import { featureOn } from '../features.mjs';
 import { setLeanDetail, mergeStill } from './merge.js';
 import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
 import { CAM_GAP, fitCam, roomAlong, outOfMount } from '../data/camfit.mjs';
@@ -64,7 +66,7 @@ import { allSites, floorLevel, wardenLevel, campChiefLevel, lootCave, SITE_RETUR
 import { buildTower, buildCamp } from './strongholds.js';
 import { createAscent } from './ascent.js';
 import { ASCENT_NAME, HALL_H, inTower, floorCave, floorCoins, floorLevel as towerLevel, FAKE_CHEST, chestCoins, FALL_COSTS_LIFE } from '../data/ascent.mjs';
-import { BREAKABLE, breakNeeds, treeShadowPass } from './scenery.js';
+import { BREAKABLE, breakNeeds } from './scenery.js';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { COMBOS, COMBO_WINDOW, poseCombo, poseSwim, endSwim, poseRoll } from '../characters/moves.js';
 import { createCombatFeel } from './combatfeel.js';
@@ -158,12 +160,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.key !== 'low', logarithmicDepthBuffer: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  // (while the sun's shadows are drawn, the trees and the people close by wear their lighter
-  // builds: see scenery.js and characters/crowd.js)
+  // (while the sun's shadows are drawn, the people close by wear their lighter builds: see
+  // characters/crowd.js; the trees do the same in their own pools, see flora.js)
   const drawShadows = renderer.shadowMap.render;
   renderer.shadowMap.render = (lights, sc, cam) => {
-    treeShadowPass(true); crowdShadowPass(true);
-    try { drawShadows.call(renderer.shadowMap, lights, sc, cam); } finally { treeShadowPass(false); crowdShadowPass(false); }
+    crowdShadowPass(true);
+    try { drawShadows.call(renderer.shadowMap, lights, sc, cam); } finally { crowdShadowPass(false); }
   };
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -183,6 +185,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   scene.matrixAutoUpdate = false; // (the world itself never moves: see freezeStill in merge.js)
   scene.fog = new THREE.FogExp2(HORIZON, quality.fog);
   const camera = new THREE.PerspectiveCamera(60, 1, 0.2, 40000);
+  // rich effects (efkfx.js, Effekseer): Element Arts, hits, storm lightning. Not on phones and
+  // tablets (or switched off: ?off=effekseer), and resting on Battery saver; skillfx.js draws its simpler shapes whenever these can't.
+  const richFx = createRichFx({ renderer, camera, enabled: !isLean() && featureOn('effekseer') });
+  richFx.on = quality.key !== 'low';
+  richFx.start();
   // the lamps, fires and glows near you share a few real lights (see lightpool.js)
   const glowLights = lightPool(scene, camera, quality.lights);
 
@@ -191,7 +198,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const sky = createSky(scene, renderer);
   const sunRays = createSunRays(renderer);
   // the weather over you: how it looks (weatherfx.js) and sounds; what it does to you is `hazards`, made further down
-  const weatherFx = createWeatherFx({ scene, camera, heightAt, drops: quality.drops });
+  const weatherFx = createWeatherFx({ scene, camera, heightAt, drops: quality.drops, rich: richFx });
   const weatherSound = createWeatherSound(view?.sound !== 'off');
   const weather = weatherFx.now;
   let hazards = null, felling = null, physics = null, hemiBase = 0.8;
@@ -228,6 +235,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     glowLights.setSize(q.lights);
     sunRays.setSteps(q.rays);
     weatherFx.setDrops(q.drops);
+    richFx.on = q.key !== 'low';
     if (sun.shadow.mapSize.x !== q.shadowSize) { sun.shadow.mapSize.set(q.shadowSize, q.shadowSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
     if (!depth && !inside) scene.fog.density = q.fog;
     land.setQuality(q);
@@ -1033,7 +1041,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const num = kind === 'dmg' || kind === 'crit' || kind === 'hurt';
     floaters.push({ el, at: at.clone(), t: 0, dx: num ? (Math.random() - 0.5) * 50 : 0, pop: num ? (kind === 'crit' ? 0.8 : 0.35) : 0 });
   }
-  const fight = createCombatFeel({ scene, layer: canvas.parentElement, feel });
+  const fight = createCombatFeel({ scene, layer: canvas.parentElement, feel, rich: richFx });
   // ---------- guard, flinching, swing trails (characters/fightmotion.js) ----------
   // guardUp 0..1 how far your guard is raised; it is up (blows meet it) past GUARD_AT
   const GUARD_AT = 0.6;
@@ -1357,7 +1365,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   canvas.parentElement.appendChild(crosshair);
   let crossOn = false;
   const showCrosshair = (on) => { if (on !== crossOn) { crossOn = on; crosshair.style.display = on ? 'block' : 'none'; } };
-  const skillFx = createSkillFx(scene);
+  const skillFx = createSkillFx(scene, richFx);
   // frozen, burning, shocked...: what an element does to a monster it hits, and how it looks (ailmentfx.js)
   const ailments = createAilments(scene, camera, {
     onHurt(m, id, dps) {
@@ -5650,6 +5658,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     ailments.update(dt, t, alive);
     tickArrows(dt);
     skillFx.update(dt);
+    richFx.tick(dt);
     rifts.tick(dt);
     breakMarch.tick(dt, t, rifts.marching());
     checkRift();
@@ -5891,6 +5900,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     fight.tick(dt, t, dead ? null : game?.character, !!lockOn, hpMax);
     if (!camOverride) fight.shakeOn(camera, dt);
     renderer.render(scene, camera);
+    richFx.draw();
     if (outdoors && !underNow && sunDir.y > 0) sunRays.draw(camera, sunDir, daylight * (0.55 + 0.45 * warm) * THREE.MathUtils.smoothstep(sunDir.y, 0, 0.1) * (1 - Math.max(air.cloud, air.murk)));
     fight.shakeOff(camera);
     restoreTags();
@@ -6504,6 +6514,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugHold(id) { const q = holds.find((h) => h.s.id === id); if (!q) return null; return { x: q.s.x, z: q.s.z, away: campAway(q.s), leaving: !!q.leaving, built: !!q.built, manned: q.manned, home: holdHome(id), monsters: (creatures?.list || []).filter((m) => m.site === id).map((m) => ({ kind: m.kind.name, level: m.level, y: Math.round(m.y * 10) / 10, dead: !!m.dead })) }; },
     debugStone: (x, z, y) => ({ blocked: stoneAt(x, z, y), ceiling: ceilingOver(x, z, y) }),
     debugPos: () => ({ x: pos.x, y: pos.y, z: pos.z }),
+    // (tests) the rich effects (efkfx.js): whether they're up, and a skill's look or a storm bolt played here
+    debugRichFx: () => ({ ready: richFx.ready, on: richFx.on, playing: richFx.playing }),
+    debugRich: () => richFx,
+    debugCamPos: () => { const d = new THREE.Vector3(); camera.getWorldDirection(d); return [...camera.position.toArray(), ...d.toArray()]; },
+    debugSkillFx(sk, at = {}) { skillFx.play(sk, { p: pos.clone(), h: bodyH, heading, ...at }); },
+    debugSpellFx(element, to) { skillFx.spell(element, new THREE.Vector3(pos.x, pos.y + bodyH * 0.6, pos.z), new THREE.Vector3(to.x, to.y, to.z)); },
+    debugSparks(kind, n, at) { fight.sparks(at.x, at.y, at.z, kind, n); },
+    debugStrike(x, z) { weatherFx.strike(x, heightAt(x, z), z); },
     // a foe beside you, angry (tests); and how your guard and flinch stand
     debugSpawnFoe(kind = 'goblin', level = 5, dx = 0, dz = 2.2) { const m = creatures.spawnAt(kind, level, pos.x + dx, pos.z + dz, { angry: true, keep: true }); return m && { hp: m.hp, atk: m.atk }; },
     debugGuard(up, since = 1, kind = null) { guardUp = up; guardFrom = clock.elapsedTime - since; parryOk = true; guardWith = kind || guardKind(game.worn(), sheathed); },
@@ -6655,6 +6673,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         try { renderer.initTexture(t); } catch { /* only a head start */ }
         if (++done % 12 === 0) { onStep('light', done / pics.size); await frame(); }
       }
+      // the rich effects' runtime and shaders, ready behind the clouds too (never waits past `maxMs`)
+      await richFx.whenReady(Math.min(left(), 6000));
       // steady: draw until 20 frames in a row come quickly (or the time runs out). A slow computer
       // that never gets there still goes in, just after the wait.
       onStep('steady', 0);
@@ -6811,6 +6831,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       creatures.clear();
       others.clear();
       skillFx.clear();
+      richFx.dispose();
       land.dispose();
       sky.dispose();
       sunRays.dispose();
