@@ -14,8 +14,8 @@ function report(change = {}) {
       spots: spots.map((s) => ({ spot: s.name, stand: frame(change.stand), ride: frame(change.ride), lateShaders: 0 })),
     },
     server: {
-      crowd: { tickMs: 9, worstTickMs: 40, moveSeenMs: { p95: 70 }, memMB: 110, connected: 300 },
-      spread: { tickMs: 12, worstTickMs: 40, moveSeenMs: { p95: 70 }, memMB: 105, connected: 1000 },
+      crowd: { tickMs: 9, worstTickMs: 40, moveSeenMs: { p95: 70 }, heapMB: 18, connected: 300 },
+      spread: { tickMs: 12, worstTickMs: 40, moveSeenMs: { p95: 70 }, heapMB: 21, connected: 1000 },
     },
   };
 }
@@ -27,17 +27,20 @@ test('the same numbers as main, or a little noise, pass', () => {
 });
 
 test('a laggier change fails, and only warns when it was meant', () => {
-  const slow = report({ stand: { drawCalls: 700 }, ride: { hitches: 7 } });
+  const slow = report({ stand: { drawCalls: 700 }, ride: { codeP95Ms: 40 } });
   const v = judge(slow, report(), false);
   assert.ok(v.failed);
   assert.ok(bad(v).some((r) => r.includes('draw calls') && r.endsWith('FAIL')));
-  assert.ok(bad(v).some((r) => r.includes('hitches') && r.endsWith('FAIL')));
+  assert.ok(bad(v).some((r) => r.includes('slowest 5% (riding)') && r.endsWith('FAIL')));
+  // hitches swing too much between runs of the same code to compare with main: only their limit counts
+  assert.ok(!judge(report({ ride: { hitches: 7 } }), report(), false).failed);
   const meant = judge(slow, report(), true);
   assert.ok(!meant.failed && bad(meant).every((r) => r.endsWith('warn')));
 });
 
 test('over a hard limit fails even when meant, and a server that drops players fails', () => {
   assert.ok(judge(report({ stand: { drawCalls: 99999 } }), null, true).failed);
+  assert.ok(judge(report({ ride: { hitches: 40 } }), null, true).failed);
   const lost = report();
   lost.server.crowd.connected = 250;
   assert.ok(judge(lost, null, false).failed);

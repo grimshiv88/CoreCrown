@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Corecrown physics trial (Jolt)</title>
+  <script type="importmap">
+    { "imports": { "three": "../../public/vendor/three.module.js" } }
+  </script>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #9fb8cf; font-family: Georgia, 'Times New Roman', serif; color: #f3ead7; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    #panel { position: fixed; top: 12px; left: 12px; width: 292px; background: rgba(24, 20, 16, 0.82); border: 1px solid #8a6d3b; border-radius: 10px; padding: 12px 14px; box-shadow: 0 6px 24px rgba(0,0,0,0.35); }
+    #panel h1 { margin: 0 0 2px; font-size: 17px; letter-spacing: 0.04em; color: #e9c77b; font-weight: normal; }
+    #panel .sub { font-size: 12px; color: #c9b99a; margin-bottom: 10px; }
+    .row { display: flex; justify-content: space-between; font-size: 13px; padding: 2px 0; border-bottom: 1px solid rgba(138,109,59,0.25); }
+    .row b { font-weight: normal; color: #fff; font-variant-numeric: tabular-nums; }
+    .row b.good { color: #9fe08a; } .row b.ok { color: #f2d36b; } .row b.bad { color: #ff8f7a; }
+    .btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 10px; }
+    button { font: inherit; font-size: 13px; padding: 7px 6px; border-radius: 6px; border: 1px solid #8a6d3b; background: linear-gradient(#4a3a24, #33281a); color: #f3ead7; cursor: pointer; }
+    button:hover { background: linear-gradient(#5d4a2e, #3f3220); }
+    button.wide { grid-column: span 2; }
+    #note { font-size: 11.5px; color: #c9b99a; margin-top: 9px; line-height: 1.35; }
+    #loading { position: fixed; inset: 0; display: grid; place-items: center; font-size: 18px; color: #2b2418; }
+  </style>
+</head>
+<body>
+  <canvas id="c"></canvas>
+  <div id="loading">Loading physics…</div>
+  <div id="panel" hidden>
+    <h1>Realistic physics trial</h1>
+    <div class="sub">Jolt Physics, kept apart from the live game</div>
+    <div class="row"><span>Things in the world</span><b id="n">0</b></div>
+    <div class="row"><span>Still moving</span><b id="awake">0</b></div>
+    <div class="row"><span>Physics time per frame</span><b id="ms">0</b></div>
+    <div class="row"><span>Worst frame (last 2 s)</span><b id="worst">0</b></div>
+    <div class="row"><span>Frames per second</span><b id="fps">0</b></div>
+    <div class="row"><span>Draw calls</span><b id="calls">0</b></div>
+    <div class="row"><span>Physics loaded in</span><b id="load">0</b></div>
+    <div class="btns">
+      <button data-do="drop50">Drop 50 things</button>
+      <button data-do="drop200">Drop 200 things</button>
+      <button data-do="trees">Fell 12 trees</button>
+      <button data-do="shove">Heavy blow</button>
+      <button data-do="drop500">Drop 500 (stress)</button>
+      <button data-do="clear">Clear all</button>
+    </div>
+    <div id="note">Drag to turn the view, scroll or pinch to zoom. A whole game frame has 16.7 ms at 60 frames a second; green under 3 ms, yellow under 6 ms.</div>
+  </div>
+<script type="module">
+import * as THREE from 'three';
+import initJolt from '../../public/vendor/jolt/jolt-physics.wasm.js';
+import { makeWorld, groundHeight, KINDS, stonePoints } from './sim.mjs';
+
+const MAX_EACH = 600;
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0xa9c4dc);
+scene.fog = new THREE.Fog(0xa9c4dc, 60, 150);
+const camera = new THREE.PerspectiveCamera(50, 1, 0.1, 400);
+
+scene.add(new THREE.HemisphereLight(0xd8e6f5, 0x5a4a30, 1.1));
+const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
+sun.position.set(30, 45, 18);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 140 });
+sun.shadow.bias = -0.0004;
+scene.add(sun);
+
+// ---- ground (same heights the physics uses) ----
+{
+  const size = 128, seg = 128;
+  const g = new THREE.PlaneGeometry(size, size, seg, seg).rotateX(-Math.PI / 2);
+  const p = g.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), y = groundHeight(x, z);
+    p.setY(i, y);
+    const n = Math.sin(x * 1.7) * Math.cos(z * 1.3) * 0.5 + Math.sin(x * 0.4 + z * 0.9) * 0.5;
+    c.setHSL(0.24 + n * 0.02, 0.38, 0.30 + y * 0.025 + n * 0.03);
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  g.computeVertexNormals();
+  const ground = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }));
+  ground.receiveShadow = true;
+  scene.add(ground);
+}
+
+// ---- one instanced mesh per kind of thing: 4 draw calls however many fall ----
+function stoneGeometry() {
+  const g = new THREE.IcosahedronGeometry(1, 1);
+  const p = g.attributes.position, v = new THREE.Vector3();
+  const pts = stonePoints().map(([x, y, z]) => new THREE.Vector3(x, y, z));
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    // pull each corner out to the furthest hull point in its direction, so it looks like the collision rock
+    let best = 0;
+    for (const q of pts) best = Math.max(best, q.dot(v));
+    v.multiplyScalar(best * 0.97);
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+function barrelGeometry() {
+  const pts = [];
+  for (let i = 0; i <= 10; i++) { const t = i / 10; pts.push(new THREE.Vector2(0.28 + Math.sin(t * Math.PI) * 0.04, (t - 0.5) * 0.9)); }
+  pts.unshift(new THREE.Vector2(0, -0.45)); pts.push(new THREE.Vector2(0, 0.45));
+  return new THREE.LatheGeometry(pts, 18);
+}
+const looks = {
+  crate: [new THREE.BoxGeometry(0.9, 0.9, 0.9), new THREE.MeshStandardMaterial({ color: 0x9a6b3c, roughness: 0.85 })],
+  stone: [stoneGeometry(), new THREE.MeshStandardMaterial({ color: 0x7d7a73, roughness: 0.95, flatShading: true })],
+  log: [new THREE.CylinderGeometry(0.28, 0.28, 3.2, 12), new THREE.MeshStandardMaterial({ color: 0x5b4029, roughness: 1 })],
+  barrel: [barrelGeometry(), new THREE.MeshStandardMaterial({ color: 0x7a5232, roughness: 0.8 })],
+};
+const meshes = {}, posBuf = {}, quatBuf = {};
+for (const k of KINDS) {
+  const m = new THREE.InstancedMesh(looks[k][0], looks[k][1], MAX_EACH);
+  m.castShadow = m.receiveShadow = true;
+  m.count = 0;
+  m.frustumCulled = false;
+  scene.add(m);
+  meshes[k] = m; posBuf[k] = new Float32Array(MAX_EACH * 3); quatBuf[k] = new Float32Array(MAX_EACH * 4);
+}
+
+// ---- physics ----
+const world = await makeWorld(initJolt, { wasmUrl: new URL('../../public/vendor/jolt/jolt-physics.wasm.wasm', import.meta.url).href });
+document.getElementById('loading').remove();
+document.getElementById('panel').hidden = false;
+document.getElementById('load').textContent = `${world.loadMs.toFixed(0)} ms`;
+
+const actions = {
+  drop50: () => world.count() + 50 <= MAX_EACH * 4 && world.dropHeap(50, (Math.random() - 0.5) * 16, (Math.random() - 0.5) * 16, 6),
+  drop200: () => world.count() + 200 <= MAX_EACH * 4 && world.dropHeap(200, 0, 0, 14),
+  drop500: () => world.count() + 500 <= MAX_EACH * 4 && world.dropHeap(500, 0, 0, 24),
+  trees: () => { for (let i = 0; i < 12; i++) world.fellTree(-18 + (i % 6) * 7, 14 + Math.floor(i / 6) * 7, Math.random() * 6.28); },
+  shove: () => world.shove(0, 0, 14, 10),
+  clear: () => world.clear(),
+};
+document.querySelectorAll('[data-do]').forEach((b) => b.addEventListener('click', () => actions[b.dataset.do]()));
+
+// ---- camera: drag to orbit, wheel/pinch to zoom ----
+let yaw = 0.7, pitch = 0.42, dist = 42;
+const target = new THREE.Vector3(0, 1, 0);
+const pointers = new Map();
+let pinch = 0;
+canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); pointers.set(e.pointerId, [e.clientX, e.clientY]); });
+canvas.addEventListener('pointerup', (e) => { pointers.delete(e.pointerId); pinch = 0; });
+canvas.addEventListener('pointermove', (e) => {
+  const prev = pointers.get(e.pointerId);
+  if (!prev) return;
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (pinch) dist = THREE.MathUtils.clamp(dist * pinch / d, 8, 110);
+    pinch = d;
+  } else {
+    yaw -= (e.clientX - prev[0]) * 0.006;
+    pitch = THREE.MathUtils.clamp(pitch + (e.clientY - prev[1]) * 0.005, 0.08, 1.35);
+  }
+  pointers.set(e.pointerId, [e.clientX, e.clientY]);
+});
+canvas.addEventListener('wheel', (e) => { e.preventDefault(); dist = THREE.MathUtils.clamp(dist * (1 + Math.sign(e.deltaY) * 0.1), 8, 110); }, { passive: false });
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+// ---- loop: fixed 60 Hz physics, at most 2 steps a frame so a slow frame can't snowball ----
+const DT = 1 / 60;
+const mat = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1);
+const hist = [];  // [time, physicsMs]
+let acc = 0, last = performance.now(), frames = 0, fpsAt = last, fps = 0;
+const el = (id) => document.getElementById(id);
+const grade = (ms) => (ms < 3 ? 'good' : ms < 6 ? 'ok' : 'bad');
+
+function draw() {
+  for (const k of KINDS) {
+    const n = world.read(k, posBuf[k], quatBuf[k]);
+    const m = meshes[k];
+    for (let i = 0; i < n; i++) {
+      v.fromArray(posBuf[k], i * 3); q.fromArray(quatBuf[k], i * 4);
+      m.setMatrixAt(i, mat.compose(v, q, one));
+    }
+    m.count = n;
+    m.instanceMatrix.needsUpdate = true;
+  }
+  camera.position.set(target.x + Math.cos(yaw) * Math.cos(pitch) * dist, target.y + Math.sin(pitch) * dist, target.z + Math.sin(yaw) * Math.cos(pitch) * dist);
+  camera.lookAt(target);
+  renderer.render(scene, camera);
+}
+
+function tick(now) {
+  acc = Math.min(acc + (now - last) / 1000, DT * 2);
+  last = now;
+  let ms = 0;
+  while (acc >= DT) { ms += world.step(DT); acc -= DT; }
+  hist.push([now, ms]);
+  while (hist.length && hist[0][0] < now - 2000) hist.shift();
+  draw();
+  frames++;
+  if (now - fpsAt > 500) {
+    fps = (frames * 1000) / (now - fpsAt); frames = 0; fpsAt = now;
+    const avg = hist.reduce((a, h) => a + h[1], 0) / hist.length;
+    const worst = Math.max(...hist.map((h) => h[1]));
+    el('n').textContent = world.count();
+    el('awake').textContent = world.awake();
+    el('ms').textContent = `${avg.toFixed(2)} ms`; el('ms').className = grade(avg);
+    el('worst').textContent = `${worst.toFixed(2)} ms`; el('worst').className = grade(worst);
+    el('fps').textContent = fps.toFixed(0);
+    el('calls').textContent = renderer.info.render.calls;
+  }
+  requestAnimationFrame(tick);
+}
+
+// Test hook (?still): no running loop, the caller steps and draws frames itself.
+if (new URLSearchParams(location.search).has('still')) {
+  const show = (avg, worst) => {
+    el('n').textContent = world.count(); el('awake').textContent = world.awake();
+    el('ms').textContent = `${avg.toFixed(2)} ms`; el('ms').className = grade(avg);
+    el('worst').textContent = `${worst.toFixed(2)} ms`; el('worst').className = grade(worst);
+    el('fps').textContent = '(test)'; el('calls').textContent = renderer.info.render.calls;
+  };
+  window.__trial = { world, actions, draw, show, step: (n) => { let ms = 0; for (let i = 0; i < n; i++) ms += world.step(DT); return ms; }, view: (y, p, d) => { yaw = y; pitch = p; dist = d; }, renderer };
+} else {
+  world.dropHeap(60, 0, 0, 8);
+  requestAnimationFrame(tick);
+}
+</script>
+</body>
+</html>

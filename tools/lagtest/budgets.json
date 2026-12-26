@@ -1,19 +1,19 @@
 {
-  "about": "Hard limits for the lag test (tools/lagtest/run.js). A change that goes over any of these fails, even when it was meant. Raise a limit only on purpose, in the same change, and say why in its description. Frame times are on the test machine with drawing switched off (code only). Measured 2026-12-25 on main, Far view (high) graphics.",
+  "about": "Hard limits for the lag test (tools/lagtest/run.js). A change that goes over any of these fails, even when it was meant. Raise a limit only on purpose, in the same change, and say why in its description. Frame times are on the test machine with drawing switched off (code only). Measured 2026-12-25 on main, Far view (high) graphics. drawSpread: how much the draw calls at a spot may differ from main before failing (default 150), for spots where wandering creatures make it vary; sized from repeat runs of unchanged main (wilds: 1,093 to 1,422).",
   "browser": {
     "downloadGzipMb": 4,
     "downloadFiles": 400,
     "spots": {
       "central-city":      { "drawCalls": 2900, "kTriangles": 3100, "meshMB": 340, "codeP95Ms": 90, "rideP95Ms": 90, "hitches": 12, "garbageMBs": 150, "lateShaders": 6 },
       "village":           { "drawCalls": 4700, "kTriangles": 3300, "meshMB": 360, "codeP95Ms": 90, "rideP95Ms": 90, "hitches": 12, "garbageMBs": 150, "lateShaders": 6 },
-      "wilds":             { "drawCalls": 1400, "kTriangles": 3300, "meshMB": 390, "codeP95Ms": 60, "rideP95Ms": 60, "hitches": 12, "garbageMBs": 150, "lateShaders": 6 },
+      "wilds":             { "drawCalls": 1700, "drawSpread": 400, "kTriangles": 3300, "meshMB": 390, "codeP95Ms": 60, "rideP95Ms": 60, "hitches": 12, "garbageMBs": 150, "lateShaders": 6 },
       "monster-city-walls": { "drawCalls": 700,  "kTriangles": 850,  "meshMB": 420, "codeP95Ms": 60, "rideP95Ms": 60, "hitches": 12, "garbageMBs": 150, "lateShaders": 6 }
     }
   },
   "server": {
     "scenarios": {
-      "crowd":  { "players": 300,  "area": 300,  "seconds": 20, "tickMs": 25, "worstTickMs": 120, "moveSeenP95Ms": 150, "memMB": 250 },
-      "spread": { "players": 1000, "area": 3000, "seconds": 20, "tickMs": 25, "worstTickMs": 120, "moveSeenP95Ms": 150, "memMB": 250 }
+      "crowd":  { "players": 300,  "area": 300,  "seconds": 20, "tickMs": 25, "worstTickMs": 120, "moveSeenP95Ms": 150, "heapMB": 60 },
+      "spread": { "players": 1000, "area": 3000, "seconds": 20, "tickMs": 25, "worstTickMs": 120, "moveSeenP95Ms": 150, "heapMB": 60 }
     }
   }
 }
