@@ -17,7 +17,8 @@ import { affinity, fitsElement, ELEMENT_FX, ELEMENT_CHANCE } from './elements.mj
 import { HIDDEN_CLASSES } from './hiddenclasses.mjs';
 import { SECRET_SKILLS } from './mentors.mjs';
 const EFFECT_WORDS = { burn: 'set it burning', poison: 'poison it', bleed: 'make it leak', frost: 'slow it (enough frost freezes it)', drain: 'drain its charge', shock: 'shock it', soak: 'soak it', quake: 'knock it down', gust: 'stagger it', dazzle: 'dazzle it', wither: 'wither it' };
-const STAT_WORDS = { atk: 'ATK', def: 'DEF', matk: 'EATK' };
+const STAT_WORDS = { atk: 'ATK', def: 'DEF', matk: 'EATK', speed: 'move speed' };
+export const QUIET_NOTICE = 4; // (Silent Step: how close a monster must be to notice you)
 export const SKILLS = {
   power_strike: { name: 'Power Strike', icon: '💥', type: 'strike', mult: 2, sp: 8, cd: 4, text: 'One heavy blow: double damage.', rank: 'basic', cls: ['swordsman', 'blacksmith', 'businessman', 'any'] },
   whirlwind: { name: 'Whirlwind', icon: '🌀', type: 'sweep', mult: 1.3, radius: 3.5, sp: 14, cd: 8, text: 'Spin and hit every foe around you.', rank: 'advanced', cls: ['swordsman', 'assassin', 'any'] },
@@ -162,6 +163,16 @@ add('earth_prison', 'Earth Prison', '🏛️', 'expert', ['builder', 'tank'], 'E
 add('frozen_eternity', 'Frozen Eternity', '🧊', 'master', ['mage'], 'Water', 'nova', { type: 'sweep', mult: 2.6, radius: 9, magic: true, sp: 46, cd: 40, stun: 6, effect: { id: 'frost', chance: 1 } }, 'Everything near you freezes solid.');
 add('abyssal_chains', 'Abyssal Chains', '⛓️', 'master', ['assassin', 'tank'], 'Shadow', 'nova', { type: 'sweep', mult: 2.8, radius: 8, sp: 46, cd: 40, stun: 6, drain: 0.15 }, 'Chains from the abyss drag at every foe.');
 
+// MOVEMENT AND SENSES (2026-12-26): flying on the wind, Lightning's Overclock, the Assassin's silence
+// and the Healer's Scanner. fly: Jump climbs and Fly down drops, up to `height` m above the land, for
+// `secs`, then you float gently down; quiet: monsters only notice you within QUIET_NOTICE m (and
+// lose you beyond it), until you strike; scan: shows every foe within `radius` m (level, HP, a
+// lurker waiting) and shows players hidden by a cloak, for `secs`.
+add('updraft_flight', 'Updraft Flight', '🪶', 'advanced', ['any'], 'Wind', 'raise', { type: 'fly', secs: 10, height: 14, sp: 18, cd: 30 }, 'Pack the wind under you and fly.');
+add('overclock', 'Overclock', '⚡', 'advanced', ['any'], 'Lightning', 'channel', { type: 'buff', stat: 'speed', pct: 45, secs: 10, sp: 16, cd: 30 }, 'Lightning runs through your joints and every part of you moves faster.');
+add('silent_step', 'Silent Step', '🔇', 'basic', ['assassin'], 'Steel', 'breathe', { type: 'quiet', secs: 15, sp: 10, cd: 25 }, 'Your gears and feet go still and make no sound.');
+add('scanner_pulse', 'Scanner', '📡', 'basic', ['healer'], 'Steel', 'channel', { type: 'scan', radius: 40, secs: 10, sp: 10, cd: 20 }, 'A pulse from your core reads everything around you.');
+
 // a class's own: only those of that social class can use it (data/standing.mjs SOCIAL_SKILL); it
 // is never given at random
 add('noble_grace', 'Noble\'s Bearing', '👑', 'basic', ['any'], 'Gold', 'brace', { type: 'buff', stat: 'def', pct: 40, secs: 20, sp: 10, cd: 60, social: 'noble' }, 'Only for Nobles: the poise of high birth.');
@@ -225,7 +236,10 @@ export const rankIndex = (id) => Math.max(0, SKILL_RANKS.findIndex((r) => r.id =
 export function skillDetails(s) {
   const pow = `${s.mult}× ${s.magic ? 'EATK' : 'ATK'}`;
   let t = { strike: `${pow} to one foe in front`, sweep: `${pow} to every foe within ${s.radius} m`, bolt: `${pow} to a foe up to ${s.reach} m away`,
-    dash: `rush ${s.dist} m and strike for ${pow}`, heal: `restore ${s.pct}% of your HP`, buff: `+${s.pct}% ${STAT_WORDS[s.stat] || s.stat} for ${s.secs} s` }[s.type] || '';
+    dash: `rush ${s.dist} m and strike for ${pow}`, heal: `restore ${s.pct}% of your HP`, buff: `+${s.pct}% ${STAT_WORDS[s.stat] || s.stat} for ${s.secs} s`,
+    fly: `fly up to ${s.height} m above the land for ${s.secs} s (Jump climbs, Fly down drops), then float down`,
+    quiet: `for ${s.secs} s monsters only notice you within ${QUIET_NOTICE} m; striking ends it`,
+    scan: `shows every foe within ${s.radius} m (level, HP, lurkers) and players hidden by a cloak, for ${s.secs} s` }[s.type] || '';
   if (s.stun) t += `, pins it for ${s.stun} s`;
   if (s.hold) t += `, slows it for ${s.hold} s`;
   // (a blow with no effect of its own carries its element's: data/elements.mjs)

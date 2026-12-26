@@ -1,5 +1,7 @@
 // Talks to the game server. If no server is reachable (for example, a static preview page),
 // it falls back to a preview mode that keeps accounts in this browser only.
+import * as boughtData from './data/boughtcore.mjs';
+import * as coreData from './data/corepowers.mjs';
 import { rebornWith, growUp, changeClass, changeRace, awakenClass } from './data/game-data.mjs';
 import { deathOutcome } from './data/life.mjs';
 import { WEEK_MS, changeBlocked, CLASS_CHANGE, RACE_CHANGE } from './data/standing.mjs';
@@ -729,6 +731,40 @@ export async function rankUp(live) {
   return request('api/character/rankup', { method: 'POST' });
 }
 
+// The main power (data/corepowers.mjs): the Core Awakening's free roll at level 10, done by the
+// server once, and any secret technique now earned. `live` is the character as the game has it now.
+export async function corePower(live) {
+  if (await isPreviewMode()) {
+    return updatePreviewAccount((acc) => {
+      const c = acc.character;
+      if (!c) return { error: 'No character yet.' };
+      let awakened = false;
+      if (coreData.awakeningDue({ ...c, level: Math.max(c.level || 1, live?.level || 1) })) {
+        c.corePower = { id: coreData.rollPower(), xp: 0, used: {}, tech: [], at: Date.now() };
+        awakened = true;
+      } else if (c.corePower && live?.corePower?.id === c.corePower.id) c.corePower = { ...c.corePower, xp: Math.max(c.corePower.xp || 0, live.corePower.xp || 0), used: live.corePower.used || c.corePower.used };
+      return { ok: true, corePower: c.corePower || null, secrets: [], awakened };
+    });
+  }
+  return request('api/character/corepower', { method: 'POST' });
+}
+
+// Have the Core Surgeon fit a bought element core ({ el }, data/boughtcore.mjs): { ok, boughtCore, coins, inventory }
+export async function buyCore(el) {
+  if (await isPreviewMode()) {
+    return updatePreviewAccount((acc) => {
+      const c = acc.character;
+      if (!c) return { error: 'No character yet.' };
+      const why = boughtData.buyBlocked(c, el);
+      if (why) return { error: why };
+      const replaced = boughtData.boughtOf(c)?.el || null;
+      boughtData.fitCore(c, el);
+      return { ok: true, boughtCore: c.boughtCore, replaced, coins: c.coins, inventory: c.inventory };
+    });
+  }
+  return request('api/character/buycore', { method: 'POST', body: { el } });
+}
+
 // Pay the Guild to become another class ({ cls }) or race ({ race }) (data/standing.mjs); the game
 // loads the character again afterwards
 export async function changeSelf(body) {
@@ -787,7 +823,10 @@ export async function saveLocation(loc) {
 export async function saveProgress(progress) {
   if (await isPreviewMode()) {
     return updatePreviewAccount((acc) => {
+      // (the main power is only ever set by the Awakening: a save never changes or clears it)
+      const core = acc.character?.corePower || null;
       if (acc.character) Object.assign(acc.character, progress, { inventory: A.settleBag(progress.inventory, previewArtifacts.of(acc.character.name)) });
+      if (acc.character) acc.character.corePower = core && progress.corePower?.id === core.id ? { ...core, xp: Math.max(core.xp || 0, progress.corePower.xp || 0), used: progress.corePower.used || core.used } : core;
       if (progress.country !== undefined) acc.country = progress.country || null; // (kept for the next life too)
       return { ok: true };
     });
@@ -2225,4 +2264,17 @@ export async function ascentAct(body) {
     return { ok: true, best };
   }
   return request('api/ascent', { method: 'POST', body });
+}
+
+// The Core Reboot (data/gadgets.mjs, server/reboot.js): your friends and party members who are knocked
+// down now ({ has, down: [{ name, left, friend, party, by }] }), and waking one ({ ok, name }). Only the
+// online game's server can do it: it checks the friendship, the wait and your bag itself.
+const REBOOT_ONLINE = 'The Core Reboot works in the online game, where the server can reach your friend.';
+export async function rebootList() {
+  if (await isPreviewMode()) return { ok: true, has: true, down: [], preview: REBOOT_ONLINE };
+  return request('api/reboot');
+}
+export async function reboot(name) {
+  if (await isPreviewMode()) throw new Error(REBOOT_ONLINE);
+  return request('api/reboot', { method: 'POST', body: { name } });
 }

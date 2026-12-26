@@ -67,6 +67,7 @@ import { allSites, floorLevel, wardenLevel, campChiefLevel, lootCave, SITE_RETUR
 import { buildTower, buildCamp } from './strongholds.js';
 import { createAscent } from './ascent.js';
 import { createLegends } from './legends.js';
+import { createCoreSurgeon } from './coresurgeon.js';
 import { ASCENT_NAME, HALL_H, inTower, floorCave, floorCoins, floorLevel as towerLevel, FAKE_CHEST, chestCoins, FALL_COSTS_LIFE } from '../data/ascent.mjs';
 import { BREAKABLE, breakNeeds } from './scenery.js';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
@@ -131,8 +132,11 @@ import { createPractice } from './practice.js';
 import { awakenLook } from '../data/awakening.mjs';
 import { createDrops } from './drops.js';
 import { createHost } from './host.js';
+import { createGadgets } from './gadgets.js';
+import { droneDamage } from '../data/gadgets.mjs';
 import { BIND_SECS, BIND_REACH, REST_SECS, HOST_ORDERS, hostCap, fieldCap, bindChance, bindCost, unbindable, newSoul, soldierStats } from '../data/host.mjs';
 import { PICK_NEAR, SCENT, animalEats, isFood, landing } from '../data/drops.mjs';
+import { createCorePowers } from './corepowers.js';
 import { createParkour, CLIFF, SPRINT, COST, MANTLE_S, VAULT_S, OVER_S, SLIDE_S, poseClimb, poseMantle, poseVault, poseSlide } from './parkour.js';
 
 const WALK = 3.4;   // metres per second, a brisk game walking pace
@@ -143,6 +147,9 @@ const MAX_STEPS = 60; // (beyond that the steps get longer: 12 m a frame, faster
 // how hard you push off the ground to jump (m/s): about 1.5 m high, up to 1.9 m with high agility
 // (it was 4.2, under a metre, and felt like a hop)
 const JUMP_V = 5.4;
+const JUMP_HOLD = 0.32;    // seconds Jump can be held on the way up to go higher
+const JUMP_HOLD_G = 0.35;  // the share of gravity pulling you down while it is held
+const FLOAT_DOWN = 2.5;    // m/s you sink at, floating down after Updraft Flight
 const SWIM = 0.45;  // share of walking speed while swimming
 const CANOPY_RING = [[0, 0], [10, 0], [-10, 0], [0, 10], [0, -10], [22, 22], [-22, 22], [22, -22], [-22, -22]]; // (where the forest roof is felt, metres from you)
 const SWIM_LEAP = 0.3; // a jump at the top of the water clears it by this much (feet out), about a second in the air
@@ -614,6 +621,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
       for (const it of doorsNear(pos.x, pos.z, 14)) list.push([it.d.x, it.d.y, it.d.z, 6, () => useDoor(it)]);
       legends?.tapTargets(list, (L) => onEvent?.('legend', L));
+      surgeon?.tapTargets(list, (S) => onEvent?.('surgeon', S));
     }
     if (!inside) for (const m of creatures?.list || []) if (canHarvest(m) && !m.kind.animal && Math.hypot(m.x - pos.x, m.z - pos.z) < 12) list.push([m.x, m.y + 0.3, m.z, 2.6, () => harvestBody(m)]);
     if (swimming) { const c = seaCities.traderNear(pos.x, pos.y, pos.z); if (c) { const tr = seaCities.trader(c); list.push([tr.x, tr.y, tr.z, 5, () => onEvent?.('market', 'merfolk')]); } }
@@ -848,6 +856,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let heading = loc.heading ?? Math.PI;
   let velY = 0;
   let airborne = false;
+  let gadgets = null; // hover jets, fighting drone, scanner, repair kit, recall beacon (gadgets.js; made once the foes are known)
   let fallFrom = 0; // the height a fall started from
   let depth = null; // { cave, built, back, leftExit } while you're underground
   // A monster's tag shows only when it is in plain sight. Underground: close, and never through
@@ -889,10 +898,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let inside = null; // { built, back, shop, leftExit } while you're inside a building
   const FALL_SAFE = 4; // metres you can drop without getting hurt
   let creatures = null; // made below; caves built before then get their guards later
+  let corePw = null; // the main power's moves in the world (world/corepowers.js), made with the monsters
   // in the tower's doorway or its Lobby (not over its roofs)
   const inLobby = () => !!ascent?.built && !depth && !inside && pos.y < ascent.built.F + HALL_H && inTower(pos.x, pos.z);
   let ascent = null; // the Tower of Ascent (ascent.js), made once the monsters are
   let legends = null; // the Living Legends' workshops (legends.js)
+  let surgeon = null; // the Core Surgeon's clinic (coresurgeon.js)
   let husbandry = null; // hunting, cooking and the farms (made below, with the creatures)
   let crops = null, riding = null, hatchery = null, livestock = null; // growing your own, and your horse (made with husbandry)
   let oil = null; // oil seeps, the Oil Companies' derricks and your test pits (see oil.js)
@@ -1420,7 +1431,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // on the ground can reach: its bite, claws or blade can't touch you there (only a great beast in the
   // sky, a breath or a ranged attack can). `feetY`: the bottom of whoever it swings at.
   const REACH_UP = 0.6; // (how far above its own head a monster can still strike)
-  const aloftMe = () => !!riding?.flying || (!!powers.fly && airborne && !inside && !depth && !riding?.riding);
+  const aloftMe = () => !!riding?.flying || ((!!powers.fly || !!gadgets?.hovering()) && airborne && !inside && !depth && !riding?.riding); // (Hover Jets too)
   function aboveReach(m, feetY) { return !m.kind.beast && !m.kind.ranged && feetY > m.y + m.height + REACH_UP; }
   // The walk map round you (pathing.js, by Recast Navigation): monsters and townsfolk find their way
   // round walls and buildings with it. Ground is open where a body could stand: not in water, and
@@ -1442,7 +1453,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     getOthers: () => others.spots(),
     onHitAlly: (m, s) => (s.caravan ? caravans.hurt(s, m) : s.townSoldier ? breakMarch.hurt(s, m) : host.hurt(s, m)), // (a caravan's wagon or guard, a town's soldier, or a Soulbinder's soldier)
     onNet: (k, a) => share({ k, ...a }),
-    getPlayer: () => ({ x: pos.x, z: pos.z, y: pos.y, heading, radius: bodyR, dead, safe: isSafe(pos.x, pos.z), praying: prayerSafe, monster: RACES[(game?.character || character).race]?.side === 'monster', level: game?.character.level || character.level || 1, stage: game?.character.stage || 0, moving: speedNow > 1, running: runningNow && speedNow > WALK, underground: !!depth || !!inside, flying: aloftMe(), swim: swimming, boat: !!sailing?.aboard, grudges: game?.character.grudges || null, lure: speedNow < 0.3 && !riding?.riding && !!game?.character.inventory.some((e) => ITEMS[e.id]?.feed) }),
+    getPlayer: () => ({ ...(corePw?.decoyAt() ? { x: corePw.decoyAt().x, z: corePw.decoyAt().z } : { x: pos.x, z: pos.z }), cloak: !!corePw && (corePw.cloaked() || corePw.disguised()), quiet: clock.elapsedTime < quietUntil, y: pos.y, heading, radius: bodyR, dead, safe: isSafe(pos.x, pos.z), praying: prayerSafe, monster: RACES[(game?.character || character).race]?.side === 'monster', level: game?.character.level || character.level || 1, stage: game?.character.stage || 0, moving: speedNow > 1, running: runningNow && speedNow > WALK, underground: !!depth || !!inside, flying: aloftMe(), swim: swimming, boat: !!sailing?.aboard, grudges: game?.character.grudges || null, lure: speedNow < 0.3 && !riding?.riding && !!game?.character.inventory.some((e) => ITEMS[e.id]?.feed) }),
     isNight: () => night,
     sight: () => (depth || inside ? 1 : sightIn(weather)), // (fog, driving snow and blowing sand hide you)
     groundAt: (x, z, fromY) => groundAt(x, z, fromY),
@@ -1530,12 +1541,17 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       fight.shake(breath ? 0.45 : 0.3);
       fight.fought(clock.elapsedTime);
       if (m.practice) { const d = Math.max(1, Math.round(monsterHit(m.atk, m.level, game.stats().def * buffed('def'), game.character.level))); floatText(`-${d}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt'); m.onStrike?.(d); return; }
+      // a hologram copy (Invisibility) takes the blow meant for you
+      if (!breath && corePw?.decoyTakes(m)) return;
       const s = game.stats();
       // (the King of the Wild Dragons: his breath of the void, falling stars, and the Supernova)
       // your guard, if it is up and facing the blow, stops some (or, parried, all) of it
       const through = guardTake(m, breath);
       if (through <= 0) return;
-      const dmg = Math.max(1, Math.round(monsterHit(m.atk, m.level, s.def * buffed('def'), game.character.level) * (breath ? ({ cosmic: 1.6, star: 1.2, nova: 2.5, tail: 1.3 }[breath] ?? 1.5) : 1) * through * scale)); // (scale: a breath is weaker far off)
+      const hit = Math.max(1, Math.round(monsterHit(m.atk, m.level, s.def * buffed('def'), game.character.level) * (breath ? ({ cosmic: 1.6, star: 1.2, nova: 2.5, tail: 1.3 }[breath] ?? 1.5) : 1) * through * scale)); // (scale: a breath is weaker far off)
+      // a Field Bubble or Iron Plating (Core Powers) takes some or all of it first
+      const dmg = corePw ? corePw.absorb(hit) : hit;
+      if (dmg <= 0) { floatText('Blocked', pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'note'); return; }
       lastHurt = clock.elapsedTime;
       lastFoe = { m, at: clock.elapsedTime }; // (your dragon turns on whatever attacks you)
       floatText(breath ? `${{ fire: '🔥', frost: '❄️', storm: '⚡', water: '🌊', cosmic: '🌌', star: '☄️', nova: '💥', tail: '💢' }[breath] || ''} -${dmg}` : `-${dmg}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
@@ -1549,12 +1565,62 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   });
 
   for (const s of sites) if (s.built && s.place.cave) postGuards(s); // caves built before the monsters existed
+  // ---------- Core Powers (data/corepowers.mjs): walls, bubbles, cloaks, copies, gravity, space, metal ----------
+  const cloakLook = new THREE.MeshBasicMaterial({ color: 0xbfe8ff, transparent: true, opacity: 0.12, depthWrite: false });
+  corePw = createCorePowers({
+    scene, colliders, time: () => clock.elapsedTime, say: (...a) => say(...a), share: (a) => share(a),
+    getPos: () => pos, getHeading: () => heading, bodyH: () => bodyH, maxHp: () => game.stats().hp,
+    heightAt: (x, z) => groundAt(x, z),
+    indoors: () => !!depth || !!inside,
+    safeAt: (x, z) => !!safeZoneAt(x, z),
+    reachNear: () => bodyR + Math.max(1.8, weaponReach(game.weapon()).reach) * Math.max(0.8, bodyH / 1.8),
+    foeAt: (range) => foeAt(pos.x, pos.z, heading, range),
+    foesInFront: (range, arc) => foesAt(pos.x, pos.z, heading, range, arc),
+    // every foe within r of a spot (monsters, players on fighting ground, a duel foe)
+    foesAround(x, z, r) {
+      const out = creatures.list.filter((m) => !m.dead && !m.farm && Math.hypot(m.x - x, m.z - z) - (m.radius || 0.5) < r);
+      for (const q of playerFoes(x, z, 0, r, 4)) if (Math.hypot(q.x - x, q.z - z) < r + 0.45) out.push(q);
+      const f = foeProxy();
+      if (f && Math.hypot(f.x - x, f.z - z) < r + f.radius) out.unshift(f);
+      return out.slice(0, 24);
+    },
+    aimPoint(reach) {
+      const m = foeAt(pos.x, pos.z, heading, reach, 0.5);
+      return m ? { x: m.x, z: m.z } : { x: pos.x + Math.sin(heading) * reach * 0.6, z: pos.z + Math.cos(heading) * reach * 0.6 };
+    },
+    hit(m, mult) { const st = game.stats(); return damageMonster(m, mult, st.matk > st.atk, howOf({ skill: { type: 'sweep' }, weapon: game.weapon() })); },
+    pin: (m, secs) => pinFoe(m, secs),
+    spark: (x, y, z) => fight.sparks(x, y, z, 'magic', 16),
+    shake: (n) => fight.shake(n),
+    heavyWeapon: () => ['mace', 'club', 'axe', 'hammer', 'maul'].includes(game.weapon()?.type),
+    // a Space Step may go where you could walk: not through walls, rock or off a cliff
+    openAt(x, z) {
+      if (inside) return false;
+      if (depth) return depth.built.openAt(x, z, bodyR * 0.6);
+      return !blockedAt(x, z, bodyR, pos.y + 0.5) && Math.abs(groundAt(x, z) - pos.y) < 2.5;
+    },
+    moveTo(x, z) { pos.x = x; pos.z = z; pos.y = Math.max(pos.y, groundAt(x, z)); },
+    // cloaked: your own body shows only as a faint shimmer, so you still see where you are
+    setCloak(on) {
+      avatar.traverse((o) => {
+        if (!o.isMesh) return;
+        if (on && !o.userData.preCloak) { o.userData.preCloak = o.material; o.material = cloakLook; }
+        else if (!on && o.userData.preCloak) { o.material = o.userData.preCloak; delete o.userData.preCloak; }
+      });
+    },
+    setOtherHidden: (o, on) => others.hide(o.id, on),
+    otherPos: (id) => others.get(id),
+  });
+  // the gear Scanner Mk II (world/gadgets.js) shows cloaked players too
+  addEventListener('cc-scan', (e) => { const d = e.detail; if (d?.hidden && Number.isFinite(d.x)) corePw?.scanReveal(d.x, d.z, Number(d.radius) || 30, Number(d.secs) || 8); });
   // the Tower of Ascent and its endless climb (see ascent.js)
   ascent = createAscent({
     scene, colliders, hud: canvas.parentElement, say, onEvent: (type, data) => onEvent?.(type, data),
   });
   // the Living Legends' workshops in the far mountains (see legends.js, data/smiths.mjs)
   legends = createLegends({ scene, colliders, onFound: (L) => onEvent?.('legend-found', L) });
+  // the Core Surgeon's clinic, where a second element core is bought (see coresurgeon.js, data/boughtcore.mjs)
+  surgeon = createCoreSurgeon({ scene, colliders, onFound: (S) => onEvent?.('surgeon-found', S) });
 
   // ---------- monster attacks on the towns (see raids.js), started by the realm's keepers ----------
   raids = createRaids({ creatures, say, beatenBefore: (id) => breakMarch.beatenBefore(id), getPos: () => (inside ? { x: inside.back.x, z: inside.back.z } : { x: pos.x, z: pos.z }), inWorld: () => !inside && !depth });
@@ -1914,6 +1980,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (powers.nodeath) { game?.heal(1); if (cause === 'drown' || cause === 'fall') say('Death passes you by.', 'note'); return; }
     if (cause !== 'age' && depth?.cave.tower && depth.cave.tower < FALL_COSTS_LIFE) { towerFall(); return; } // (a fall low in the Tower of Ascent costs no life)
     dead = true;
+    gadgets?.stopAll();
     onEvent?.('defeated', { by: m.kind.name, cause });
   }
   // Hurt by the weather or the land (lightning, a tornado, the cold, a rockslide, quicksand): `part`
@@ -2942,6 +3009,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (van) return [van.label, () => onEvent?.('caravan', van), 'use_talk'];
       const legend = legends?.near();
       if (legend) return [`Talk to ${legend.name}`, () => onEvent?.('legend', legend), 'use_talk'];
+      const doc = surgeon?.near();
+      if (doc) return [`Talk to ${doc.name}`, () => onEvent?.('surgeon', doc), 'use_talk'];
       const npc = npcNear(pos.x, pos.z);
       if (npc) return [`Talk to ${npc.name || 'them'}`, () => talkTo(npc), 'use_talk'];
       const shop = shopNear(pos.x, pos.z);
@@ -3065,6 +3134,57 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     onFell(s) { say(`Your ${s.soul.title.toLowerCase()} is beaten. Its gem goes back into your Gem Lantern to rest for ${REST_SECS / 60} minutes`, 'hurt'); game.touch('bag'); },
     floatText,
   });
+  // ---------- gear and gadgets (gadgets.js, data/gadgets.mjs) ----------
+  // the foes round you for the drone and the Scanner: monsters (only those fighting you, or the one
+  // you are locked on to, unless `all`), and players (out where players may fight, unless `all`)
+  function gadgetFoes(range, all = false) {
+    const out = [], lvl = game?.character.level || 1;
+    for (const m of creatures.list) {
+      if (m.dead || m.hp <= 0 || m.farm || m.noHit) continue;
+      const dx = m.x - pos.x, dz = m.z - pos.z;
+      if (Math.abs(dx) > range || Math.abs(dz) > range) continue;
+      const d = Math.hypot(dx, dz);
+      if (d > range || (!all && m !== lockOn && !m.angry)) continue;
+      out.push({ ref: m, monster: true, locked: m === lockOn, fighting: !!m.angry, dist: d, x: m.x, y: m.y, z: m.z, height: m.height,
+        name: m.title || m.kind.name, level: m.level, hpShare: m.hp / Math.max(1, m.maxHp), strong: !m.wb && gapShrink(lvl, m.level) < 0.3, boss: !!(m.boss || m.chief || m.kind.beast?.king) });
+    }
+    if (all || onFightingGround()) {
+      const place = placeNow();
+      for (const o of others.targets(pos.x, pos.z, range)) {
+        if (!all && place === 'out' && !fightingGround('out', o.x, o.z)) continue;
+        const d = Math.hypot(o.x - pos.x, o.z - pos.z);
+        if (d > range) continue;
+        out.push({ ref: o.id, player: true, hitMeAt: pvpHitBy.get(o.id) || 0, dist: d, x: o.x, y: o.y, z: o.z, height: o.height, name: o.name, live: () => others.get(o.id) });
+      }
+    }
+    return out;
+  }
+  gadgets = createGadgets(scene, {
+    me: () => ({ x: pos.x, y: pos.y, z: pos.z, heading, height: bodyH, dead: !!dead }),
+    foes: gadgetFoes,
+    shootMonster(m, mult) {
+      const s = game.stats();
+      let dmg = droneDamage(s.atk * buffed('atk'), mult, m.def || 0);
+      if (!m.wb) dmg = Math.max(1, Math.round(dmg * gapShrink(game.character.level, m.level)));
+      floatText(`${dmg}`, new THREE.Vector3(m.x, m.y + m.height + 0.2, m.z), 'dmg');
+      fight.fought(clock.elapsedTime);
+      finishHit(m, creatures.hit(m, dmg, 'pierce'));
+      return dmg;
+    },
+    shootPlayer: (id, gid) => pvp?.hit({ k: 'gadget', id: gid, o: [id] }),
+    heal: (n) => game?.heal(n),
+    maxHp: () => game?.stats().hp || 1,
+    hurtAt: () => lastHurt,
+    say: (text, kind) => say(text, kind),
+    sparks: (x, y, z, kind, n) => fight.sparks(x, y, z, kind, n),
+    layer: floatLayer,
+    toScreen(x, y, z) {
+      const v = scanV.set(x, y, z).project(camera);
+      if (v.z > 1 || Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) return null;
+      return { x: (v.x + 1) / 2 * viewW, y: (1 - v.y) / 2 * viewH };
+    },
+  });
+  const scanV = new THREE.Vector3();
   const isBinder = () => game?.character.cls === 'soulbinder';
   const hostOf = () => (game.character.host ??= { order: 'fight', souls: [], next: 1 });
   let hostSyncT = 0;
@@ -3834,6 +3954,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   // Skills that raise ATK or DEF for a while
   const buffs = { atk: { pct: 0, until: 0 }, def: { pct: 0, until: 0 } };
+  // Updraft Flight (Wind), Silent Step (Assassin) and the gentle float down after a flight
+  let windFlyUntil = 0, windFlyTop = 0, floatDownUntil = 0, quietUntil = 0, jumpHold = 0;
+  const speedBuff = () => (buffs.speed && clock.elapsedTime < buffs.speed.until ? 1 + buffs.speed.pct / 100 : 1);
+  // a stronger body jumps higher (Strength, up to +1.4 m/s)
+  const jumpStrength = () => Math.min(((game?.character || character).stats.str || 0) * 0.006, 1.4);
   // skill buffs and potion buffs add together
   const buffed = (stat) => 1 + ((buffs[stat] && clock.elapsedTime < buffs[stat].until ? buffs[stat].pct : 0) + (game?.boostPct(stat) || 0)) / 100;
 
@@ -3887,6 +4012,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (!pvpQueue) { pvpQueue = { key, b: { ...b, n: b.k === 'swing' ? Math.round(mult * 100) / 100 : undefined }, o: [] }; queueMicrotask(flushPvp); }
     if (!pvpQueue.o.includes(m.pvp)) pvpQueue.o.push(m.pvp);
   }
+  // when a player last hit you, and who (your Fighting Drone shoots back; no Recall Beacon in a fight)
+  let pvpHurtAt = 0;
+  const pvpHitBy = new Map();
   // what the server says of a fight between players (see live.js onFight)
   function fightNews(m) {
     if (m.t === 'hit') {
@@ -3894,9 +4022,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (o) floatText(`${m.dmg}${m.crit ? '!' : ''}`, new THREE.Vector3(o.x, o.y + o.height + 0.2, o.z), m.crit ? 'crit' : 'dmg');
     } else if (m.t === 'hurt') {
       if (!game || dead) return;
+      pvpHurtAt = Date.now();
+      if (Number.isInteger(m.from)) pvpHitBy.set(m.from, pvpHurtAt);
       lastHurt = clock.elapsedTime;
-      floatText(`-${m.dmg}${m.crit ? '!' : ''}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
-      if (game.damage(m.dmg)) defeated({ kind: { name: m.by } }, 'player');
+      const took = corePw ? corePw.absorb(m.dmg) : m.dmg; // (your bubble or plating, as on the server's word)
+      floatText(`-${took}${m.crit ? '!' : ''}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
+      if (took > 0 && game.damage(took)) defeated({ kind: { name: m.by } }, 'player');
       else flinch(m.crit ? 1.6 : 1.1);
     } else if (m.t === 'dead') defeated({ kind: { name: m.by } }, 'player');
     else if (m.t === 'kill') { say(`You beat ${m.name}! A Gem Shard is yours`, 'exp'); game.addItem(GEM_SHARD, 1); }
@@ -3911,6 +4042,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
 
   // Hit a monster with your weapon (or fists); `mult` and `magic` come from skills
   function damageMonster(m, mult = 1, magic = null, how = null, shotWith = null) {
+    corePw?.struck(); // (a blow shows you: the Light-Bend Cloak and a Disguise end)
+    if (quietUntil) { quietUntil = 0; say('Silent Step ends: they can hear you', 'note'); }
     const w = shotWith || game?.weapon();
     const s = game.stats();
     const useMagic = magic ?? !!w?.magic;
@@ -4038,6 +4171,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (row && Number.isInteger(row.id) && ITEMS[row.item?.id] && [row.x, row.y, row.z].every(Number.isFinite) && from && from.distanceTo(new THREE.Vector3(row.x, row.y, row.z)) < 20 && m.p === placeNow()) drops.thrown(row, from);
       return;
     }
+    if (m.k === 'cpow') { const q = others.get(m.i); if (q) corePw?.fromOther(m, { id: m.i, ...q }); return; }
     const o = others.entry(m.i);
     if (!o || !o.body.visible) return;
     const b = o.body, p = b.position.clone(), h = b.userData.height || 1.8, hd = b.rotation.y;
@@ -4078,6 +4212,41 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     }
   }
 
+  // A Core Power's move: GP, the move itself, the body's move and its points toward the power's level
+  function usePower(sk) {
+    const c = game.character;
+    if (c.sp < sk.sp) return 'sp';
+    blowKind = { k: 'power', id: sk.id };
+    faceLock();
+    const before = c.sp;
+    const r = corePw.use(sk);
+    if (r !== 'ok') { blowKind = { k: 'swing' }; return r; }
+    c.sp = Math.max(0, before - sk.sp);
+    game.touch('sp');
+    game.powerUsed?.(sk.id, 1);
+    const mv = moveFor({ type: sk.slot === 'attack' ? (sk.type === 'ambush' ? 'strike' : 'bolt') : 'buff', stat: 'def' });
+    attackT = -1; swungAt = clock.elapsedTime;
+    skillPose = { move: mv, t: 0, dur: mv.dur };
+    const f = { x: pos.x + Math.sin(heading) * 6, z: pos.z + Math.cos(heading) * 6 };
+    share({ k: 'cpow', t: 'fx', ty: sk.type, x: rd(f.x), z: rd(f.z), h: rd(heading), c: sk.color });
+    say(sk.name, 'exp');
+    return 'ok';
+  }
+
+  // The Healer's Scanner: every foe within reach shows its level and HP (and a lurker waiting to
+  // spring), and players hidden by a cloak can be seen again for a while (world/corepowers.js)
+  function scanAround(sk) {
+    const near = creatures.list.filter((m) => !m.dead && !m.farm && Math.hypot(m.x - pos.x, m.z - pos.z) < sk.radius)
+      .sort((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) - Math.hypot(b.x - pos.x, b.z - pos.z)).slice(0, 12);
+    near.forEach((m, i) => setTimeout(() => {
+      if (m.dead) return;
+      const hp = Math.max(1, Math.round(100 * m.hp / m.maxHp));
+      floatText(`${m.state === 'lurk' ? 'Lurking! ' : ''}${m.title || m.kind?.name || 'Monster'} Lv ${m.level} · ${hp}% HP`, new THREE.Vector3(m.x, m.y + m.height + 0.6, m.z), m.state === 'lurk' ? 'hurt' : 'note');
+    }, 120 + i * 90));
+    const shown = corePw?.scanReveal(pos.x, pos.z, sk.radius, sk.secs) || 0;
+    say(`Scanner: ${near.length} foe${near.length === 1 ? '' : 's'} within ${sk.radius} m${shown ? `, ${shown} hidden player${shown === 1 ? '' : 's'} shown` : ''}`, 'exp');
+  }
+
   // Use a skill (see data/skills.mjs). Returns 'ok', 'sp' (not enough SP), 'none' (nothing to hit) or 'busy'.
   function useSkill(sk) {
     if (!game || dead || resting()) return 'busy';
@@ -4089,6 +4258,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return 'ok';
     }
     const c = game.character;
+    // a Core Power's move (data/corepowers.mjs, played by world/corepowers.js)
+    if (sk.power) return usePower(sk);
     // a skill of another element is weaker in your hands, one of the element opposite yours can't
     // be used at all, and one of your own is the strongest (data/elements.mjs; a Unique Skill has none)
     if (!sk.unique && sk.mult) {
@@ -4176,6 +4347,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       floatText(`+${Math.round(game.stats().hp * sk.pct / 100)} HP`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'exp');
     } else if (sk.type === 'buff') {
       buffs[sk.stat] = { pct: sk.pct, until: clock.elapsedTime + sk.secs };
+    } else if (sk.type === 'fly') {
+      // Updraft Flight: no room for it indoors, underground, in the water or in the saddle
+      if (inside || depth || riding?.riding || swimming) { say('No open sky to fly in here', 'hurt'); return 'busy'; }
+      windFlyUntil = clock.elapsedTime + sk.secs; windFlyTop = sk.height;
+      pos.y += 0.6; // (a little lift as the wind takes you)
+    } else if (sk.type === 'quiet') {
+      quietUntil = clock.elapsedTime + sk.secs;
+    } else if (sk.type === 'scan') {
+      scanAround(sk);
     }
     c.sp = Math.max(0, c.sp - sk.sp);
     if (!sk.unique) spendTank(c, sk.el, sk.sp);
@@ -5234,7 +5414,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (Math.abs(fz) > 0.05) {
         const h = aboutFace ? backHeading : heading; // turning round: walk the new way straight away
         move.set(Math.sin(h) * Math.sign(fz), 0, Math.cos(h) * Math.sign(fz));
-        target = (running && fz > 0 ? RUN : WALK) * (fz < 0 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * Math.min(1, Math.abs(fz)) * bodyPace() * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed || 1);
+        target = (running && fz > 0 ? RUN : WALK) * (fz < 0 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * Math.min(1, Math.abs(fz)) * bodyPace() * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed || 1) * speedBuff();
       }
       if (!look) {
         const back = Math.atan2(Math.sin(heading + Math.PI - yaw), Math.cos(heading + Math.PI - yaw));
@@ -5262,7 +5442,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (Math.abs(back) < 2) { const turn = back * Math.min(1, dt * 2.2) * Math.min(1, amount); yaw += turn; backYaw += turn; }
       }
       // move the way you want to go, even while still turning to face it
-      target = (running && fz > -0.1 ? RUN : WALK) * (fp && fz < -0.1 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * amount * bodyPace() * hz.pace * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed || 1);
+      target = (running && fz > -0.1 ? RUN : WALK) * (fp && fz < -0.1 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * amount * bodyPace() * hz.pace * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed || 1) * speedBuff();
     }
     if (sprinting) target *= SPRINT;
     if (clock.elapsedTime < pinnedUntil) target = 0; else if (clock.elapsedTime < slowUntil) target *= 0.45;
@@ -5409,7 +5589,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     } else { breath = Math.min(BREATH, breath + dt * (under ? 20 : 12)); drownT = 0; }
     showBreath(breath / BREATH);
     // an admin's Fly power (outdoors, on foot): Jump goes up, Fly down goes down, and you hang in the air
-    const flying = powers.fly && !dead && !inside && !depth && !riding?.riding;
+    const windFly = t < windFlyUntil && !dead && !inside && !depth && !riding?.riding && !swimming;
+    if (windFlyUntil && !windFly) { windFlyUntil = 0; floatDownUntil = t + 8; say('The wind lets you down gently', 'note'); }
+    const flying = (powers.fly || windFly) && !dead && !inside && !depth && !riding?.riding;
     // in the air, moving on towards a ledge your hands reach: you catch it and pull yourself up
     if (airborne && !feat && fz > 0.3 && velY < 3 && canParkour() && t - grabTry > 0.08) {
       grabTry = t;
@@ -5447,16 +5629,23 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (riding.flying) swimming = false;
       ground = pos.y; velY = 0; airborne = false; fallFrom = pos.y;
     }
+    else if (gadgets.hovering() && (dead || inside || depth || riding?.riding || sailing?.aboard)) gadgets.stopHover();
+    else if (gadgets.hovering()) {
+      // Hover Jets (or flying under Wind): hold Jump to rise, let go to drift down; no fall damage
+      pos.y = underCeiling(gadgets.hoverY(dt, pos.y, ground, held('jump') || held('flyup') || jumpQueued, flyDownHeld() || flyDown), pos.y);
+      velY = 0; airborne = pos.y > ground + 0.05; fallFrom = pos.y;
+    }
     else if (flying) {
-      const climb = (running ? 18 : 7) * dt;
-      if (held('flyup') || jumpQueued) pos.y = underCeiling(pos.y + climb, pos.y);
+      const climb = (powers.fly ? (running ? 18 : 7) : 5) * dt;
+      if (held('flyup') || held('jump') || jumpQueued) pos.y = underCeiling(pos.y + climb, pos.y);
       if (flyDownHeld() || flyDown) pos.y -= climb;
-      pos.y = Math.min(Math.max(pos.y, ground), ground + 600);
+      pos.y = Math.min(Math.max(pos.y, ground), ground + (powers.fly ? 600 : windFlyTop));
       velY = 0; airborne = pos.y > ground + 0.05; fallFrom = pos.y;
     }
     else if ((jumpPress || jumpQueued) && !airborne && !onBoat && tryFeat(t)) { /* a vault or a pull-up instead of a jump */ }
     else if ((held('jump') || jumpQueued) && !airborne && (!swimming || dive < 0.3) && !onBoat && !dead && !hz.stuck) {
-      velY = riding?.jump() ?? (game?.injurySpeed() < 1 ? 2.4 : JUMP_V + Math.min(character.stats.agi * 0.01, 0.9));
+      velY = riding?.jump() ?? (game?.injurySpeed() < 1 ? 2.4 : JUMP_V + Math.min(character.stats.agi * 0.01, 0.9) + jumpStrength());
+      jumpHold = riding?.riding || swimming || game?.injurySpeed() < 1 ? 0 : JUMP_HOLD;
       // swimming at the top: a leap clear of the water for about a second, then a splash back in
       if (swimming) velY = Math.sqrt(2 * 9.81 * (water - ground + SWIM_LEAP)) * (game?.injurySpeed() < 1 ? 0.75 : 1);
       // standing in water you can still jump, a little lower the deeper it is
@@ -5467,9 +5656,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // walking down a slope keeps your feet on it; only a real drop (a cliff, a ledge) is a fall
     const drop = pos.y - ground;
     // stepping up (a stair, a log, a bridge) lifts you over a moment instead of in one jump
-    if (flying || feat) { /* held in the air above (or carried by a vault or pull-up) */ } else if (!airborne && drop < 0.35 + speedNow * dt * 2.2) { pos.y = drop < -0.05 && drop > -0.85 ? pos.y + Math.min(-drop, dt * 5) : ground; velY = 0; } else {
+    if (flying || feat || gadgets.hovering()) { /* held in the air above (or carried by a vault or pull-up, or by jets) */ } else if (!airborne && drop < 0.35 + speedNow * dt * 2.2) { pos.y = drop < -0.05 && drop > -0.85 ? pos.y + Math.min(-drop, dt * 5) : ground; velY = 0; } else {
       if (!airborne && drop > 0) { airborne = true; fallFrom = pos.y; }
-      velY -= 9.81 * dt;
+      // holding Jump on the way up carries you higher (up to JUMP_HOLD s); floating down after a flight
+      // you sink slowly and land softly
+      const holding = jumpHold > 0 && velY > 0 && held('jump');
+      jumpHold = holding ? jumpHold - dt : 0;
+      velY -= 9.81 * dt * (holding ? JUMP_HOLD_G : 1);
+      if (t < floatDownUntil) { velY = Math.max(velY, -FLOAT_DOWN); fallFrom = pos.y; }
       const rise = underCeiling(pos.y + velY * dt, pos.y);
       if (velY > 0 && rise < pos.y + velY * dt) velY = 0; // (bumped your head)
       pos.y = rise;
@@ -5491,7 +5685,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         fallFrom = pos.y;
       }
     }
-    if (!airborne) fallFrom = pos.y;
+    if (!airborne) { fallFrom = pos.y; floatDownUntil = 0; }
 
     const eyes = firstNow();
     if (eyes && !sitting) heading = yaw - Math.PI; // in first person your body faces where you look
@@ -5566,6 +5760,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     moveHelper(dt, t);
     moveGuard(dt, t);
     tickHost(dt, t);
+    gadgets.tick(dt, t);
     others.tick(dt, t);
     drops.update(dt);
     lookAtDrops(dt);
@@ -5698,6 +5893,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     for (const k of skyCards.values()) { k.card.group.visible = !inside && !depth && Math.hypot(pos.x - k.place.x, pos.z - k.place.z) < 1500; if (k.card.group.visible) k.card.update(t, 42); }
     pathing.update(pos.x, pos.z, !!depth || !!inside);
     creatures.update(dt, t);
+    corePw?.update(dt); // (after the monsters: a lifted one floats above where they stood it)
     raids?.tick(dt); townChatter(dt);
     worldBosses.tick(dt, t);
     caravans.tick(dt, t);
@@ -5939,7 +6135,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
     }
     for (const q of mobVillages.values()) q.built.update(t, pos, creatures.list);
-    if (!depth && !inside) { ascent.update(pos.x, pos.z, dt, t); legends?.update(pos.x, pos.z, t); husbandry.tick(dt, t); crops?.tick(t); livestock?.tick(t); riding?.tick(dt, t, speedNow, airborne); sailing?.tick(dt, t); harbours.animate(t, dt, pos); seaCities.tick(t, creatures); traderHint(t); dragonFight(dt); hatchery?.tick(dt, t); stepInFire(dt); lowFlight(dt); }
+    if (!depth && !inside) { ascent.update(pos.x, pos.z, dt, t); legends?.update(pos.x, pos.z, t); surgeon?.update(pos.x, pos.z, t); husbandry.tick(dt, t); crops?.tick(t); livestock?.tick(t); riding?.tick(dt, t, speedNow, airborne); sailing?.tick(dt, t); harbours.animate(t, dt, pos); seaCities.tick(t, creatures); traderHint(t); dragonFight(dt); hatchery?.tick(dt, t); stepInFire(dt); lowFlight(dt); }
     wildfire?.tick(dt, t, outside ? weather.rain : 0);
     showCrosshair(!!riding?.flyer() && !dead && !windowOpen?.());
     walkBuild?.update();
@@ -6270,6 +6466,22 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       return n;
     },
     commandDragon: () => commandDragon(),
+    // ---------- gear and gadgets (gadgets.js; main.js checks the bag, the level and the rest) ----------
+    // hover(secs, height): jets on (also for flying under Wind); scanFoes(radius): foes round you
+    hover(secs, height) { if (dead || inside || depth || riding?.riding || sailing?.aboard) return 'Hover Jets work outdoors, on foot.'; return gadgets.startHover(secs, height); },
+    get hovering() { return gadgets.hovering(); },
+    scanFoes: (radius) => gadgets.scanFoes(radius),
+    gadgets,
+    // why a Recall Beacon can't be used now (data/gadgets.mjs recallBlock)
+    recallState: () => ({ dead: !!dead, hall: !!inHall, depth: !!depth, duel: !!arenaLock || !!duelFoe, pvpAt: pvpHurtAt }),
+    // the nearest Beacon out in the open (where you would rise): { x, z, name }
+    nearestBeacon() {
+      const spots = placesWithPositions().filter((p) => !p.cave && (p.city || p.village || p.spawn));
+      const at = inside ? inside.back : pos;
+      const best = spots.reduce((q, r) => (Math.hypot(r.x - at.x, r.z - at.z) < Math.hypot(q.x - at.x, q.z - at.z) ? r : q));
+      if (best.city) { updateSites(best.x, best.z); const c = builtCities().find((q) => q.place.id === best.id)?.built.checkpoint; if (c) return { x: c.x, z: c.z, name: best.name }; }
+      return { x: best.x + 3, z: best.z + 3, name: best.name };
+    },
     petOrder, castSpellNamed,
     hostList, hostOrder, hostCall, hostRelease,
     petNow: () => { const c = riding?.companion(), m = riding?.mount(); return c ? { kind: 'dragon', id: c.id, item: m?.item, name: BEASTS[c.id].name } : m ? { kind: 'mount', id: m.id, item: m.item, name: ITEMS[m.item]?.name } : null; },
