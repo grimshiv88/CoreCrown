@@ -211,6 +211,16 @@ export function createProgress(c, { save, onChange, onEvent }) {
   let forging = null; // the piece on the anvil right now: { id, plus }
   let shopSpot = null; // where you stood outdoors when you last went into a shop (for which city's smith it is)
   const entry = (key) => c.inventory.find((s) => s.uid === key) || c.inventory.find((s) => !s.uid && s.id === key);
+  // a piece's attributes, worked out again only when its wear, repairs or print change (stats() asks
+  // for them many times a frame)
+  const attrMemo = new WeakMap();
+  const attrsOf = (e) => {
+    const m = attrMemo.get(e);
+    if (m && m.dur === e.dur && m.rep === e.rep && m.fp === e.fp) return m.a;
+    const a = attributes(ITEMS[e.id], e);
+    attrMemo.set(e, { dur: e.dur, rep: e.rep, fp: e.fp, a });
+    return a;
+  };
   const gearIn = (slot) => {
     const e = c.equipped[slot] && c.inventory.find((s) => s.uid === c.equipped[slot]);
     if (!e) return null;
@@ -222,7 +232,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     // keen, well-balanced copy hits a little harder or swings a little quicker, a badly worn one hits
     // softer, and a broken one does nothing until it is mended
     if (g.kind === 'weapon' || g.kind === 'armour') {
-      const a = attributes(ITEMS[e.id], e);
+      const a = attrsOf(e);
       g.broken = a.state.id === 'broken';
       if (g.kind === 'weapon') { g.power = Math.round(g.power * a.power); g.speed = Math.round(g.speed * a.speed * 100) / 100; }
       else if (a.state.id === 'worn' || g.broken) { g.def = Math.round((g.def || 0) * (g.broken ? 0 : a.state.power)); g.mdef = Math.round((g.mdef || 0) * (g.broken ? 0 : a.state.power)); }
