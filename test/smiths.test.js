@@ -71,7 +71,7 @@ test("a Legend's art clears the outline for their kinds of piece only", () => {
   assert.equal(artEye(['rasheed'], axe), 0);
   assert.equal(artEye(['rasheed', 'kharzul', 'seren'], sword), 0.24); // (capped)
   assert.equal(artEye(['nope'], sword), 0);
-  const plain = newForging(sword, 30, 10, () => 0.5), keen = newForging(sword, 30, 10, () => 0.5, 0, ART_EYE);
+  const plain = newForging(sword, 30, 10, () => 0.5), keen = newForging(sword, 30, 10, () => 0.5, 0, { eye: ART_EYE });
   assert.ok(Math.abs(keen.clarity - Math.min(1, clarity(30, 10) + ART_EYE)) < 1e-9 && keen.clarity > plain.clarity);
 });
 

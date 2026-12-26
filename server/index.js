@@ -192,6 +192,8 @@ app.get('/api/cities', async (req, res) => res.json({ raised: { ...(await cityGa
 app.post('/api/rift/clear', requireAccount, answer((body, acc) => require('./rifts').clear(acc, body)));
 app.post('/api/rift/buy', requireAccount, answer((body, acc) => require('./rifts').buy(acc, body)));
 app.post('/api/gifts', requireAccount, answer((body, acc) => gifts.act(acc.id, body)));
+// forging at the anvil: the server seeds each forging and replays its blows (server/forge.js)
+app.post('/api/forge', requireAccount, answer((body, acc) => require('./forge').act(acc, body)));
 
 app.post('/api/character/ceremony', requireAccount, async (req, res) => {
   const result = await characters.ceremony(req.account.id);
@@ -202,6 +204,14 @@ app.post('/api/character/ceremony', requireAccount, async (req, res) => {
 app.post('/api/character/died', requireAccount, answer(async (body, acc) => {
   const r = await characters.died(acc.id, body);
   if (r.ok) link.died(acc.id, r.downUntil || Date.now()); // (the live world: no blows on them while they rest)
+  return r;
+}));
+
+// the Core Reboot (data/gadgets.mjs, server/reboot.js): who you could wake, and waking a friend
+app.get('/api/reboot', requireAccount, async (req, res) => { const r = await require('./reboot').list(req.account); res.status(r.error ? 400 : 200).json(r); });
+app.post('/api/reboot', requireAccount, answer(async (body, acc) => {
+  const r = await require('./reboot').wake(acc, body);
+  if (r.ok) link.woke(r.id); // (the live world: they may fight and be fought again)
   return r;
 }));
 

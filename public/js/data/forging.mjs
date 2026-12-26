@@ -87,16 +87,80 @@ const SHAPES = {
   feet: [[0, 0.5], [0.3, 0.4], [0.62, 0.52], [0.86, 0.7], [1, 0.3]],
   shield: [[0, 0.24], [0.25, 0.56], [0.5, 0.86], [0.75, 0.56], [1, 0.24]],
 };
+// where the grip ends and the blade (or head) begins, 0..1 along the bar
+export const gripEnd = (it) => SHAPES[shapeKind(it)][1][0];
 export const shapeKind = (it) => (it.kind === 'weapon' ? (SHAPES[it.type] ? it.type : 'sword') : (SHAPES[it.slot] ? it.slot : 'body'));
-export function shapeFor(it) {
-  const pts = SHAPES[shapeKind(it)];
+// A weapon's blade profile, picked with its make: the same piece hammered to another outline. Each
+// bends the shape along the working part only (from `from` on; the grip end is never touched):
+// `belly` swells or thins the middle, `tip` the last third, `base` the shoulder by the guard.
+export const PROFILES = [
+  { id: 'straight', name: 'Straight', text: 'even width, the classic line', belly: 0, tip: 0, base: 0 },
+  { id: 'leaf', name: 'Leaf', text: 'swells past the middle: deep cuts', belly: 0.16, tip: -0.1, base: -0.08 },
+  { id: 'taper', name: 'Tapered', text: 'narrows to a long point: thrusts', belly: -0.06, tip: -0.22, base: 0.06 },
+  { id: 'broad', name: 'Broad', text: 'wide to the tip: heavy chops', belly: 0.08, tip: 0.18, base: 0.1 },
+];
+export const profileOf = (p) => PROFILES[p] || PROFILES[0];
+export function shapeFor(it, p = 0) {
+  const pts = SHAPES[shapeKind(it)], pr = profileOf(it.kind === 'weapon' ? p : 0);
+  const from = pts[1][0];
   return Array.from({ length: SEGMENTS }, (_, i) => {
     const x = i / (SEGMENTS - 1);
     const k = Math.max(1, pts.findIndex(([px]) => px >= x));
     const [x0, y0] = pts[k - 1], [x1, y1] = pts[k];
     const f = Math.min(1, Math.max(0, (x - x0) / (x1 - x0 || 1)));
-    return y0 + (y1 - y0) * f * f * (3 - 2 * f);
+    const v = y0 + (y1 - y0) * f * f * (3 - 2 * f);
+    if (x <= from) return v;
+    const u = (x - from) / (1 - from); // 0 at the shoulder, 1 at the tip
+    const bend = pr.base * Math.max(0, 1 - u * 3) + pr.belly * Math.sin(Math.PI * Math.min(1, u * 1.25)) + pr.tip * Math.max(0, u * 1.5 - 0.5);
+    return Math.max(0.06, v * (1 + bend));
   });
+}
+
+// The metals a piece can be forged from, and how each behaves under the hammer (placeholder
+// numbers, for the owner to tune): `soft` how much metal a blow moves, `cools` how fast it loses
+// heat, `hard` how keen an edge it holds (and how readily it cracks cold), `tough` how well it takes
+// knocks without chipping, `dense` how heavy it is. 1 is plain iron.
+export const METALS = {
+  copper_ore: { name: 'Copper', soft: 1.25, cools: 1.2, hard: 0.55, tough: 0.8, dense: 1.05 },
+  scrap_metal: { name: 'Scrap steel', soft: 0.95, cools: 1.05, hard: 0.9, tough: 0.75, dense: 1 },
+  iron_ore: { name: 'Iron', soft: 1, cools: 1, hard: 1, tough: 1, dense: 1 },
+  silver_ore: { name: 'Silver', soft: 1.15, cools: 0.9, hard: 0.9, tough: 0.95, dense: 1.12 },
+  gold_ore: { name: 'Gold', soft: 1.3, cools: 0.85, hard: 0.8, tough: 0.9, dense: 1.3 },
+  ruby: { name: 'Ruby steel', soft: 0.85, cools: 1, hard: 1.2, tough: 0.9, dense: 0.95 },
+  dragonite: { name: 'Dragonite', soft: 0.8, cools: 0.75, hard: 1.25, tough: 1.2, dense: 1 },
+  diamond: { name: 'Diamond steel', soft: 0.7, cools: 1.1, hard: 1.4, tough: 0.85, dense: 0.9 },
+  orichalcum: { name: 'Orichalcum', soft: 0.9, cools: 0.7, hard: 1.35, tough: 1.3, dense: 0.95 },
+};
+export const metalOf = (m) => METALS[m] || METALS.iron_ore;
+
+// Smith's hammers. The hammer in hand changes every blow: `true` how near the aim it lands (lower is
+// truer), `head` how much metal a strong blow moves, `marks` how rough a face it leaves on the
+// steel (a worn, uneven face pits the metal, seen on the finished piece). Without one of these in the
+// bag the smith borrows the forge's old hammer.
+export const HAMMERS = {
+  forge_hammer: { name: 'Borrowed forge hammer', true: 1.35, head: 0.9, marks: 0.9 },
+  rough_hammer: { name: 'Rough Hammer', true: 1.15, head: 1, marks: 0.65 },
+  iron_hammer: { name: 'Iron Hammer', true: 1, head: 1.05, marks: 0.4 },
+  steel_hammer: { name: 'Steel Hammer', true: 0.8, head: 1.1, marks: 0.2 },
+  master_hammer: { name: "Master's Hammer", true: 0.6, head: 1.18, marks: 0.05 },
+};
+export const hammerOf = (h) => HAMMERS[h] || HAMMERS.forge_hammer;
+// the best hammer among the bag's item ids
+export const bestHammer = (has) => ['master_hammer', 'steel_hammer', 'iron_hammer', 'rough_hammer'].find((h) => has(h)) || 'forge_hammer';
+// a strong arm moves more metal with a strong blow (Strength 0..400 gives up to a quarter more)
+export const armOf = (str) => 1 + Math.min(0.25, Math.max(0, Number(str) || 0) / 1600);
+
+// Numbers that repeat from a seed: the server gives each forging its own seed and replays the work
+// with it, so the game and the server get exactly the same piece from the same blows.
+export function seeded(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
 // How clearly a smith sees the outline, 0.25 (a beginner at a piece they have only just learned)
@@ -107,16 +171,21 @@ export function clarity(level, need = 1) {
   return Math.min(1, 0.2 + 0.45 * skill + 0.35 * practice);
 }
 
-// One forging. `rand` gives numbers in [0, 1). `eye`: how much clearer a Living Legend's art makes
-// the outline for this kind of piece (data/smiths.mjs artEye).
-export function newForging(it, level, need = 1, rand = Math.random, w = 0, eye = 0) {
-  const c = Math.min(1, clarity(level, need) + eye);
-  const target = shapeFor(it).map((v) => Math.min(0.95, v * makeOf(w).thick));
+// One forging. `rand` gives numbers in [0, 1).
+// `tools`: { metal, hammer, str, p } (the metal used, the hammer in hand, the smith's Strength and
+// the blade profile, and `eye`: how much clearer a Living Legend's art makes the outline for this kind
+// of piece, data/smiths.mjs artEye); left out, it is plain iron, the forge's own hammer and a Straight blade.
+export function newForging(it, level, need = 1, rand = Math.random, w = 0, tools = {}) {
+  const c = Math.min(1, clarity(level, need) + (tools.eye || 0));
+  const target = shapeFor(it, tools.p || 0).map((v) => Math.min(0.95, v * makeOf(w).thick));
   // what the smith is shown: the true shape, off by a waver that shrinks with skill
   const waver = (1 - c) * 0.15;
   const shown = target.map((v) => Math.min(0.97, Math.max(0.05, v + (rand() * 2 - 1) * waver)));
   return {
-    item: it.id, w, clarity: c, target, shown,
+    item: it.id, w, p: tools.p || 0, clarity: c, target, shown,
+    metal: METALS[tools.metal] ? tools.metal : 'iron_ore', hammer: HAMMERS[tools.hammer] ? tools.hammer : 'forge_hammer', arm: armOf(tools.str),
+    // light and strong blows, and strong blows on cold metal (they strain it: see `stress`)
+    light: 0, strong: 0, coldStrong: 0,
     band: 0.012 + (1 - c) * 0.1,   // half-width of the outline as drawn
     bar: target.map(() => START_THICK),
     heat: 1, heats: 0, hits: 0, cracks: 0, temper: null, done: false,
@@ -127,21 +196,26 @@ export function newForging(it, level, need = 1, rand = Math.random, w = 0, eye =
 }
 
 // Time passing at the anvil: the billet cools
-export function cool(f, seconds) { if (!f.done) f.heat = Math.max(0, f.heat - seconds * COOL_PER_SECOND); }
+export function cool(f, seconds) { if (!f.done) f.heat = Math.max(0, f.heat - seconds * COOL_PER_SECOND * metalOf(f.metal).cools); }
 
 // One blow on slice `i`. Returns { moved, cold, cracked } for the window to show.
 export function strike(f, i, kind, rand = Math.random) {
   const h = HITS[kind];
   if (f.done || !h || !(i >= 0 && i < SEGMENTS)) return null;
-  const cold = f.heat < COLD;
-  // an unsure hand: the less skilled the smith, the more a blow's weight varies (strong hits most)
-  const sway = 1 + (rand() * 2 - 1) * (0.05 + (1 - f.clarity) * 0.4) * h.wobble;
-  const moved = h.move * sway * (cold ? 0.3 : 0.55 + 0.45 * f.heat);
+  const cold = f.heat < COLD, strong = kind === 'strong';
+  const metal = metalOf(f.metal), hammer = hammerOf(f.hammer);
+  // an unsure hand: the less skilled the smith, the more a blow's weight varies (strong hits most);
+  // a true hammer lands nearer the aim, a worn one wanders
+  const sway = 1 + (rand() * 2 - 1) * (0.05 + (1 - f.clarity) * 0.4) * h.wobble * hammer.true;
+  // soft metal moves more; a heavy head and a strong arm move more with a strong blow
+  const moved = h.move * sway * (cold ? 0.3 : 0.55 + 0.45 * f.heat) * metal.soft * (strong ? hammer.head * f.arm : 1);
   for (const [k, share] of [[i, 1], [i - 1, SPREAD], [i + 1, SPREAD]]) {
     if (k >= 0 && k < SEGMENTS) f.bar[k] = Math.max(0.03, f.bar[k] - moved * share);
   }
-  const cracked = cold && (kind === 'strong' || rand() < 0.4);
-  if (cracked) f.cracks += kind === 'strong' ? 2 : 1;
+  // hard metal cracks more readily when it is struck cold
+  const cracked = cold && (strong || rand() < 0.4 * metal.hard);
+  if (cracked) f.cracks += strong ? 2 : 1;
+  if (strong) { f.strong += 1; if (cold) f.coldStrong += 1; } else f.light += 1;
   f.heat = Math.max(0, f.heat - h.cool);
   f.hits += 1;
   return { moved, cold, cracked };

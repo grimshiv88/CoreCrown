@@ -5,6 +5,7 @@ const characters = require('./characters');
 const moderation = require('./moderation');
 const P = require('../public/js/data/profile.mjs');
 const { ITEMS } = require('../public/js/data/items.mjs');
+const { lookCode } = require('../public/js/data/forgeprint.mjs');
 const { ageOf } = require('../public/js/data/birth.mjs');
 const { cleanCountry } = require('../public/js/data/countries.mjs');
 const { rankFor } = require('../public/js/data/game-data.mjs');
@@ -22,7 +23,7 @@ function looksOf(c, forOthers = false) {
   for (const [slot, uid] of Object.entries(c.equipped || {})) {
     if (forOthers && (slot === 'weapon' ? !on.weapon : !on.armour)) continue;
     const e = uid && (c.inventory || []).find((s) => s.uid === uid);
-    if (e && ITEMS[e.id]) gear[slot] = { id: e.id, plus: e.plus || 0, ...(e.inl ? { inl: e.inl } : {}) };
+    if (e && ITEMS[e.id]) gear[slot] = { id: e.id, plus: e.plus || 0, ...(e.inl ? { inl: e.inl } : {}), ...((l) => (l ? { look: l } : {}))(slot === 'weapon' && lookCode(ITEMS[e.id], e)) };
   }
   return { race: c.race, form: c.form, stage: c.stage || 0, look: c.look || {}, age: ageOf(c), gear };
 }

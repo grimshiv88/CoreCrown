@@ -11,6 +11,7 @@ import { EGG_ITEMS } from './eggs.mjs';
 import { GEM_ITEMS } from './gems.mjs';
 import { BOTTLE_ITEMS, BOTTLE_IDS } from './tank.mjs';
 import { ARTIFACT_ITEMS } from './artifacts.mjs';
+import { GADGET_ITEMS, GADGET_SHOP } from './gadgets.mjs';
 import { buyFactor, stocked, marketLand } from './goods.mjs';
 
 const CATALOGUE = {
@@ -185,6 +186,11 @@ const CATALOGUE = {
   arrow: { name: 'Arrow', icon: '🏹', kind: 'material', price: 1, text: 'A straight wooden shaft with an iron head and feathers. A bow uses one with every shot.' },
   arrow_bundle: { name: 'Bundle of 10 Arrows', icon: '🏹', kind: 'material', price: 10, unpack: ['arrow', 10], text: 'Ten arrows, tied together. They go into your bag as 10 Arrows.' },
   // a trap you set with a hunted animal's body as bait (see world/husbandry.js)
+  // Smith's hammers (data/forging.mjs HAMMERS): the best one in the bag is used at the anvil
+  rough_hammer: { name: 'Rough Hammer', icon: '🔨', kind: 'material', hammer: true, price: 60, text: 'A cheap smithing hammer with a pitted face. Better than the forge\'s old one, but it leaves its marks on the steel.' },
+  iron_hammer: { name: 'Iron Hammer', icon: '🔨', kind: 'material', hammer: true, price: 400, text: 'A sound smithing hammer: blows land where they are aimed, and strong ones move a little more metal.' },
+  steel_hammer: { name: 'Steel Hammer', icon: '🔨', kind: 'material', hammer: true, price: 2500, text: 'A true, heavy smithing hammer with a polished face: truer blows, more metal moved, a clean finish.' },
+  master_hammer: { name: 'Master\'s Hammer', icon: '🔨', kind: 'material', hammer: true, price: 20000, text: 'Balanced like a part of the hand. Every blow lands where the smith means it, and leaves the steel mirror-smooth.' },
   taxidermy_kit: { name: 'Trophy Kit', icon: '🧰', kind: 'material', price: 12, text: 'Wire, stuffing and glass lenses, to keep a beaten creature\'s frame as a trophy ({key:use_body} beside the wreck, then Trophy). A head takes 1 kit, a head with paws 2, the full body 3.' },
   bait_trap: { name: 'Hunter\'s Snare Trap', icon: '🪤', kind: 'material', price: 25, text: 'Set it under a beaten creature\'s wreck ({key:use_body} beside it). The hum of its cell draws a bigger creature, and the snare holds it fast while you shoot or strike it.' },
   hunting_knife: { name: 'Salvage Knife', icon: '🔪', kind: 'material', price: 15, text: 'For stripping a beaten creature. Keeps about three quarters of its cells. (A sword, dagger or axe in your hand works too, but a poor blade spoils more.)' },
@@ -357,6 +363,8 @@ Object.assign(ITEMS, EGG_ITEMS);
 Object.assign(ITEMS, GEM_ITEMS, BOTTLE_ITEMS);
 // The Artifacts: one of each in the whole world, won from their guardians (see data/artifacts.mjs)
 Object.assign(ITEMS, ARTIFACT_ITEMS);
+// gear and gadgets (data/gadgets.mjs): hover jets, fighting drones, scanners, repair kits, the Recall Beacon, the Core Reboot
+Object.assign(ITEMS, GADGET_ITEMS);
 // Skill Stones: each holds one skill. Set into a Refined or better piece of gear, it lets whoever
 // wears that piece use the skill. They drop from monsters at random and can be taken out again.
 for (const [id, sk] of Object.entries(SKILLS)) {
@@ -649,6 +657,8 @@ export const SHOP = withGearLevels([
   ['bag_pouch', 1], ['bag_pack', 1],
   // storage chests to set down on your own land (data/chests.mjs)
   ['wood_chest', 1], ['iron_chest', 5], ['strongbox', 15],
+  // gear and gadgets (data/gadgets.mjs)
+  ...GADGET_SHOP,
 ]);
 
 // The Dark Market: the monster players' shop (food and potions as in the Shop, all halal; the gear is monster gear)
@@ -726,7 +736,7 @@ export const slotOf = (it) => (it.kind === 'weapon' ? 'weapon' : it.slot);
 // Plain gear (no upgrade, forging marks, name, skills, spells or coating) is all alike, so pieces of the
 // same kind stack: they show as one "2x" in the bag and share one bag space, as stackable things do.
 // Anything special keeps a space of its own.
-export const isPlainGear = (e) => !!e?.uid && isGear(ITEMS[e.id]) && !e.plus && !e.q && !e.w && !e.by && !e.nm && !e.inl && !e.skills?.length && !e.coat && !e.spells?.length;
+export const isPlainGear = (e) => !!e?.uid && isGear(ITEMS[e.id]) && !e.plus && !e.q && !e.w && !e.by && !e.nm && !e.inl && !e.skills?.length && !e.coat && !e.spells?.length && !e.fp && e.dur == null && !e.rep;
 export const stackKey = (e) => (isPlainGear(e) ? `gear:${e.id}` : e.uid || e.id);
 // Creatures and boats you own (horses, camels, dragons, hatchlings, farm animals, ships) are not
 // things in the bag: they live in the Pets, mounts & ships window (petsui.js). They are still kept
@@ -837,7 +847,7 @@ export const forgeOres = (it) => (it.ore ? [it.ore] : FORGE_ORES.slice(oreTier(i
 // stock things the ordinary shop doesn't (ore, wood, gems, more cells and cans).
 export const MARKETS = {
   central: { name: 'Central Market', text: 'A bit of everything, and plenty of cells and cans.', kinds: ['food', 'weapon', 'armour', 'coating'], extra: ['arrow_bundle', 'bait_trap', 'taxidermy_kit', 'log', 'iron_ore', 'roast_meat', 'stew', 'apple', 'water_flask'] },
-  crossroads: { forge: true, name: 'Crossroads Armoury', text: 'Weapons of every kind, bows and arrows too.', kinds: ['weapon', 'coating'], extra: ['arrow_bundle', 'iron_ore', 'silver_ore'] },
+  crossroads: { forge: true, name: 'Crossroads Armoury', text: 'Weapons of every kind, bows and arrows too.', kinds: ['weapon', 'coating'], extra: ['arrow_bundle', 'iron_ore', 'silver_ore', 'rough_hammer', 'iron_hammer', 'steel_hammer', 'master_hammer'] },
   riverhold: { name: 'Riverhold Apothecary', text: 'Medicine, herbs and energy cells.', kinds: ['food'], extra: ['herb', 'herbal_tea', 'honey_cake', 'stew', 'roast_meat', 'apple', 'water_flask', 'slime_gel', 'fae_dust'] },
   hills: { name: 'Hillfort Outfitters', text: 'Armour and shields.', kinds: ['armour'], extra: ['iron_ore', 'copper_ore', 'silver_ore', 'log'] },
   warrens: { name: 'Warren Trading Post', text: 'Goblin goods: crude weapons and cells.', kinds: ['weapon', 'food'], extra: ['goblin_ear', 'iron_ore', 'roast_meat'] },
@@ -855,7 +865,7 @@ Object.assign(MARKETS, {
   // the Pearl Trader of an underwater city (data/seacities.mjs)
   merfolk: { name: 'The Pearl Grotto', text: 'The Tidekin trade the goods of the deep. An Air Pearl lets you breathe under water.', items: ['air_pearl', 'pearl', 'sea_scale', 'shark_tooth'] },
   city_potions: { bot: true, name: 'The Green Vial', text: 'Small tonics and remedies, run by the city.', items: ['potion', 'sp_potion', 'calm_draught', 'herb', 'big_potion', 'strength_potion', 'stone_potion', 'swift_potion', ...BOTTLE_IDS] },
-  city_smith: { bot: true, forge: true, name: 'City Forge', text: 'Basic weapons and tools, run by the city.', items: [...basicGear('weapon'), 'poison_potion', 'fire_oil', 'frost_oil', 'torch', 'tent', 'hunting_knife', 'firewood', 'shovel', 'arrow_bundle', 'bait_trap', 'taxidermy_kit'] },
+  city_smith: { bot: true, forge: true, name: 'City Forge', text: 'Basic weapons and tools, run by the city.', items: [...basicGear('weapon'), 'poison_potion', 'fire_oil', 'frost_oil', 'torch', 'tent', 'hunting_knife', 'firewood', 'shovel', 'arrow_bundle', 'bait_trap', 'taxidermy_kit', 'repair_kit', 'repair_kit_big', 'drone_1', 'recall_beacon', 'rough_hammer', 'iron_hammer'] },
   city_armoury: { bot: true, name: 'City Armoury', text: 'Plain armour and shields, run by the city.', items: basicGear('armour') },
   city_tailor: { bot: true, name: 'The Silk Thread', text: 'Clothes to wear for looks, not for battle.', items: ['linen_shirt', 'wide_trousers', 'felt_hat', 'sandals', 'embroidered_tunic', 'turban', 'riding_boots', 'silk_robe'] },
   city_food: { bot: true, name: 'The Olive Tree', text: 'Cells and batteries that heal and give a short boost.', items: ['bread', 'apple', 'lentil_soup', 'falafel_wrap', 'lamb_kebab', 'chicken_rice', 'date_bowl', 'stew'] },
@@ -868,7 +878,7 @@ Object.assign(MARKETS, {
   stall_grill: { bot: true, name: 'Power Cells', text: 'Strong cells and batteries that give a short boost.', items: ['lamb_kebab', 'falafel_wrap', 'chicken_rice'] },
   stall_drinks: { bot: true, name: 'Cans & Coolant', text: 'Cool cans, fruit-fuel and coolant.', items: ['mint_tea', 'fruit_juice', 'ayran', 'water_flask'] },
   stall_cloth: { bot: true, name: 'Cloth Stall', text: 'Plain clothes at market prices.', items: ['linen_shirt', 'wide_trousers', 'felt_hat', 'sandals', 'turban'] },
-  stall_tools: { bot: true, name: 'Tools', text: 'Torches, firewood, salvage knives and tools.', items: ['torch', 'firewood', 'hunting_knife', 'butcher_knife', 'hoe', 'tent'] },
+  stall_tools: { bot: true, name: 'Tools', text: 'Torches, firewood, salvage knives and tools.', items: ['torch', 'firewood', 'hunting_knife', 'butcher_knife', 'hoe', 'tent', 'repair_kit', 'scanner_1', 'hover_jets_1'] },
   stall_herbs: { bot: true, name: 'Herbalist', text: 'Repair herbs, spark cans and small remedies.', items: ['herb', 'herbal_tea', 'potion', 'sp_potion', ...BOTTLE_IDS.filter((id) => !id.endsWith('_great'))] },
   stall_soup: { bot: true, name: 'Charging Post', text: 'A cheap charge for anyone.', items: ['lentil_soup', 'stew', 'bread', 'water_flask'] },
   stall_sweets: { bot: true, name: 'Quick Charge', text: 'Amber cells, quick-charge cans and fuel berries.', items: ['honey_cake', 'date_bowl', 'berries', 'fruit_juice'] },
@@ -910,6 +920,12 @@ export const RECIPES = [
   { makes: 'starbloom_cell', needs: [['starbloom', 3]] },
   { makes: 'goldroot_cell', needs: [['goldroot', 3]] },
   { makes: 'sunthorn_cell', needs: [['sunthorn', 3]] },
+  // gear and gadgets you can put together yourself (data/gadgets.mjs); the rest are bought. Each
+  // takes about its own worth in parts, so making one and selling it never prints coins.
+  { makes: 'repair_kit', needs: [['herb', 4], ['scrap_metal', 3]] },
+  { makes: 'scanner_1', needs: [['copper_ore', 30], ['crystal_shard', 12], ['scrap_metal', 25]] },
+  { makes: 'hover_jets_1', needs: [['iron_ore', 40], ['copper_ore', 40], ['scrap_metal', 50]] },
+  { makes: 'drone_1', needs: [['iron_ore', 60], ['crystal_shard', 30], ['scrap_metal', 80]] },
 ];
 
 // The weapon each class starts with in the bag
