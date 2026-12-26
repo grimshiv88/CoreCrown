@@ -85,17 +85,31 @@ def export(scn, info, out, size=1024):
     saved = {}
     for m in mats:
         p = _principled(m)
-        saved[m.name] = (p.inputs['Metallic'].default_value, p.inputs['Transmission Weight'].default_value)
+        saved[m.name] = (p.inputs['Metallic'].default_value, p.inputs['Transmission Weight'].default_value,
+                         p.inputs['Metallic'].links[0].from_socket if p.inputs['Metallic'].is_linked else None)
+        if p.inputs['Metallic'].is_linked:
+            m.node_tree.links.remove(p.inputs['Metallic'].links[0])
         p.inputs['Metallic'].default_value = 0.0
         p.inputs['Transmission Weight'].default_value = 0.0
     col = target('basecolor', True)
     bake('DIFFUSE', pass_filter={'COLOR'})
     for m in mats:
         p = _principled(m)
-        p.inputs['Metallic'].default_value, p.inputs['Transmission Weight'].default_value = saved[m.name]
+        p.inputs['Metallic'].default_value, p.inputs['Transmission Weight'].default_value, src = saved[m.name]
+        if src is not None:
+            m.node_tree.links.new(src, p.inputs['Metallic'])
 
     rough = target('rough', False)
     bake('ROUGHNESS')
+
+    # glow painted into the metal (set diamonds, stars, cracks of fire): its own picture
+    def glows(m):
+        p = _principled(m)
+        return p.inputs['Emission Strength'].is_linked or p.inputs['Emission Strength'].default_value > 0
+    emit = None
+    if any(glows(m) for m in mats):
+        emit = target('emissive', True)
+        bake('EMIT')
 
     # metalness has no bake pass: shown as glow for one bake
     links = {}
@@ -105,8 +119,11 @@ def export(scn, info, out, size=1024):
         out_n = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
         em = nt.nodes.new('ShaderNodeEmission')
         em.name = '_metal'
-        v = p.inputs['Metallic'].default_value
-        em.inputs['Color'].default_value = (v, v, v, 1)
+        if p.inputs['Metallic'].is_linked:
+            nt.links.new(p.inputs['Metallic'].links[0].from_socket, em.inputs['Color'])
+        else:
+            v = p.inputs['Metallic'].default_value
+            em.inputs['Color'].default_value = (v, v, v, 1)
         nt.links.new(em.outputs[0], out_n.inputs['Surface'])
         links[m.name] = (p, out_n)
     metal = target('metal', False)
@@ -154,6 +171,11 @@ def export(scn, info, out, size=1024):
     nt.links.new(sep.outputs['Blue'], p.inputs['Metallic'])
     nt.links.new(tn.outputs['Color'], nm.inputs['Color'])
     nt.links.new(nm.outputs['Normal'], p.inputs['Normal'])
+    if emit is not None:
+        emit.pack()
+        te = nt.nodes.new('ShaderNodeTexImage'); te.image = emit
+        nt.links.new(te.outputs['Color'], p.inputs['Emission Color'])
+        p.inputs['Emission Strength'].default_value = 1.0
     # (the glTF export finds the ambient shade in the red of the same picture through this group)
     occ = bpy.data.node_groups.get('glTF Material Output') or bpy.data.node_groups.new('glTF Material Output', 'ShaderNodeTree')
     if not occ.interface.items_tree:

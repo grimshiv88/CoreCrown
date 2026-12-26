@@ -103,7 +103,8 @@ def rgb(h):
 
 
 def steel(name, color='#c9ced6', rough=0.26, *, brushed=True, hammer=0.0, scale_mark=0.0,
-          damascus=0.0, edge_shine=True, fuller_dark=0.25, temper=None, pits=0.0):
+          damascus=0.0, edge_shine=True, fuller_dark=0.25, temper=None, pits=0.0, diamond_edge=False,
+          stars=None, cracks=None):
     """Blade and fittings steel. hammer: hammer-mark dimples (fittings, rough iron); scale_mark: dark
     forge scale near the guard; damascus: folded-steel waves; temper: (colour, height) a heat-tint band;
     pits: rust pitting."""
@@ -158,8 +159,73 @@ def steel(name, color='#c9ced6', rough=0.26, *, brushed=True, hammer=0.0, scale_
     if fuller_dark:
         colsock = n.mix(n.math('MULTIPLY', ful, fuller_dark), colsock, tuple(c * 0.55 for c in base))
         r = n.math('ADD', r, n.math('MULTIPLY', ful, 0.08))
-    n.set(Base__Color=colsock, Metallic=1.0, Roughness=n.math('MAXIMUM', r, 0.06))
+    metal = 1.0
+    if diamond_edge:
+        # the cutting edge is set diamond: clear white-blue, glassy, with sparkling facets
+        spark = n.voronoi(n.obj, 1400.0, 'F1')
+        glint = n.math('LESS_THAN', spark, 0.12)
+        dcol = n.mix(glint, (0.78, 0.9, 1.0), (1.0, 1.0, 1.0))
+        colsock = n.mix(edge, colsock, dcol)
+        r = n.math('SUBTRACT', r, n.math('MULTIPLY', edge, 0.5))
+        metal = n.math('SUBTRACT', 1.0, n.math('MULTIPLY', edge, 0.85))
+        n.set(Emission__Color=(0.55, 0.8, 1.0, 1), Emission__Strength=n.math('MULTIPLY', n.math('MULTIPLY', edge, glint), 2.5))
+    if stars:
+        # a night sky inside the steel: points of light, a few bright, over a faint drifting haze
+        scol, dens = stars
+        st = n.voronoi(n.obj, 900.0, 'F1')
+        star = n.math('LESS_THAN', st, 0.05 * dens)
+        big = n.math('LESS_THAN', n.voronoi(n.obj, 180.0, 'F1'), 0.04)
+        haze = n.math('MULTIPLY', n.math('POWER', n.noise(n.obj, 25.0, 4, 0.6), 3.0), 0.12)
+        glow = n.math('ADD', n.math('ADD', star, n.math('MULTIPLY', big, 2.0)), haze)
+        glow = n.math('MULTIPLY', glow, n.math('SUBTRACT', 1.0, edge))
+        n.set(Emission__Color=(*rgb(scol), 1), Emission__Strength=n.math('MULTIPLY', glow, 3.0))
+    if cracks:
+        # glowing cracks running through dark steel, as if the fire never left it
+        ccol = cracks
+        v = n.node('ShaderNodeTexVoronoi', Scale=70.0, _feature='DISTANCE_TO_EDGE')
+        n.link(n.scaled(1.0, 1.0, 0.35), v.inputs['Vector'])
+        crack = n.math('LESS_THAN', v.outputs['Distance'], 0.03)
+        crack = n.math('MULTIPLY', crack, n.math('GREATER_THAN', n.noise(n.obj, 30.0, 3, 0.5), 0.45))
+        crack = n.math('MULTIPLY', crack, n.math('SUBTRACT', 1.0, edge))
+        colsock = n.mix(crack, colsock, (0.3, 0.05, 0.0))
+        n.set(Emission__Color=(*rgb(ccol), 1), Emission__Strength=n.math('MULTIPLY', crack, 4.0))
+        height = n.math('SUBTRACT', height, n.math('MULTIPLY', crack, 1.0))
+    n.set(Base__Color=colsock, Metallic=metal, Roughness=n.math('MAXIMUM', r, 0.06))
     n.set(Normal=n.bump(height, 0.06, 0.0002))
+    return n.m
+
+
+def bone(name, color='#e2d6b8', rough=0.5):
+    """Old bone: ivory with long grain, darker in the fine cracks, worn smooth on the edges."""
+    n = N(name)
+    base = rgb(color)
+    grain = n.noise(n.scaled(220, 220, 18), 1.0, 6, 0.6)
+    pore = n.voronoi(n.obj, 600.0, 'F1')
+    col = n.mix(n.math('MULTIPLY', grain, 0.5), base, tuple(c * 0.62 for c in base))
+    v = n.node('ShaderNodeTexVoronoi', Scale=22.0, _feature='DISTANCE_TO_EDGE')
+    n.link(n.scaled(1.0, 1.0, 0.12), v.inputs['Vector'])
+    crack = n.math('LESS_THAN', v.outputs['Distance'], 0.007)
+    col = n.mix(n.math('MULTIPLY', crack, 0.4), col, (0.3, 0.22, 0.14))
+    edge = n.attr('edge')
+    col = n.mix(n.math('MULTIPLY', edge, 0.5), col, tuple(min(1, c * 1.1) for c in base))
+    height = n.math('SUBTRACT', n.math('ADD', n.math('MULTIPLY', grain, 0.7), n.math('MULTIPLY', pore, 0.2)), n.math('MULTIPLY', crack, 0.8))
+    n.set(Base__Color=col, Metallic=0.0, Roughness=n.math('SUBTRACT', rough, n.math('MULTIPLY', edge, 0.2)), Subsurface__Weight=0.05)
+    n.set(Normal=n.bump(height, 0.35, 0.0004))
+    return n.m
+
+
+def cloth(name, color='#7a2a22', rough=0.85):
+    """A wrapped cloth band: woven threads."""
+    n = N(name)
+    base = rgb(color)
+    w1 = n.node('ShaderNodeTexWave', Scale=900.0, _wave_type='BANDS', _bands_direction='Z')
+    n.link(n.obj, w1.inputs['Vector'])
+    w2 = n.node('ShaderNodeTexWave', Scale=900.0, _wave_type='BANDS', _bands_direction='X')
+    n.link(n.obj, w2.inputs['Vector'])
+    weave = n.math('MULTIPLY', w1.outputs['Fac'], w2.outputs['Fac'])
+    col = n.mix(n.math('MULTIPLY', weave, 0.4), base, tuple(c * 0.6 for c in base))
+    n.set(Base__Color=col, Metallic=0.0, Roughness=rough, Sheen__Weight=0.5)
+    n.set(Normal=n.bump(weave, 0.4, 0.0003))
     return n.m
 
 
@@ -248,4 +314,44 @@ def wood(name, color='#5a3a22', rough=0.6):
     colsock = n.mix(n.math('MULTIPLY', w.outputs['Fac'], 0.5), base, tuple(c * 0.55 for c in base))
     n.set(Base__Color=colsock, Metallic=0.0, Roughness=rough)
     n.set(Normal=n.bump(w.outputs['Fac'], 0.2, 0.0003))
+    return n.m
+
+
+def rust(name, color='#8a8f96', rough=0.45, *, amount=0.7):
+    """Old iron going brown: crusted rust patches (not metal), pitted, with bare grey steel left
+    where the edge was last sharpened."""
+    n = N(name)
+    base = rgb(color)
+    blot = n.noise(n.obj, 70.0, 6, 0.68)
+    fine = n.noise(n.obj, 700.0, 4, 0.6)
+    mask = n.math('MULTIPLY', n.math('SUBTRACT', n.math('ADD', blot, n.math('MULTIPLY', fine, 0.3)), 0.72 - 0.25 * amount), 3.0, clamp=True)
+    edge = n.attr('edge')
+    mask = n.math('MULTIPLY', mask, n.math('SUBTRACT', 1.0, n.math('MULTIPLY', edge, 0.6)), clamp=True)
+    rust_dark, rust_light = rgb('#2e160b'), rgb('#6e3a1c')
+    rc = n.mix(fine, rust_dark, rust_light)
+    col = n.mix(mask, base, rc)
+    p = n.voronoi(n.obj, 380.0, 'F1')
+    pit = n.math('MULTIPLY', n.math('LESS_THAN', p, 0.2), mask)
+    col = n.mix(n.math('MULTIPLY', pit, 0.7), col, (0.12, 0.05, 0.02))
+    height = n.math('ADD', n.math('MULTIPLY', mask, 0.8), n.math('MULTIPLY', fine, 0.5))
+    height = n.math('SUBTRACT', height, n.math('MULTIPLY', pit, 1.2))
+    n.set(Base__Color=col, Metallic=n.math('SUBTRACT', 1.0, mask, clamp=True),
+          Roughness=n.math('ADD', rough, n.math('MULTIPLY', mask, 0.4)))
+    n.set(Normal=n.bump(height, 0.25, 0.0003))
+    return n.m
+
+
+def cord(name, color='#5a3a22', rough=0.8, turns=95.0):
+    """A grip wound with waxed cord: round turns side by side."""
+    n = N(name)
+    base = rgb(color)
+    sep = n.node('ShaderNodeSeparateXYZ'); n.link(n.obj, sep.inputs[0])
+    ang = n.node('ShaderNodeMath', _operation='ARCTAN2'); n.link(sep.outputs['Y'], ang.inputs[0]); n.link(sep.outputs['X'], ang.inputs[1])
+    ph = n.math('ADD', n.math('MULTIPLY', sep.outputs['Z'], turns), n.math('DIVIDE', ang.outputs[0], 6.2831853))
+    ridge = n.math('ABSOLUTE', n.math('SINE', n.math('MULTIPLY', ph, 3.14159265)))
+    fib = n.noise(n.scaled(3000, 3000, 300), 1.0, 3, 0.6)
+    height = n.math('ADD', n.math('POWER', ridge, 0.6), n.math('MULTIPLY', fib, 0.2))
+    col = n.mix(n.math('MULTIPLY', n.math('LESS_THAN', ridge, 0.3), 0.6), base, tuple(c * 0.35 for c in base))
+    n.set(Base__Color=col, Metallic=0.0, Roughness=rough, Sheen__Weight=0.3)
+    n.set(Normal=n.bump(height, 0.6, 0.0008))
     return n.m

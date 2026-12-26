@@ -162,16 +162,22 @@ def shots(scn, info, outdir, samples, width):
     studio(scn)
     scn.cycles.samples = samples
     L = info['length']
-    z_mid = (L - 0.3) / 2 + 0.0
+    # the point, wherever a curved blade puts it: the blade's highest corner, a little below
+    bl = bpy.data.objects.get('blade')
+    top = max((bl.matrix_world @ v.co for v in bl.data.vertices), key=lambda p: p.z) if bl else Vector((0, 0, info['blade']))
+    tip = (top.x, 0, top.z - 0.08)
     plan = [
         # name, target, dist, yaw, pitch, lens, w, h, roll
         ('1-hero', (0, 0, (info['blade'] - (L - info['blade'])) / 2), L * 1.2, 0.5, 0.12, 50, width * 9 // 16, width, 0),
         ('2-guard', (0, 0, -0.005), 0.55, 0.45, 0.2, 85, width, width * 3 // 4, 0),
         ('3-grip-pommel', (0, 0, -0.14), 0.62, -0.5, 0.15, 85, width * 3 // 4, width, 0),
         ('4-blade-up', (0, 0, info['blade'] * 0.22), 0.42, 0.55, -0.42, 50, width * 3 // 4, width, 0),
-        ('5-tip', (0, 0, info['blade'] - 0.08), 0.5, 0.25, 0.1, 85, width * 3 // 4, width, 0),
+        ('5-tip', tip, 0.5, 0.25, 0.1, 85, width * 3 // 4, width, 0),
     ]
+    only = [x for x in os.environ.get('SWORD_SHOTS', '').split(',') if x]  # (e.g. SWORD_SHOTS=1-hero,2-guard)
     for (nm, tgt, d, yaw, pitch, lens, w, h, roll) in plan:
+        if only and nm not in only:
+            continue
         if scn.camera:
             bpy.data.objects.remove(scn.camera)
         camera(scn, tgt, d, yaw, pitch, lens, w, h, roll)

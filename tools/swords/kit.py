@@ -48,7 +48,7 @@ def set_attr(me, name, values):
 # ------------------------------------------------------------------ blade
 def blade(name, mat, length, width, *, taper=0.8, tip=0.14, thick=0.0062, tip_thick=0.0026,
           bevel=0.36, fuller=None, ricasso=0.0, single=False, curve=0.0, flame=None,
-          wide_tip=0.0, stations=96, diamond=False, rings=None):
+          wide_tip=0.0, stations=96, diamond=False, rings=None, profile=None, point=True, teeth=None):
     """A blade lofted from cross-sections.
 
     width: full width at the guard; taper: width at the start of the tip as a share of it;
@@ -76,6 +76,8 @@ def blade(name, mat, length, width, *, taper=0.8, tip=0.14, thick=0.0062, tip_th
             k = (s - body) / tip
             w0 = width / 2 * taper + wide_tip * width / 2
             w = w0 * math.sqrt(max(0.0, 1 - k ** 1.6)) if i < stations else 0.0
+        if profile is not None and (s <= body or not point):
+            w = width / 2 * profile(s)
         if ricasso and z < ricasso:
             w = width / 2 * 1.0
         t = (thick * (1 - s) + tip_thick * s) / 2
@@ -109,7 +111,11 @@ def blade(name, mat, length, width, *, taper=0.8, tip=0.14, thick=0.0062, tip_th
                     px += math.copysign(amp * math.sin(s * waves * TAU) * ((ax - (1 - bevel)) / bevel), x)
                 if single and x < 0:
                     px = x * w * 0.92
-                if i == stations:
+                if teeth and 0.06 < s < body * 0.96 and x * teeth[2] > 0 and ax > 1 - bevel:
+                    cnt, dep, _ = teeth
+                    saw = (s * cnt) % 1.0  # a ramp up then a sharp drop: teeth that point toward the tip
+                    px -= math.copysign(dep * w * 2 * (1 - saw) * ((ax - (1 - bevel)) / bevel), x)
+                if i == stations and point:
                     px, y = 0.0, 0.0
                 v = bm.verts.new((px + bend, side * max(y, 0.00012), z))
                 row.append(v)
@@ -122,7 +128,10 @@ def blade(name, mat, length, width, *, taper=0.8, tip=0.14, thick=0.0062, tip_th
             f = bm.faces.new((a[j], a[(j + 1) % m], b[(j + 1) % m], b[j]))
     # the base is closed (it sits in the guard); the tip ring collapses to a point
     bm.faces.new(list(reversed(rings_v[0])))
-    bmesh.ops.remove_doubles(bm, verts=rings_v[-1], dist=1e-3)
+    if point:
+        bmesh.ops.remove_doubles(bm, verts=rings_v[-1], dist=1e-3)
+    else:
+        bm.faces.new(rings_v[-1])
     bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
     ob = new_object(name, bm, mat, smooth_angle=12)
     _masks_from_shape(ob.data, length, width, taper, tip, bevel, fullers, wide_tip)

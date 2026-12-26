@@ -51,6 +51,28 @@ async function fetchBytes(url) {
   if (!res.ok) throw new Error(`no model at ${url}`);
   return Uint8Array.from(atob((await res.text()).trim()), (c) => c.charCodeAt(0)).buffer;
 }
+// A plain model (no skeleton) at `url`, such as a sword remade in Blender (gear.js): its scene,
+// loaded once and shared (clone it to show it), with the same studio for its metal to reflect.
+export const modelDetailSharp = () => full;
+export function loadGlb(url) {
+  if (!cache.has(url)) {
+    cache.set(url, (async () => {
+      const [l, buf] = await Promise.all([getLoader(), fetchBytes(url)]);
+      const gltf = await new Promise((ok, fail) => l.parse(buf, '', ok, fail));
+      const env = studioLight();
+      gltf.scene.traverse((o) => {
+        const m = o.isMesh && o.material;
+        if (!m) return;
+        o.castShadow = true;
+        if (m.emissiveMap) m.emissiveIntensity = Math.max(m.emissiveIntensity, 1);
+        m.envMap = env; m.envMapIntensity = 0.9;
+      });
+      return gltf.scene;
+    })());
+    cache.get(url).catch(() => cache.delete(url));
+  }
+  return cache.get(url);
+}
 export function loadModel(id) {
   const key = `${id}-${full ? 'full' : 'lean'}`;
   if (!cache.has(key)) {
