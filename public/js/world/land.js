@@ -501,7 +501,7 @@ export function createLand(scene) {
       .replace('void main() {', 'void main() {\n  if (vFarW.x > uNearBox.x && vFarW.y > uNearBox.y && vFarW.x < uNearBox.z && vFarW.y < uNearBox.w) discard;');
   };
   const colliders = makeColliderGrid();
-  const veg = scenery();
+  const veg = scenery({ rock: PAL.rock, clay: PAL.clay, look });
 
   const tiles = new Map(); // key -> { mesh, segs, veg, cx, cz }
   const broken = new Set(); // small trees and bushes already broken this session
