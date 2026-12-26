@@ -3,7 +3,7 @@
 // and measures how the server holds up:
 //   - tick: how long the live world takes for each of its 20 updates a second (it has 50 ms),
 //   - how soon another player hears of a move (median, 95%, 99%),
-//   - CPU (of one core), memory, and how much it sends.
+//   - CPU (of one core), memory (in use after a full clean-up), and how much it sends.
 // `root` is the copy of the game to measure (the lag test compares a change with main this way).
 const { fork } = require('node:child_process');
 const http = require('node:http');
@@ -17,6 +17,9 @@ if (process.argv[2] === '--serve') {
   server.listen(0, () => process.send({ port: server.address().port }));
   let last = { t: Date.now(), cpu: process.cpuUsage(), bytes: 0 };
   process.on('disconnect', () => process.exit(0));
+  // memory in use after a full clean-up: what the world holds, not when the clean-up last ran
+  // (the process's total size swings by a third between runs of the same code)
+  process.on('message', (m) => { if (m === 'heap') { global.gc(); process.send({ heapMB: process.memoryUsage().heapUsed / 1048576 }); } });
   setInterval(() => {
     const s = live.hub.stats(), now = Date.now(), cpu = process.cpuUsage();
     const busy = (cpu.user + cpu.system - last.cpu.user - last.cpu.system) / 1000 / (now - last.t);
@@ -36,11 +39,13 @@ function measureServer({ root, players = 500, seconds = 20, area = 600, log = ()
   const N = require(path.join(root, 'public/js/data/livenet.mjs'));
   return new Promise((resolve, reject) => {
     // (every bot comes from this one machine: the limit on connections from one address is lifted)
-    const child = fork(__filename, ['--serve', path.resolve(root)], { env: { ...process.env, LIVE_MAX_PER_IP: '100000' } });
+    const child = fork(__filename, ['--serve', path.resolve(root)], { execArgv: ['--expose-gc'], env: { ...process.env, LIVE_MAX_PER_IP: '100000' } });
     child.on('error', reject);
     const reports = [];
+    let heapMB = null;
     child.on('message', async (m) => {
       if (m.stats) { reports.push(m.stats); log(`  server: ${m.stats.players} players, tick ${m.stats.tickMs.toFixed(2)} ms (max ${m.stats.maxTickMs.toFixed(1)}), CPU ${m.stats.cpu}%, ${m.stats.outKBs} KB/s out, ${m.stats.memMB} MB`); }
+      if (m.heapMB != null) { heapMB = m.heapMB; return; }
       if (!m.port) return;
       const url = `ws://127.0.0.1:${m.port}${N.PATH}`;
       const bots = [];
@@ -80,8 +85,10 @@ function measureServer({ root, players = 500, seconds = 20, area = 600, log = ()
         }
         if (sentAt.size > 200000) sentAt.clear();
       }, N.SEND_MS);
-      setTimeout(() => {
+      setTimeout(async () => {
         clearInterval(walk);
+        child.send('heap');
+        for (let i = 0; i < 100 && heapMB == null; i++) await new Promise((r) => setTimeout(r, 50));
         lag.sort((a, b) => a - b);
         // the last three reports (6 s), once everyone is in and walking
         const last = reports.slice(-3);
@@ -97,6 +104,7 @@ function measureServer({ root, players = 500, seconds = 20, area = 600, log = ()
           cpu: avg('cpu'),
           outKBs: avg('outKBs'),
           memMB: avg('memMB'),
+          heapMB: Math.round(heapMB ?? NaN),
         };
         for (const b of bots) b.ws.terminate();
         child.kill();
