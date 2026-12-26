@@ -461,6 +461,8 @@ export function createCorePowers(ctx) {
   // ---------- other players' powers, as their games share them ----------
   const others = (() => {
     const fx = new Map(); // player id -> { bubble, cloak, until }
+    const veiled = new Map(); // player id -> the player, while their cloak (or disguise) lasts
+    const hideNow = (o) => ctx.setOtherHidden(o, o.cloakUntil > now() && !(o.scanUntil > now()));
     return {
       apply(m, o) {
         if (!o) return;
@@ -474,8 +476,9 @@ export function createCorePowers(ctx) {
           e.o = o; fx.set(o.id, e);
         } else if (m.t === 'cloak' || m.t === 'disguise') {
           o.cloakUntil = now() + Math.min(m.t === 'cloak' ? 30 : 0, Number(m.s) || 4);
-          ctx.setOtherHidden(o, o.cloakUntil > now());
-        } else if (m.t === 'reveal') { o.cloakUntil = 0; ctx.setOtherHidden(o, false); }
+          veiled.set(o.id, o);
+          hideNow(o);
+        } else if (m.t === 'reveal') { o.cloakUntil = 0; veiled.delete(o.id); ctx.setOtherHidden(o, false); }
         else if (m.t === 'blink') ring(o.x, o.z, 1.2, String(m.c || '#7cf0d8').slice(0, 9), 0.5, 1);
         // the look of their attack or control move (only for show: their game and the server do the rest)
         else if (m.t === 'fx' && Number.isFinite(m.x) && Number.isFinite(m.z) && Math.hypot(m.x - o.x, m.z - o.z) < 20) {
@@ -485,7 +488,22 @@ export function createCorePowers(ctx) {
           else if (['crush', 'pull', 'lift', 'shove'].includes(ty)) ring(ty === 'lift' ? o.x : m.x, ty === 'lift' ? o.z : m.z, ty === 'pull' ? 8 : ty === 'lift' ? 4 : 3, c, 0.7, ty === 'pull' || ty === 'lift' ? 1 : 0);
         }
       },
+      // a Scanner pulse: cloaked players within reach can be seen until it fades
+      scan(x, z, r, secs) {
+        let n = 0;
+        for (const o of veiled.values()) {
+          const q = ctx.otherPos?.(o.id) || o;
+          if (o.cloakUntil <= now() || Math.hypot(q.x - x, q.z - z) > r) continue;
+          o.scanUntil = now() + secs; hideNow(o); n++;
+          ring(q.x, q.z, 1, '#7fffd4', 0.8);
+        }
+        return n;
+      },
       update(dt, t) {
+        for (const [id, o] of veiled) {
+          if (o.cloakUntil <= t) { veiled.delete(id); ctx.setOtherHidden(o, false); }
+          else if (o.scanUntil && o.scanUntil <= t) { o.scanUntil = 0; hideNow(o); }
+        }
         for (const [id, e] of fx) {
           if (e.bubble) {
             if (t > e.bubbleUntil) { scene.remove(e.bubble); e.bubble.material.dispose(); fx.delete(id); continue; }
@@ -535,6 +553,7 @@ export function createCorePowers(ctx) {
     // you struck at something: the cloak and the disguise end
     struck: reveal,
     fromOther: (m, o) => others.apply(m, o),
+    scanReveal: (x, z, r, secs) => others.scan(x, z, r, secs),
     clear() {
       for (const w of [...walls]) dropWall(w);
       clearDecoys();

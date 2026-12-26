@@ -19,6 +19,7 @@ import { wildBreathReach, breathFalloff, warriorFormOf, SHIFT_AFTER, SHIFT_HP } 
 import { buildWarrior, makePillar, makeShockRing } from './warriorform.js';
 import { SEA, seaLevel, seaLifeAt } from '../data/sealife.mjs';
 import { buildSea, animateSea } from './seabody.js';
+import { QUIET_NOTICE } from '../data/skills.mjs';
 import { seaCityNear, SAFE_RADIUS } from '../data/seacities.mjs';
 import { inPortalHall } from '../data/portals.mjs';
 import { inDragonKeep } from '../data/dragonkeeps.mjs';
@@ -1428,7 +1429,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       const hidden = (p.praying && !other) || (p.cloak && !other && !m.raid) || (p.safe && !m.hurtBy && !m.raid && !other) || otherFloor || (p.zone && !other && !m.kind.royal && !m.practice); // (a practice or bout fighter fights you anyway)
       // lurkers wait without moving until you walk into them (or hit one)
       if (m.state === 'lurk') {
-        if (!p.dead && (dist < 13 || m.hurtBy)) spring(m.pack);
+        if (!p.dead && (dist < (p.quiet && !other ? QUIET_NOTICE : 13) || m.hurtBy)) spring(m.pack);
         else { animate(m, t, 0); continue; }
       }
       // a guard fights whoever strikes it (a Royal Guard also anyone who isn't a monster coming close
@@ -1438,8 +1439,10 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
       // to their orders). They notice you from afar and creep closer before they charge; an ambusher
       // that has sprung tracks you down.
       const sense = m.hunting ? 140 : m.raid ? 45 : m.state === 'chase' ? 40 : (night ? NOTICE + 10 : NOTICE) * sight(); // (the weather can hide you)
+      // (Silent Step: they only notice you close by, and lose you once you slip further off, unless you hurt them)
+      const senseNow = p.quiet && !other && !m.hurtBy && !m.raid ? Math.min(sense, QUIET_NOTICE) : sense;
       const seen = !hidden || (m.post && m.kind.royal && !otherFloor); // (a Royal Guard sees you inside its own city too)
-      const chase = (m.angry || (night && !m.post && !m.spared)) && !p.dead && seen && dist < (m.post ? GUARD_REACH + 10 : sense);
+      const chase = (m.angry || (night && !m.post && !m.spared)) && !p.dead && seen && dist < (m.post ? GUARD_REACH + 10 : senseNow);
       const stalk = !chase && !m.post && m.angry && !p.dead && !hidden && dist < STALK;
       const baited = m.kind.animal || m.lure ? lureMove(m, dt, p, dist, dx, dz) : -1;
       let want = m.heading;

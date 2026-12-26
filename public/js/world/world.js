@@ -143,6 +143,9 @@ const MAX_STEPS = 60; // (beyond that the steps get longer: 12 m a frame, faster
 // how hard you push off the ground to jump (m/s): about 1.5 m high, up to 1.9 m with high agility
 // (it was 4.2, under a metre, and felt like a hop)
 const JUMP_V = 5.4;
+const JUMP_HOLD = 0.32;    // seconds Jump can be held on the way up to go higher
+const JUMP_HOLD_G = 0.35;  // the share of gravity pulling you down while it is held
+const FLOAT_DOWN = 2.5;    // m/s you sink at, floating down after Updraft Flight
 const SWIM = 0.45;  // share of walking speed while swimming
 const CANOPY_RING = [[0, 0], [10, 0], [-10, 0], [0, 10], [0, -10], [22, 22], [-22, 22], [22, -22], [-22, -22]]; // (where the forest roof is felt, metres from you)
 const SWIM_LEAP = 0.3; // a jump at the top of the water clears it by this much (feet out), about a second in the air
@@ -1441,7 +1444,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     getOthers: () => others.spots(),
     onHitAlly: (m, s) => (s.caravan ? caravans.hurt(s, m) : s.townSoldier ? breakMarch.hurt(s, m) : host.hurt(s, m)), // (a caravan's wagon or guard, a town's soldier, or a Soulbinder's soldier)
     onNet: (k, a) => share({ k, ...a }),
-    getPlayer: () => ({ ...(corePw?.decoyAt() ? { x: corePw.decoyAt().x, z: corePw.decoyAt().z } : { x: pos.x, z: pos.z }), cloak: !!corePw && (corePw.cloaked() || corePw.disguised()), y: pos.y, heading, radius: bodyR, dead, safe: isSafe(pos.x, pos.z), praying: prayerSafe, monster: RACES[(game?.character || character).race]?.side === 'monster', level: game?.character.level || character.level || 1, stage: game?.character.stage || 0, moving: speedNow > 1, running: runningNow && speedNow > WALK, underground: !!depth || !!inside, flying: aloftMe(), swim: swimming, boat: !!sailing?.aboard, grudges: game?.character.grudges || null, lure: speedNow < 0.3 && !riding?.riding && !!game?.character.inventory.some((e) => ITEMS[e.id]?.feed) }),
+    getPlayer: () => ({ ...(corePw?.decoyAt() ? { x: corePw.decoyAt().x, z: corePw.decoyAt().z } : { x: pos.x, z: pos.z }), cloak: !!corePw && (corePw.cloaked() || corePw.disguised()), quiet: clock.elapsedTime < quietUntil, y: pos.y, heading, radius: bodyR, dead, safe: isSafe(pos.x, pos.z), praying: prayerSafe, monster: RACES[(game?.character || character).race]?.side === 'monster', level: game?.character.level || character.level || 1, stage: game?.character.stage || 0, moving: speedNow > 1, running: runningNow && speedNow > WALK, underground: !!depth || !!inside, flying: aloftMe(), swim: swimming, boat: !!sailing?.aboard, grudges: game?.character.grudges || null, lure: speedNow < 0.3 && !riding?.riding && !!game?.character.inventory.some((e) => ITEMS[e.id]?.feed) }),
     isNight: () => night,
     sight: () => (depth || inside ? 1 : sightIn(weather)), // (fog, driving snow and blowing sand hide you)
     groundAt: (x, z, fromY) => groundAt(x, z, fromY),
@@ -1597,6 +1600,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       });
     },
     setOtherHidden: (o, on) => others.hide(o.id, on),
+    otherPos: (id) => others.get(id),
   });
   // the Tower of Ascent and its endless climb (see ascent.js)
   ascent = createAscent({
@@ -3879,6 +3883,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   }
   // Skills that raise ATK or DEF for a while
   const buffs = { atk: { pct: 0, until: 0 }, def: { pct: 0, until: 0 } };
+  // Updraft Flight (Wind), Silent Step (Assassin) and the gentle float down after a flight
+  let windFlyUntil = 0, windFlyTop = 0, floatDownUntil = 0, quietUntil = 0, jumpHold = 0;
+  const speedBuff = () => (buffs.speed && clock.elapsedTime < buffs.speed.until ? 1 + buffs.speed.pct / 100 : 1);
+  // a stronger body jumps higher (Strength, up to +1.4 m/s)
+  const jumpStrength = () => Math.min(((game?.character || character).stats.str || 0) * 0.006, 1.4);
   // skill buffs and potion buffs add together
   const buffed = (stat) => 1 + ((buffs[stat] && clock.elapsedTime < buffs[stat].until ? buffs[stat].pct : 0) + (game?.boostPct(stat) || 0)) / 100;
 
@@ -3958,6 +3967,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // Hit a monster with your weapon (or fists); `mult` and `magic` come from skills
   function damageMonster(m, mult = 1, magic = null, how = null, shotWith = null) {
     corePw?.struck(); // (a blow shows you: the Light-Bend Cloak and a Disguise end)
+    if (quietUntil) { quietUntil = 0; say('Silent Step ends: they can hear you', 'note'); }
     const w = shotWith || game?.weapon();
     const s = game.stats();
     const useMagic = magic ?? !!w?.magic;
@@ -4147,6 +4157,20 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     return 'ok';
   }
 
+  // The Healer's Scanner: every foe within reach shows its level and HP (and a lurker waiting to
+  // spring), and players hidden by a cloak can be seen again for a while (world/corepowers.js)
+  function scanAround(sk) {
+    const near = creatures.list.filter((m) => !m.dead && !m.farm && Math.hypot(m.x - pos.x, m.z - pos.z) < sk.radius)
+      .sort((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) - Math.hypot(b.x - pos.x, b.z - pos.z)).slice(0, 12);
+    near.forEach((m, i) => setTimeout(() => {
+      if (m.dead) return;
+      const hp = Math.max(1, Math.round(100 * m.hp / m.maxHp));
+      floatText(`${m.state === 'lurk' ? 'Lurking! ' : ''}${m.title || m.kind?.name || 'Monster'} Lv ${m.level} · ${hp}% HP`, new THREE.Vector3(m.x, m.y + m.height + 0.6, m.z), m.state === 'lurk' ? 'hurt' : 'note');
+    }, 120 + i * 90));
+    const shown = corePw?.scanReveal(pos.x, pos.z, sk.radius, sk.secs) || 0;
+    say(`Scanner: ${near.length} foe${near.length === 1 ? '' : 's'} within ${sk.radius} m${shown ? `, ${shown} hidden player${shown === 1 ? '' : 's'} shown` : ''}`, 'exp');
+  }
+
   // Use a skill (see data/skills.mjs). Returns 'ok', 'sp' (not enough SP), 'none' (nothing to hit) or 'busy'.
   function useSkill(sk) {
     if (!game || dead || resting()) return 'busy';
@@ -4247,6 +4271,15 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       floatText(`+${Math.round(game.stats().hp * sk.pct / 100)} HP`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'exp');
     } else if (sk.type === 'buff') {
       buffs[sk.stat] = { pct: sk.pct, until: clock.elapsedTime + sk.secs };
+    } else if (sk.type === 'fly') {
+      // Updraft Flight: no room for it indoors, underground, in the water or in the saddle
+      if (inside || depth || riding?.riding || swimming) { say('No open sky to fly in here', 'hurt'); return 'busy'; }
+      windFlyUntil = clock.elapsedTime + sk.secs; windFlyTop = sk.height;
+      pos.y += 0.6; // (a little lift as the wind takes you)
+    } else if (sk.type === 'quiet') {
+      quietUntil = clock.elapsedTime + sk.secs;
+    } else if (sk.type === 'scan') {
+      scanAround(sk);
     }
     c.sp = Math.max(0, c.sp - sk.sp);
     if (!sk.unique) spendTank(c, sk.el, sk.sp);
@@ -5305,7 +5338,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (Math.abs(fz) > 0.05) {
         const h = aboutFace ? backHeading : heading; // turning round: walk the new way straight away
         move.set(Math.sin(h) * Math.sign(fz), 0, Math.cos(h) * Math.sign(fz));
-        target = (running && fz > 0 ? RUN : WALK) * (fz < 0 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * Math.min(1, Math.abs(fz)) * bodyPace() * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed || 1);
+        target = (running && fz > 0 ? RUN : WALK) * (fz < 0 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * Math.min(1, Math.abs(fz)) * bodyPace() * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed || 1) * speedBuff();
       }
       if (!look) {
         const back = Math.atan2(Math.sin(heading + Math.PI - yaw), Math.cos(heading + Math.PI - yaw));
@@ -5333,7 +5366,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         if (Math.abs(back) < 2) { const turn = back * Math.min(1, dt * 2.2) * Math.min(1, amount); yaw += turn; backYaw += turn; }
       }
       // move the way you want to go, even while still turning to face it
-      target = (running && fz > -0.1 ? RUN : WALK) * (fp && fz < -0.1 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * amount * bodyPace() * hz.pace * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed || 1);
+      target = (running && fz > -0.1 ? RUN : WALK) * (fp && fz < -0.1 ? 0.6 : 1) * agiSpeed() * (1 + (game?.boostPct('speed') || 0) / 100) * amount * bodyPace() * hz.pace * (swimming ? SWIM * swimPace : 1) * (game?.injurySpeed() ?? 1) * (husbandry?.dragSlow() ?? 1) * (riding?.pace(running, WALK, RUN) ?? 1) * (powers.speed || 1) * speedBuff();
     }
     if (sprinting) target *= SPRINT;
     if (clock.elapsedTime < pinnedUntil) target = 0; else if (clock.elapsedTime < slowUntil) target *= 0.45;
@@ -5480,7 +5513,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     } else { breath = Math.min(BREATH, breath + dt * (under ? 20 : 12)); drownT = 0; }
     showBreath(breath / BREATH);
     // an admin's Fly power (outdoors, on foot): Jump goes up, Fly down goes down, and you hang in the air
-    const flying = powers.fly && !dead && !inside && !depth && !riding?.riding;
+    const windFly = t < windFlyUntil && !dead && !inside && !depth && !riding?.riding && !swimming;
+    if (windFlyUntil && !windFly) { windFlyUntil = 0; floatDownUntil = t + 8; say('The wind lets you down gently', 'note'); }
+    const flying = (powers.fly || windFly) && !dead && !inside && !depth && !riding?.riding;
     // in the air, moving on towards a ledge your hands reach: you catch it and pull yourself up
     if (airborne && !feat && fz > 0.3 && velY < 3 && canParkour() && t - grabTry > 0.08) {
       grabTry = t;
@@ -5519,15 +5554,16 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       ground = pos.y; velY = 0; airborne = false; fallFrom = pos.y;
     }
     else if (flying) {
-      const climb = (running ? 18 : 7) * dt;
-      if (held('flyup') || jumpQueued) pos.y = underCeiling(pos.y + climb, pos.y);
+      const climb = (powers.fly ? (running ? 18 : 7) : 5) * dt;
+      if (held('flyup') || held('jump') || jumpQueued) pos.y = underCeiling(pos.y + climb, pos.y);
       if (flyDownHeld() || flyDown) pos.y -= climb;
-      pos.y = Math.min(Math.max(pos.y, ground), ground + 600);
+      pos.y = Math.min(Math.max(pos.y, ground), ground + (powers.fly ? 600 : windFlyTop));
       velY = 0; airborne = pos.y > ground + 0.05; fallFrom = pos.y;
     }
     else if ((jumpPress || jumpQueued) && !airborne && !onBoat && tryFeat(t)) { /* a vault or a pull-up instead of a jump */ }
     else if ((held('jump') || jumpQueued) && !airborne && (!swimming || dive < 0.3) && !onBoat && !dead && !hz.stuck) {
-      velY = riding?.jump() ?? (game?.injurySpeed() < 1 ? 2.4 : JUMP_V + Math.min(character.stats.agi * 0.01, 0.9));
+      velY = riding?.jump() ?? (game?.injurySpeed() < 1 ? 2.4 : JUMP_V + Math.min(character.stats.agi * 0.01, 0.9) + jumpStrength());
+      jumpHold = riding?.riding || swimming || game?.injurySpeed() < 1 ? 0 : JUMP_HOLD;
       // swimming at the top: a leap clear of the water for about a second, then a splash back in
       if (swimming) velY = Math.sqrt(2 * 9.81 * (water - ground + SWIM_LEAP)) * (game?.injurySpeed() < 1 ? 0.75 : 1);
       // standing in water you can still jump, a little lower the deeper it is
@@ -5540,7 +5576,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // stepping up (a stair, a log, a bridge) lifts you over a moment instead of in one jump
     if (flying || feat) { /* held in the air above (or carried by a vault or pull-up) */ } else if (!airborne && drop < 0.35 + speedNow * dt * 2.2) { pos.y = drop < -0.05 && drop > -0.85 ? pos.y + Math.min(-drop, dt * 5) : ground; velY = 0; } else {
       if (!airborne && drop > 0) { airborne = true; fallFrom = pos.y; }
-      velY -= 9.81 * dt;
+      // holding Jump on the way up carries you higher (up to JUMP_HOLD s); floating down after a flight
+      // you sink slowly and land softly
+      const holding = jumpHold > 0 && velY > 0 && held('jump');
+      jumpHold = holding ? jumpHold - dt : 0;
+      velY -= 9.81 * dt * (holding ? JUMP_HOLD_G : 1);
+      if (t < floatDownUntil) { velY = Math.max(velY, -FLOAT_DOWN); fallFrom = pos.y; }
       const rise = underCeiling(pos.y + velY * dt, pos.y);
       if (velY > 0 && rise < pos.y + velY * dt) velY = 0; // (bumped your head)
       pos.y = rise;
@@ -5562,7 +5603,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         fallFrom = pos.y;
       }
     }
-    if (!airborne) fallFrom = pos.y;
+    if (!airborne) { fallFrom = pos.y; floatDownUntil = 0; }
 
     const eyes = firstNow();
     if (eyes && !sitting) heading = yaw - Math.PI; // in first person your body faces where you look
