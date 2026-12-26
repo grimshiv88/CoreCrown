@@ -19,6 +19,7 @@ import { createSunRays } from './sunrays.js';
 import { createWeatherFx } from './weatherfx.js';
 import { createHazards } from './hazards.js';
 import { createFelling, FALLS } from './felling.js';
+import { createPhysics } from './physics.js';
 import { createWeatherSound } from '../weathersound.js';
 import { HERE, hungerIn, tiringIn, sightIn, makeOrder } from '../data/weather.mjs';
 import { knockSpeed, knockLift } from '../data/knockback.mjs';
@@ -192,7 +193,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const weatherFx = createWeatherFx({ scene, camera, heightAt, drops: quality.drops });
   const weatherSound = createWeatherSound(view?.sound !== 'off');
   const weather = weatherFx.now;
-  let hazards = null, felling = null, hemiBase = 0.8;
+  let hazards = null, felling = null, physics = null, hemiBase = 0.8;
   const hemi = new THREE.HemisphereLight('#dfeaff', '#4a5a30', 0.8);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff0d0', 2.8);
@@ -1689,7 +1690,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // trees set alight by your dragon's fire (see wildfire.js)
     wildfire = createWildfire({ scene, colliders, land });
     // trees that come down, the trunks they leave to chop up, their stumps and wood (see felling.js)
-    felling = createFelling({ scene, land, sound: weatherSound, groundAt: (x, z, fromY) => groundAt(x, z, fromY) });
+    // real physics for things that topple and tumble (see physics.js): nothing loads until it's wanted
+    physics = createPhysics({ colliders, groundAt: (x, z, fromY) => groundAt(x, z, fromY) });
+    felling = createFelling({ scene, land, physics, sound: weatherSound, groundAt: (x, z, fromY) => groundAt(x, z, fromY) });
     // lightning, tornadoes, the cold, falling trees, rockslides, quicksand and floods (see hazards.js)
     hazards = createHazards({
       scene, fx: weatherFx, sound: weatherSound, colliders, land, felling, wildfire, heightAt, say, share: (a) => share(a),
@@ -4481,6 +4484,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     best.hp -= power;
     const tree = FALLS.has(best.kind) && felling;
     if (best.hp > 0) weatherSound.chop();
+    // (a tree is coming down soon: get the physics, and the ground round it, ready for it)
+    if (tree && best.hp > 0) { const e = best; physics.load().then(() => physics.prepare(e.x, e.y ?? pos.y, e.z)); }
     floatText(best.hp > 0 ? 'Crack!' : tree ? 'Timber!' : '', new THREE.Vector3(best.x, best.y + Math.min(best.height * 0.6, 2), best.z), 'dmg');
     if (best.hp > 0) return;
     // a tree goes over, away from you, and lies there to be chopped up; anything else breaks at once
@@ -5105,6 +5110,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const hz = hazards && game ? hazards.tick(dt, t, realmNow(), {
       pos, outdoors: outside, safe: safeHere, built: builtHere, dead, flying: aloftNow || !!powers.fly, swimming, riding: !!riding?.riding, helm: onBoat, speed: speedNow, jump: held('jump') || jumpQueued,
     }, { fog: scene.fog, fields: crops, campfires: husbandry }) : CALM;
+    physics?.step(dt);
     felling?.update(dt); // (trees coming down, and the wood they leave)
     const backNow = cameraMode === 'follow' && !fp && !aloftNow && !atHelm && !lockOn && fz < -0.4 && Math.abs(fx) < 0.6; // (locked on, back steps back)
     if (backNow && !backWas && !look) { aboutFace = true; turnLeft = Math.PI; backYaw = yaw + Math.PI; backHeading = heading + Math.PI; }
@@ -6775,7 +6781,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     setMouseMode(mode) { freeMouse = mode === 'free'; if (freeMouse && locked()) { letGo = true; document.exitPointerLock(); } },
     setGraphics(choice) { applyQuality(pickQuality(choice)); return quality.key; },
     get graphics() { return quality.key; },
-    debug: { scene, renderer, camera, weatherFx, colliders, get hazards() { return hazards; }, get felling() { return felling; } }, // (tests: what is drawn, and how much)
+    debug: { scene, renderer, camera, weatherFx, colliders, get hazards() { return hazards; }, get felling() { return felling; }, get physics() { return physics; } }, // (tests: what is drawn, and how much)
     get weather() { return weather; },
     setSound(on) { weatherSound.turn(on === 'on' || on === true); },
     // an admin calls the weather where they stand (a tornado sets off ahead of you, to cross your path)
@@ -6809,6 +6815,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       weatherFx.dispose();
       hazards?.dispose();
       felling?.dispose();
+      physics?.dispose();
       weatherSound.dispose();
       stillAir();
       floatLayer.remove();
