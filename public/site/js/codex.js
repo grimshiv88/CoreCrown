@@ -9,7 +9,7 @@ import { MERGES } from '../../js/data/merges.mjs';
 import { withKeys } from '../../js/data/controls.mjs';
 import { CROPS } from '../../js/data/crops.mjs';
 import { itemInfo, ITEM_GROUPS, ITEM_SOURCES } from '../../js/data/itemfilter.mjs';
-import { SKILLS, SKILL_CATEGORIES, SKILL_RANKS, SKILL_SHAPES, skillCategory, skillClasses, skillDetails } from '../../js/data/skills.mjs';
+import { SKILLS, SKILL_CATEGORIES, SKILL_RANKS, SKILL_SHAPES, skillCategory, skillClasses, skillDetails, rankInfo } from '../../js/data/skills.mjs';
 import { SPELLS, spellRank, spellCategory, spellText } from '../../js/data/spells.mjs';
 import { RACES, CLASSES, CLASS_GUIDE, STAT_NAMES, MAIN_STATS } from '../../js/data/game-data.mjs';
 import { ANIMALS } from '../../js/data/animals.mjs';
@@ -22,14 +22,16 @@ import { WONDERS } from '../../js/data/wonders.mjs';
 import { CONTROLS, CATEGORIES as CONTROL_TABS, keyName } from '../../js/data/controls.mjs';
 import { moneyWords } from '../../js/data/money.mjs';
 import { WILD_MONSTERS, MONSTER_LANDS, PEOPLE, TEMPERS } from './lore.js';
-import { tankCost, TANK_MAX } from '../../js/data/tank.mjs';
+import { tankCost, TANK_MAX, TANK_ELEMENTS, TANK_ICON, TANK_COLOR, SOURCES, BOTTLE_ITEMS } from '../../js/data/tank.mjs';
+import { PICTURES } from './item-pictures.js';
 
 export const CATEGORIES = [
   { id: 'weapons', name: 'Weapons', one: 'Weapon' },
   { id: 'armour', name: 'Armour', one: 'Armour' },
   { id: 'items', name: 'Items', one: 'Item' },
-  { id: 'skills', name: 'Skills', one: 'Skill' },
+  { id: 'elements', name: 'Elements', one: 'Element' },
   { id: 'spells', name: 'Element Arts', one: 'Element Art' },
+  { id: 'skills', name: 'Skills', one: 'Skill' },
   { id: 'races', name: 'Races', one: 'Race' },
   { id: 'classes', name: 'Classes', one: 'Class' },
   { id: 'creatures', name: 'Creatures', one: 'Creature' },
@@ -60,7 +62,7 @@ const byKey = new Map();
 function add(cat, id, e) {
   if (SECRET.test(`${e.name} ${e.text} ${e.more || ''}`)) return;
   const entry = {
-    key: ref(cat, id), cat, id, icon: '', kind: '', rank: null, text: '', more: '', tags: [], links: [], facets: {}, level: null, price: null, makes: [], ...e,
+    key: ref(cat, id), cat, id, icon: '', pic: null, spec: '', el: null, secret: false, kind: '', rank: null, text: '', more: '', tags: [], links: [], facets: {}, level: null, price: null, makes: [], ...e,
     facts: (e.facts || []).filter(([, v]) => v !== null && v !== undefined && v !== ''),
   };
   entries.push(entry);
@@ -69,6 +71,8 @@ function add(cat, id, e) {
 
 // ---------- items ----------
 const itemCat = (it) => (it.kind === 'weapon' ? 'weapons' : it.kind === 'armour' ? 'armour' : 'items');
+// the catalogue card's picture: the game's own item picture, made once by tools/sitepics/make.js
+export const picture = (id) => { const base = ITEMS[id]?.base || id; return PICTURES.has(base) ? `media/items/${base}.webp` : null; };
 const itemKey = (id) => (ITEMS[id] && ITEMS[id].kind !== 'stone' ? ref(itemCat(ITEMS[id]), id) : null);
 const groupName = Object.fromEntries(ITEM_GROUPS.map((g) => [g.id, g.name]));
 const soldAt = {};
@@ -117,7 +121,9 @@ for (const [id, it] of Object.entries(ITEMS)) {
   const reach = it.kind === 'weapon' ? weaponReach(it) : null;
   const effect = it.effect && EFFECTS[it.effect.id];
   add(itemCat(it), id, {
-    name: it.name, icon: it.icon, text: withKeys(it.text),
+    name: it.name, icon: it.icon, text: withKeys(it.text), pic: picture(id),
+    spec: it.power ? `Attack ${it.power}` : it.def ? `Defence ${it.def}` : it.heal ? `Restores ${it.heal} HP` : it.tank ? `+${it.tank.n} ${it.tank.el}` : '',
+    el: it.tank?.el || null, secret: !!it.secret,
     kind: info.sub || groupName[info.group] || cap(it.kind),
     rank: it.kind === 'weapon' || it.kind === 'armour' ? gearRank(info.rank) : null,
     tags: [info.sub, groupName[info.group], it.metal, effect?.name, ...info.from.map((f) => ITEM_SOURCES[f])],
@@ -150,9 +156,9 @@ for (const [id, s] of Object.entries(SKILLS)) {
   const classes = skillClasses(s).filter((k) => shown(CLASSES[k]));
   add('skills', id, {
     name: s.name, icon: s.icon, text: s.text, more: s.desc || '',
-    kind: skillKind[skillCategory(s)], rank: letterRank(s.rank),
+    kind: skillKind[skillCategory(s)], rank: letterRank(s.rank), el: s.el || null, spec: `${s.sp} GP`, level: rankInfo(s.rank).from, secret: !!s.secret,
     tags: [skillKind[skillCategory(s)], s.el, SKILL_SHAPES[s.type], ...classes.map(className)],
-    facets: { Class: [(s.cls || []).includes('any') && 'Every class', ...classes.map(className)].filter(Boolean) },
+    facets: { Class: [(s.cls || []).includes('any') && 'Every class', ...classes.map(className)].filter(Boolean), Element: [s.el].filter(Boolean) },
     facts: [
       ['What it does', skillDetails(s)],
       ['Reaches', SKILL_SHAPES[s.type]],
@@ -165,16 +171,45 @@ for (const [id, s] of Object.entries(SKILLS)) {
     links: [['Classes', classes.map((k) => ref('classes', k))]],
   });
 }
-// (said on every Element Art: none of this is magic)
-const NOT_MAGIC_SHORT = 'Not magic: the body is a machine that stores this element in its Element Tank and drives it out with the Heart Gem.';
-const ELEMENT_ICON = { Fire: '🔥', Water: '💧', Earth: '🪨', Wind: '🌪️', Lightning: '⚡', Nature: '🌿', Light: '☀️', Shadow: '🌑' };
+const ELEMENT_ICON = TANK_ICON;
 for (const [id, sp] of Object.entries(SPELLS)) {
   if (!shown(sp)) continue;
   add('spells', id, {
-    name: sp.name, icon: ELEMENT_ICON[sp.element] || '✨', text: `${spellText(sp)}.`, more: `${sp.desc || ''} ${NOT_MAGIC_SHORT}`.trim(),
-    kind: `${sp.element} element art`, rank: letterRank(spellRank(sp)),
-    tags: [sp.element, skillKind[spellCategory(sp)], 'element art'], level: sp.level, facets: { Kind: [skillKind[spellCategory(sp)]] },
+    name: sp.name, icon: ELEMENT_ICON[sp.element] || '✨', text: `${spellText(sp)}.`, more: sp.desc || '',
+    kind: `${sp.element} element art`, rank: letterRank(spellRank(sp)), el: sp.element, secret: !!sp.secret, spec: `${sp.sp} GP · ${tankCost(sp.sp)} ${sp.element}`,
+    tags: [sp.element, skillKind[spellCategory(sp)], 'element art', 'power'], level: sp.level, facets: { Element: [sp.element], Kind: [skillKind[spellCategory(sp)]] },
     facts: [['Element', sp.element], ['Learnt from level', sp.level], ['Costs', `${sp.sp} GP`], ['Draws from', `${sp.element} cell of the Element Tank (${tankCost(sp.sp)} of ${TANK_MAX})`], ['Ready again in', `${sp.cd} s`], ['Kind', skillKind[spellCategory(sp)]]],
+  });
+}
+
+// ---------- the elements ----------
+// What each element is to the machine that is a body: how it is held in its cell of the Element Tank
+// and how the Heart Gem drives it out. Nothing here is magic (see data/tank.mjs and data/inside.mjs).
+const HOW = {
+  Fire: 'Held as a pressed, burning fuel in its cell. Opened, it is lit at the palm vents and thrown out as flame, the way a forge bellows drive a fire.',
+  Water: 'Held as water under pressure. The Heart Gem pumps it out of the vents as a jet, a wave or a cold spray that freezes what it soaks.',
+  Earth: 'Held as packed grit and stone dust. Driven out hard, it is pressed into shards and walls, or shakes the ground it is struck into.',
+  Wind: 'Held as squeezed air. Let go all at once through the vents, it bursts out as a blast, a cutting gust or a spinning current.',
+  Lightning: 'Held as a stored charge, like a battery. The Heart Gem lets it go along the feed lines and it leaps from the vents as a spark or a bolt.',
+  Nature: 'Held as living sap and seed drawn from green places. Pushed out, it binds, roots and mends, which is why healing arts draw on it.',
+  Light: 'Held as gathered sunlight. Focused through the vents it shines as a beam or a flash that dazzles, and warms a hurt frame back to strength.',
+  Shadow: 'Held as cold dark gathered at night and underground. Let out, it dims and chills what it touches and hides the user from sight.',
+};
+const bottlesOf = (el) => Object.keys(BOTTLE_ITEMS).filter((id) => BOTTLE_ITEMS[id].tank.el === el && ITEMS[id]);
+export const ELEMENTS = TANK_ELEMENTS.map((el) => ({
+  id: el, name: el, icon: TANK_ICON[el] || '✨', colour: TANK_COLOR[el] || '#f5c84c',
+  // (an element added to the tank later gets a plain line until it has its own)
+  how: HOW[el] || `Held in its own sealed cell of the Element Tank. The Heart Gem spends GP to drive it out through the palm vents.`, fills: SOURCES[el]?.where || 'where it is found around you', bottles: bottlesOf(el),
+  arts: Object.keys(SPELLS).filter((id) => shown(SPELLS[id]) && SPELLS[id].element === el),
+  skills: Object.keys(SKILLS).filter((id) => shown(SKILLS[id]) && SKILLS[id].el === el),
+}));
+for (const x of ELEMENTS) {
+  add('elements', x.id, {
+    name: x.name, icon: x.icon, kind: 'Element', el: x.id, spec: `${x.arts.length} Element Arts`,
+    text: `${x.how.split('. ')[0]}.`, more: x.how,
+    tags: ['element', 'power', 'element art', x.id.toLowerCase()],
+    facts: [['Stored in', `The ${x.id} cell of the Element Tank (${TANK_MAX} full)`], ['Driven out by', 'The Heart Gem, spending GP'], ['Fills by itself', cap(x.fills)], ['Element Arts', x.arts.length], ['Skills that use it', x.skills.length]],
+    links: [['Element Arts', x.arts.map((id) => ref('spells', id))], ['Refill bottles', x.bottles.map((id) => ref('items', id))], ['Skills', x.skills.map((id) => ref('skills', id))]],
   });
 }
 

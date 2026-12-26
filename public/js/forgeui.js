@@ -22,7 +22,7 @@ function heatColor(h, dim = 1) {
 const EYES = [[0.9, 'Master\'s eye'], [0.72, 'Keen eye'], [0.5, 'Steady eye'], [0.35, 'Learning eye'], [0, 'Untrained eye']];
 
 let running = null;
-// Plays one forging. `job`: { item, level, need, plus, nameOk, canInlay } (plus = the better-metal
+// Plays one forging. `job`: { item, level, need, eye, plus, nameOk, canInlay } (eye = a Legend's art; plus = the better-metal
 // bonus, for the name; nameOk(text) gives the tidied name, '' for none or null if it isn't allowed;
 // canInlay(id) says if the ore for that inlay is in the bag). onDone gets the score (see
 // forging.mjs) with the make `w`, the weapon's name `nm` and its inlay `inl` when the piece is
@@ -30,7 +30,7 @@ let running = null;
 export function playForge(job, onDone = () => {}) {
   running?.();
   const designs = job.item.kind === 'weapon';
-  let f = newForging(job.item, job.level, job.need);
+  let f = newForging(job.item, job.level, job.need, Math.random, 0, job.eye || 0);
   const el = document.createElement('div');
   el.className = 'forge-scene';
   el.innerHTML = `<div class="forge-box" role="dialog" aria-label="Forging">
@@ -323,7 +323,7 @@ export function playForge(job, onDone = () => {}) {
   // the make is chosen: the billet comes out of the fire and the work begins
   function setMake(w) {
     if (phase !== 'design') return;
-    f = newForging(job.item, job.level, job.need, Math.random, w);
+    f = newForging(job.item, job.level, job.need, Math.random, w, job.eye || 0);
     for (const b of el.querySelectorAll('[data-make]')) b.classList.toggle('on', Number(b.dataset.make) === w);
   }
   function start() {

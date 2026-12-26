@@ -107,9 +107,10 @@ export function clarity(level, need = 1) {
   return Math.min(1, 0.2 + 0.45 * skill + 0.35 * practice);
 }
 
-// One forging. `rand` gives numbers in [0, 1).
-export function newForging(it, level, need = 1, rand = Math.random, w = 0) {
-  const c = clarity(level, need);
+// One forging. `rand` gives numbers in [0, 1). `eye`: how much clearer a Living Legend's art makes
+// the outline for this kind of piece (data/smiths.mjs artEye).
+export function newForging(it, level, need = 1, rand = Math.random, w = 0, eye = 0) {
+  const c = Math.min(1, clarity(level, need) + eye);
   const target = shapeFor(it).map((v) => Math.min(0.95, v * makeOf(w).thick));
   // what the smith is shown: the true shape, off by a waver that shrinks with skill
   const waver = (1 - c) * 0.15;

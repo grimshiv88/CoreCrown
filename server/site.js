@@ -47,6 +47,7 @@ async function me(acc, now = Date.now()) {
       titles: T.earnedTitles(c).map((id) => T.TITLES[id].name), worn: T.wornTitles(c).map((t) => t.name), createdAt: c.createdAt || null, looks: profile.looksOf(c),
     } : null,
     profile: await profile.own(acc),
+    settings: c ? profile.settingsOf(c) : null, seenAs: c ? profile.idCharacter(c) : null,
     record: { wins: held.wins, losses: arena?.losses || 0, cups: held.cups },
     facts, earned,
     waiting: { invitations, support: await support.waiting(acc), trades: await offers.waiting(id, now), orders: await orders.waiting(acc, c?.cls, now) },
