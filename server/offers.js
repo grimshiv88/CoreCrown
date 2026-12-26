@@ -12,11 +12,12 @@ const O = require('../public/js/data/offers.mjs');
 const P = require('../public/js/data/presence.mjs');
 const { ITEMS, sellPrice, bagSlotsOf } = require('../public/js/data/items.mjs');
 const { qualityOf, inlayOf } = require('../public/js/data/forging.mjs');
+const { markWorth } = require('../public/js/data/smiths.mjs');
 
 const IN_WORLD = 'Your character is in the game right now. Do this there, or leave the game first.';
 const inWorld = async (id, now) => !!(await db.get('SELECT 1 AS here FROM presence WHERE account_id = ? AND at > ?', id, now - P.GONE_MS));
 // what a shop pays for one (the same sum as the game's own Sell button)
-const priceOf = (e, cls) => Math.max(1, Math.floor(sellPrice(ITEMS[e.id], e.plus || 0, cls) * qualityOf(e.q).mult * (inlayOf(e.inl)?.worth || 1)));
+const priceOf = (e, cls) => Math.max(1, Math.floor(sellPrice(ITEMS[e.id], e.plus || 0, cls) * qualityOf(e.q).mult * (inlayOf(e.inl)?.worth || 1) * markWorth(e.mk)));
 const wornOf = (c) => new Set(Object.values(c.equipped || {}).filter(Boolean));
 const sameThing = (it) => (e) => (it.uid ? e.uid === it.uid : !e.uid && e.id === it.id);
 
