@@ -182,7 +182,7 @@ const blenderIds = () => (blenderList ||= fetch('models/items/index.json')
   .then((r) => (r.ok ? r.json() : [])).then((a) => new Set(Array.isArray(a) ? a : [])).catch(() => new Set()));
 // A forged copy's blade can be reshaped (wider, slimmer, cleaner edge): the forging code hands a
 // function here that takes the blade's geometry (a copy, blade along +Y, edges along X, thickness
-// along Z) and the bag entry, and changes it in place.
+// along Z) and the bag entry (with its catalogue id), and changes it in place.
 let bladeShaper = null;
 export function setBladeShaper(fn) { bladeShaper = fn; }
 function toBlender(out, ids, item, plus) {
@@ -198,9 +198,11 @@ function toBlender(out, ids, item, plus) {
       m.rotation.x = Math.PI / 2; // (the file's blade runs along +Y, the game's along +Z)
       const blade = m.getObjectByName('blade');
       if (blade?.isMesh) {
-        if (bladeShaper && (item.q || item.w || item.entry?.q || item.entry?.w)) {
+        // (a forged piece: its quality, make, forge print or maker; another player's weapon: its look)
+        const e = { ...item, ...(item.entry || {}), id: item.id || item.entry?.id };
+        if (bladeShaper && (e.q || e.w || e.fp || e.by || e.look)) {
           blade.geometry = blade.geometry.clone();
-          bladeShaper(blade.geometry, item.entry || item);
+          bladeShaper(blade.geometry, e);
           blade.geometry.computeVertexNormals();
         }
         // +5: a gold edge on the steel, as on the game's own models
