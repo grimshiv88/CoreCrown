@@ -129,7 +129,9 @@ export function buildWorkshop(L) {
     box(dark, sx, 0, sz, 0.8, 0.18, 0.6); box(stone, sx, 0.18, sz, 0.66, 0.62, 0.46); box(dark, sx, 0.8, sz, 0.78, 0.08, 0.58); box(cloth, sx, 0.88, sz, 0.6, 0.03, 0.4);
     box(timber, sx, 0.9, sz - 0.18, 0.5, 1.15, 0.06); // (the back board the blade leans on)
     hard(sx, sz, 0.45, 2.2);
-    const m = ITEMS[w.design] && weaponModel({ id: w.design, inl: w.inl || null }, Math.min(9, Math.max(0, w.rank - (ITEMS[w.design].rank || 0))));
+    // (shown as its catalogue design at once; its own Blender model, where there is one, takes its place)
+    const d = ITEMS[w.design];
+    const m = d && weaponModel({ id: w.id, base: w.design, type: d.type, metal: d.metal, inl: w.inl || null }, Math.min(9, Math.max(0, w.rank - (d.rank || 0))));
     if (m) {
       const holder = new THREE.Group();
       holder.add(m);

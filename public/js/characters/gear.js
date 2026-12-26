@@ -4,6 +4,8 @@ import { ITEMS } from '../data/items.mjs';
 import { wearArmour } from './armour.js';
 import { bakeCharacter } from './crowd.js';
 import { forgeWeapon, hasDesign } from './weaponforge.js';
+import { loadGlb, modelDetailSharp } from './glbmodel.js';
+import { featureOn } from '../features.mjs';
 import { bladeLook, shapeBlade } from './bladeshape.js';
 import { lookCode } from '../data/forgeprint.mjs';
 
@@ -153,7 +155,9 @@ function bow(len, bend, limb, wood, { recurve = 0, tips = null, string = '#e8e0c
 }
 
 // A weapon model in the hand's space: the grip at the fist, the business end pointing forward (+z).
-export function weaponModel(item, plus = 0) {
+// `detailed`: false keeps the game's own model (the bag's pictures, monsters' shared weapons);
+// otherwise a weapon remade in Blender takes its place once that has loaded (see below).
+export function weaponModel(item, plus = 0, detailed = true) {
   const own = item.id || item.entry?.id;
   swap = item.metal || ITEMS[own]?.metal || null;
   inlay = item.entry?.inl || item.inl || null; inlaid = false;
@@ -165,14 +169,83 @@ export function weaponModel(item, plus = 0) {
     // a forged sword or dagger is drawn as it was hammered (bladeshape.js): its own code from the bag,
     // or the one another player's game sent with their body
     const it = ITEMS[own], type = item.type || it?.type;
-    if (it && (type === 'sword' || type === 'dagger')) {
-      const look = bladeLook(it, item.look || (item.entry && lookCode(it, item.entry)));
-      if (look) g.traverse((o) => { if (o.userData.blade && o.geometry) shapeBlade(o.geometry, look); });
-    }
+    const look = it && (type === 'sword' || type === 'dagger') ? bladeLook(it, item.look || (item.entry && lookCode(it, item.entry))) : null;
+    if (look) g.traverse((o) => { if (o.userData.blade && o.geometry) shapeBlade(o.geometry, look); });
     if (inlay) addInlay(g, type);
     // its many small parts joined into a few meshes, one for each material
-    return bakeCharacter(g);
+    const out = bakeCharacter(g);
+    if (detailed) toBlender(out, [own, ITEMS[own]?.base, item.base].filter(Boolean), item, plus, look);
+    return out;
   } finally { swap = null; inlay = null; }
+}
+
+// ---------- weapons remade in Blender ----------
+// tools/swords builds them; public/models/items/index.json lists them (the website reads the same
+// list). The game's own model shows at once and the Blender one replaces it inside the same group
+// when it has come in: `<id>.glb` on Far view and Finest detail, `<id>-lean.glb` (smaller textures,
+// half the triangles) on phones, Balanced and Battery saver. Off switch: ?off=swordmodels.
+let blenderList = null;
+const blenderIds = () => (blenderList ||= fetch('models/items/index.json')
+  .then((r) => (r.ok ? r.json() : [])).then((a) => new Set(Array.isArray(a) ? a : [])).catch(() => new Set()));
+function toBlender(out, ids, item, plus, look) {
+  if (!featureOn('swordmodels')) return;
+  const inl = item.entry?.inl || item.inl || null;
+  blenderIds().then((have) => {
+    const id = ids.find((d) => have.has(d));
+    if (!id) return null;
+    // a one-of-a-kind piece (a Legend's famous work) has its inlay and finish in its own model
+    const bespoke = !ITEMS[id];
+    return loadGlb(`models/items/${id}${modelDetailSharp() ? '' : '-lean'}.glb`).then((src) => {
+      const m = src.clone();
+      m.rotation.x = Math.PI / 2; // (the file's blade runs along +Y, the game's along +Z)
+      const blade = m.getObjectByName('blade');
+      if (blade?.isMesh) {
+        // a forged copy's blade drawn as it was hammered, the same as on the game's own model
+        if (look) {
+          blade.geometry = shapeBlade(plainGeometry(blade), look);
+        }
+        // +5: a gold edge on the steel, as on the game's own models
+        if (plus >= 5 && !bespoke) { blade.material = blade.material.clone(); blade.material.color.lerp(new THREE.Color('#f2dc9a'), 0.25); }
+      }
+      if (inl && INLAY_COLORS[inl] && !bespoke) addBlenderInlay(m, blade, inl);
+      if (plus >= 7 && !bespoke) m.add(mesh(new THREE.SphereGeometry(0.03, 8, 6), glow('#ffd76a', 2)));
+      for (const o of [...out.children]) { out.remove(o); o.traverse((q) => q.geometry?.dispose()); }
+      out.add(m);
+      return null;
+    });
+  }).catch((e) => console.warn('[sword model] keeps the game model:', e.message));
+}
+// A copy of a model's mesh in plain metres, ready to be reshaped: the file packs its points as small
+// whole numbers scaled by the mesh's own transform, so they are unpacked and that transform is folded in
+function plainGeometry(o) {
+  const g = o.geometry.clone();
+  for (const k of ['position', 'normal']) {
+    const a = g.attributes[k];
+    if (!a) continue;
+    const f = new Float32Array(a.count * 3);
+    for (let i = 0; i < a.count; i++) { f[i * 3] = a.getX(i); f[i * 3 + 1] = a.getY(i); f[i * 3 + 2] = a.getZ(i); }
+    g.setAttribute(k, new THREE.BufferAttribute(f, 3));
+  }
+  o.updateMatrix();
+  g.applyMatrix4(o.matrix);
+  o.position.set(0, 0, 0); o.quaternion.identity(); o.scale.set(1, 1, 1);
+  return g;
+}
+// the inlay on a Blender sword: a ring round the top of the grip and a line down each face of the
+// blade (file coordinates: blade along +Y, faces towards +Z and -Z)
+function addBlenderInlay(m, blade, inl) {
+  inlay = inl;
+  try {
+    const mt = inlayMat();
+    m.add(mesh(new THREE.TorusGeometry(0.021, 0.004, 6, 18), mt, (o) => { o.rotation.x = Math.PI / 2; o.position.y = -0.035; }));
+    if (!blade) return;
+    blade.geometry.computeBoundingBox();
+    const t = blade.geometry.boundingBox.max.z * 0.62 + 0.0004, len = blade.geometry.boundingBox.max.y;
+    for (const side of [-1, 1]) {
+      m.add(mesh(new THREE.BoxGeometry(0.004, len * 0.42, 0.0012), mt, (o) => { o.position.set(0, len * 0.3, side * t); }));
+      m.add(mesh(new THREE.BoxGeometry(0.014, 0.014, 0.0012), mt, (o) => { o.position.set(0, 0.04, side * (t + 0.0003)); o.rotation.z = Math.PI / 4; }));
+    }
+  } finally { inlay = null; }
 }
 // what the forge borrows from here: the shared materials (with the metal swap and the inlay)
 const KIT = {
@@ -413,7 +486,7 @@ const shared = new Map();
 export function holdSharedWeapon(character, id) {
   const rig = character.userData.rig;
   if (!rig?.arms || !rig.legs || !ITEMS[id]) return;
-  if (!shared.has(id)) shared.set(id, bakeCharacter(weaponModel(ITEMS[id])));
+  if (!shared.has(id)) shared.set(id, bakeCharacter(weaponModel(ITEMS[id], 0, false))); // (a crowd keeps the light models)
   const w = shared.get(id).clone();
   w.userData.gear = true;
   holdWeapon(rig, rig.H || character.userData.height, w, ITEMS[id]);

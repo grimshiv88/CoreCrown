@@ -271,7 +271,7 @@ export function chestModel(id) {
 function modelFor(it, plus) {
   if (it.kind === 'weapon') {
     const pivot = new THREE.Group();
-    const w = weaponModel(it, plus);
+    const w = weaponModel(it, plus, false); // (a still picture: the game's own model)
     // stand the weapon up and lean it across the picture
     w.rotation.x = -Math.PI / 2;
     // a bow is turned so its bend shows (side on, it is only a line)
