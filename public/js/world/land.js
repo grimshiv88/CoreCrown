@@ -480,6 +480,7 @@ export function createLand(scene) {
   const root = new THREE.Group();
   root.matrixAutoUpdate = false; // (it never moves; nor do the tiles and trees in it: see freezeStill)
   scene.add(root);
+  root.add(veg.drawn); // (the trees, rocks and reeds of every tile, drawn together: see flora.js)
 
   // the sea, lakes and rivers all sit at sea level
   const normals = waterNormals();
@@ -575,7 +576,7 @@ export function createLand(scene) {
       if (v === undefined) return;
       t.vegIt = null;
       t.veg = v;
-      t.veg.view(lastX, lastZ);
+      t.veg.sync();
       freezeStill(t.veg.group);
       root.add(t.veg.group);
       colliders.add(t.veg.solid);
@@ -611,7 +612,7 @@ export function createLand(scene) {
   const keep = new Set(); // (the tiles wanted this frame: one set, emptied each time)
   function update(x, z, budgetMs = 6) {
     lastX = x; lastZ = z;
-    for (const t of tiles.values()) t.veg?.view(x, z);
+    for (const t of tiles.values()) t.veg?.sync();
     for (const d of lakeDiscs) d.visible = Math.hypot(x - d.position.x, z - d.position.z) < d.userData.reach;
     if (!farCentre) placeFar(x, z, Infinity);
     else if (farJob || Math.hypot(x - farCentre.x, z - farCentre.z) > FAR_RECENTRE) placeFar(farJob && budgetMs !== Infinity ? farJob.cx : x, farJob && budgetMs !== Infinity ? farJob.cz : z, Math.min(budgetMs, 3));
@@ -700,7 +701,7 @@ export function createLand(scene) {
       if (!P.it.next().done) continue;
       patches.shift();
       const t = P.t;
-      if (t.veg) { colliders.remove(t.veg.refresh(P.box)); t.veg.view(lastX, lastZ); }
+      if (t.veg) { colliders.remove(t.veg.refresh(P.box)); t.veg.sync(); }
       if (t.grass) veg.refreshGrass(t.grass, P.box);
     }
     return patches.length;

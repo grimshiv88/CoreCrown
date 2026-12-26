@@ -31,7 +31,7 @@ uniform float uWind;
 uniform vec2 uWindDir;`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 {
-#ifdef USE_INSTANCING
+#if defined USE_INSTANCING || defined USE_INSTANCING_INDIRECT
   vec3 ip = instanceMatrix[3].xyz; mat3 im = mat3(instanceMatrix);
 #else
   vec3 ip = vec3(0.0); mat3 im = mat3(1.0);
