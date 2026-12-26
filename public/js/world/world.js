@@ -858,7 +858,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   land.update(pos.x, pos.z, Infinity); // build the land around you before the clouds part
 
   // The ground under a point, counting the shrine platforms
-  const solidTops = new Map(); // "cellX,cellZ" -> heights of the foundations and floors built there
+  const solidTops = new Map(); // cell (see topsKey) -> heights of the foundations and floors built there
+  const topsKey = (cx, cz) => (cx + 1048576) * 2097152 + cz + 1048576; // (a number: asked for every step of every body, a text key made rubbish)
   function groundAt(x, z, fromY = pos?.y ?? -Infinity) {
     // underground, the cave floor is exact; up top, the ground as drawn (see surfaceAt)
     let g = inside?.built.standAt ? inside.built.standAt(x, z, fromY) : depth || inside ? heightAt(x, z) : surfaceAt(x, z);
@@ -866,21 +867,21 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // plaza on Castle Hill, about 18 m above the place's average height, so place.y left you in it)
     for (const s of sites) {
       if (!s.built || s.place.cave) continue;
-      const d = Math.hypot(x - s.place.x, z - s.place.z);
+      const d = Math.sqrt((x - s.place.x) ** 2 + (z - s.place.z) ** 2);
       if (d < 8.3) g = Math.max(g, (s.baseY ??= heightAt(s.place.x, s.place.z)) + (d < 7.3 ? 0.45 : 0.2));
     }
     // a portal stone's round dais, 15 cm above the hall's floor
-    for (const q of portals) if (q.built && Math.hypot(x - q.p.x, z - q.p.z) < 4.4) g = Math.max(g, q.built.group.position.y + 0.15);
+    for (const q of portals) if (q.built && (x - q.p.x) ** 2 + (z - q.p.z) ** 2 < 4.4 * 4.4) g = Math.max(g, q.built.group.position.y + 0.15);
     // built foundations and floors are solid: you stand on the highest one you can step up to
     if (!depth && !inside) {
-      const tops = solidTops.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`);
+      const tops = solidTops.size ? solidTops.get(topsKey(Math.floor(x / CELL), Math.floor(z / CELL))) : undefined;
       if (tops) {
         const reach = Math.max(g, fromY) + 0.8;
         for (const t of tops) if (t <= reach && t > g) g = t;
       }
       // low solid things you can climb onto (logs, steps), and platforms such as a city's bridges
       for (const e of colliders.near(x, z, 1)) {
-        if (!e.step || Math.hypot(e.x - x, e.z - z) > e.r + 0.1) continue;
+        if (!e.step || (e.x - x) ** 2 + (e.z - z) ** 2 > (e.r + 0.1) ** 2) continue;
         const top = e.y + e.height;
         if (top > g && top <= Math.max(g, fromY) + 0.8) g = top;
       }
@@ -6010,7 +6011,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (!p.pieces?.length || !Number.isFinite(p.flat)) continue;
       for (const q of p.pieces) {
         if ((q.t !== 'foundation' && q.t !== 'floor') || (q.u && q.u > now)) continue;
-        const k = `${q.x},${q.z}`;
+        const k = topsKey(q.x, q.z);
         if (!solidTops.has(k)) solidTops.set(k, []);
         solidTops.get(k).push(storeyY(p.flat, q.l));
       }
