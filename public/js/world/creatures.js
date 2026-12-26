@@ -2,6 +2,8 @@
 import * as THREE from 'three';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { joinCrowd, bakeCharacter } from '../characters/crowd.js';
+import { modelBody } from '../characters/glbmodel.js';
+import { featureOn } from '../features.mjs';
 import { maim, startDeath as beginDeath, tickDeath, clearDeath } from './deaths.js';
 import { sample, toWorld, PLACES, safeZoneAt, outsideZone, gorgeDepth, placesWithPositions, safeRadius } from '../data/world-layout.mjs';
 import { EVOLUTIONS, APPEARANCE, rollKillExp, monsterHp, monsterAtk } from '../data/game-data.mjs';
@@ -63,9 +65,11 @@ export const KINDS = {
 // They leave you alone unless you strike first, except the guards, who turn on any outsider (anyone
 // who isn't a monster) who comes close.
 const ROYAL_RACES = { goblin: {}, slime: { look: { skin: '#6fb8e8' } }, fairy: { size: 1.4 }, lizardman: {}, naga: {}, dragonewt: {} };
+// Kings with a body made in Blender (characters/glbmodel.js): it takes over from the built-up one once loaded
+const ROYAL_MODELS = { dragonewt: 'king-of-dragons' };
 for (const [race, b] of Object.entries(ROYAL_RACES)) {
   const loot = [['big_potion', 1, 2, 4], ['moonstone', 0.8, 1, 3], ['dragonite', 0.5, 1, 2]];
-  KINDS[`king_${race}`] = { name: 'Monster King', body: { race, form: 'humanoid', stage: 5, ...b }, levels: [1000, 1000], aggressive: false, speed: 3.4, royal: true, drops: [...loot, ['knight_blade', 0.6, 1, 1], ['steel_plate', 0.5, 1, 1]] };
+  KINDS[`king_${race}`] = { name: 'Monster King', body: { race, form: 'humanoid', stage: 5, ...b }, model: ROYAL_MODELS[race], levels: [1000, 1000], aggressive: false, speed: 3.4, royal: true, drops: [...loot, ['knight_blade', 0.6, 1, 1], ['steel_plate', 0.5, 1, 1]] };
   KINDS[`overlord_${race}`] = { name: 'Overlord', body: { race, form: 'humanoid', stage: 4, ...b }, levels: [990, 999], aggressive: false, speed: 3.2, royal: true, drops: loot };
   // the bosses of the floors of a King's keep (see kingcastle.js): they fight whoever comes up to them
   KINDS[`floorboss_${race}`] = { name: 'Floor Boss', body: { race, form: 'monster', stage: 4, ...b }, levels: [500, 999], aggressive: true, speed: 3.4, royal: true, drops: [...loot, ['knight_blade', 0.3, 1, 1], ['steel_plate', 0.25, 1, 1]] };
@@ -334,11 +338,13 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const nature = natureFor(kind, kindId, extra);
     const look = { ...(kb.look || {}), size: (kb.size || 1) * nature.size };
     if (nature.shade || nature.tone) look.skin = tint(look.skin || APPEARANCE[kb.race].skin[0], nature);
-    const body = buildCharacter({ race: kb.race, form: kb.form, stage, look });
-    joinCrowd(bakeCharacter(body));
+    const built = buildCharacter({ race: kb.race, form: kb.form, stage, look });
+    bakeCharacter(built);
     // a monster with hands and two legs carries a weapon as good as its level allows (mobweapons.mjs)
-    const weapon = armable(kind, kindId, kb, body) ? mobWeapon(kindId, level, nature.seed || extra.seed || 0, !!(extra.boss || kind.royal || stage >= 2)) : null;
-    if (weapon) holdSharedWeapon(body, weapon);
+    // (a body made in Blender holds its own: the weapon still counts in the fight)
+    const weapon = armable(kind, kindId, kb, built) ? mobWeapon(kindId, level, nature.seed || extra.seed || 0, !!(extra.boss || kind.royal || stage >= 2)) : null;
+    if (weapon && !(kind.model && featureOn('models'))) holdSharedWeapon(built, weapon);
+    const body = joinCrowd(kind.model ? modelBody(kind.model, built) : built);
     body.position.set(x, y, z);
     const h = body.userData.height;
     const tag = plate(extra.title || kind.name, level);
@@ -1191,6 +1197,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     endPillar(m);
     if (m.carry) { onSpill?.(m, m.carry); m.carry = null; } // (one that wanders off leaves what it took behind)
     clearDeath(m);
+    m.body.userData.gone = true; // (a model still loading for it isn't put on)
     scene.remove(m.body, m.tag.sprite);
     m.tag.sprite.material.map.dispose();
     m.tag.sprite.material.dispose();

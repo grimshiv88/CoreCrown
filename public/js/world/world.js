@@ -55,6 +55,7 @@ import { allPortals, nearestPortal, inPortalHall } from '../data/portals.mjs';
 import { perkOf } from '../data/hiddenclasses.mjs';
 import { allCastles, KING_RETURNS_MS, kingMaxHp, kingAtk, kingDef } from '../data/kings.mjs';
 import { buildKingCastle } from './kingcastle.js';
+import { setModelDetail } from '../characters/glbmodel.js';
 import { allWonders } from '../data/wonders.mjs';
 import { buildWonder } from './wonders.js';
 import { CELL, STOREY, restPlaces, restsOn } from '../data/building.mjs';
@@ -259,6 +260,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     renderer.setPixelRatio(sharpness());
     setCrowdFar(q.crowdFar, q.crowdMax);
     setCityDetail(q.detailFar, q.cityFar);
+    setModelDetail(q.key === 'high' || q.key === 'ultra');
     sun.castShadow = q.shadows;
     farSun.castShadow = q.shadows && !!q.farShadow;
     if (q.farShadow && farSun.shadow.mapSize.x !== q.farShadow) { farSun.shadow.mapSize.set(q.farShadow, q.farShadow); farSun.shadow.map?.dispose(); farSun.shadow.map = null; }
