@@ -11,12 +11,12 @@ import { createLand, solidAt } from './land.js';
 import { pickQuality, createSmoothness, isMobile, isLean, lowerTier, learnLower, QUALITY } from './quality.js';
 import { createRichFx } from './efkfx.js';
 import { featureOn } from '../features.mjs';
-import { setLeanDetail, mergeStill } from './merge.js';
+import { setLeanDetail, mergeStill, farNews } from './merge.js';
 import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
 import { CAM_GAP, fitCam, roomAlong, outOfMount } from '../data/camfit.mjs';
 import { diveBoost, flightSpeed } from '../data/flightfeel.mjs';
 import { setAir, stillAir } from './atmosphere.js';
-import { setLook, FAR_SHADOW } from './realism.js';
+import { setLook, FAR_SHADOW, FAR_LAYER } from './realism.js';
 import { createSky, HORIZON } from './sky.js';
 import { createSunRays } from './sunrays.js';
 import { createWeatherFx } from './weatherfx.js';
@@ -225,7 +225,22 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   farSun.shadow.normalBias = 0.5;
   farSun.shadow.autoUpdate = false;
   scene.add(farSun, farSun.target);
-  const farAt = { x: Infinity, z: Infinity, dir: new THREE.Vector3() };
+  const farAt = { x: Infinity, z: Infinity, dir: new THREE.Vector3(), n: 0, t: 0 };
+  // Drawn in a pass of its own through a stand-in camera that sees only FAR_LAYER (three picks lights
+  // and shadow casters by the viewing camera's layers), so only farSun and the merged buildings and
+  // walls take part. The camera looks at nothing, so that pass draws no picture, only the shadow.
+  const farCam = new THREE.OrthographicCamera(-0.01, 0.01, 0.01, -0.01, 0.1, 0.2);
+  farCam.position.set(0, -1e6, 0); farCam.layers.set(FAR_LAYER);
+  farSun.layers.enable(FAR_LAYER);
+  const farTarget = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const noRenderHook = () => {};
+  const drawFarShadow = () => {
+    farSun.shadow.needsUpdate = true;
+    const was = renderer.getRenderTarget(), hook = scene.onBeforeRender;
+    scene.onBeforeRender = noRenderHook; // (the street-light picker runs for the real view only)
+    renderer.setRenderTarget(farTarget); renderer.render(scene, farCam); renderer.setRenderTarget(was);
+    scene.onBeforeRender = hook;
+  };
 
   const land = createLand(scene);
   // Graphics quality (see quality.js): sharpness, shadows, how far you see, and a frame cap on phones
@@ -5888,12 +5903,13 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       // the sun has turned more than about a degree)
       camera.getWorldDirection(farAhead).setY(0).normalize();
       const fx = Math.round((pos.x + farAhead.x * 150) / 60) * 60, fz = Math.round((pos.z + farAhead.z * 150) / 60) * 60;
-      if (fx !== farAt.x || fz !== farAt.z || farAt.dir.dot(lightDir) < 0.99985) {
-        farAt.x = fx; farAt.z = fz; farAt.dir.copy(lightDir);
+      // (and again, at most once a second, after newly seen buildings have joined it)
+      if (fx !== farAt.x || fz !== farAt.z || farAt.dir.dot(lightDir) < 0.99985 || (farNews.n !== farAt.n && t - farAt.t > 1)) {
+        farAt.x = fx; farAt.z = fz; farAt.dir.copy(lightDir); farAt.n = farNews.n; farAt.t = t;
         farSun.target.position.set(fx, pos.y, fz);
         farSun.position.copy(farSun.target.position).addScaledVector(lightDir, 900);
         farSun.target.updateMatrixWorld(); farSun.updateMatrixWorld();
-        farSun.shadow.needsUpdate = true;
+        drawFarShadow();
       }
     }
     const castleOpen = mayEnterCastle(castleAccess);
@@ -6554,7 +6570,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugPos: () => ({ x: pos.x, y: pos.y, z: pos.z }),
     // (tests: how long one picture of the view takes to draw, and what it took; `farToo` draws the
     // far shadow again each time too, to see what that costs)
-    debugRender(n = 5, farToo = false) { const gl = renderer.getContext(); renderer.render(scene, camera); gl.finish(); const t0 = performance.now(); for (let i = 0; i < n; i++) { if (farToo) farSun.shadow.needsUpdate = true; renderer.render(scene, camera); } gl.finish(); return { ms: (performance.now() - t0) / n, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length }; },
+    debugFar() { let casters = 0; scene.traverse((o) => { if (o.isMesh && o.visible && o.layers.isEnabled(FAR_LAYER)) casters++; }); return { cast: farSun.castShadow, map: !!farSun.shadow.map, casters, news: farNews.n, at: [farAt.x, farAt.z], sun: sun.intensity }; },
+    debugRender(n = 5, farToo = false) { const gl = renderer.getContext(); renderer.render(scene, camera); gl.finish(); const t0 = performance.now(); for (let i = 0; i < n; i++) { if (farToo) drawFarShadow(); renderer.render(scene, camera); } gl.finish(); return { ms: (performance.now() - t0) / n, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length }; },
     // (tests) the rich effects (efkfx.js): whether they're up, and a skill's look or a storm bolt played here
     debugRichFx: () => ({ ready: richFx.ready, on: richFx.on, playing: richFx.playing }),
     debugRich: () => richFx,

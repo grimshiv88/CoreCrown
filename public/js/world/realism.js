@@ -35,6 +35,9 @@ export const LOOK = {
 const PERIOD = 256;
 // how far (metres, each way) the wide far shadow reaches from its centre (see world.js farSun)
 export const FAR_SHADOW = 420;
+// Only things on this layer cast the far shadows: the merged buildings, walls and castles (merge.js).
+// Trees, grass, people and small props keep to the near shadow, so the far one stays cheap to draw.
+export const FAR_LAYER = 7;
 
 for (const k of ['standard', 'physical']) THREE.ShaderLib[k].uniforms.look = { value: LOOK };
 
