@@ -6,6 +6,11 @@ import { flatDisc } from './depthlayer.js';
 import { sample, rememberHeight, vnoise, SEA_LEVEL, lakesWithLevels, isFrozen, LAKE_DRAWN, VOLCANOES, toWorld, cityFloorAt } from '../data/world-layout.mjs';
 import { scenery, hideInstance, BREAKABLE, setSceneryQuality } from './scenery.js';
 import { freezeStill } from './merge.js';
+import { groundLook } from './groundlook.js';
+import { featureOn } from '../features.mjs';
+
+// the mixed soil, rock and sand up close (groundlook.js); off: one colour per point with a grey grain over it
+const RICH = featureOn('groundlook');
 
 export const CHUNK = 256;                 // metres per terrain tile
 // (these change with the graphics quality; see quality.js)
@@ -36,9 +41,15 @@ const VOLCANO_AT = VOLCANOES.map(([px, py]) => toWorld(px, py));
 const tmpC = new THREE.Color();
 const NOTHING_NEAR = []; // (see colliders.near)
 
-function groundColor(s, ny, wx, wz, far, out) {
+// The ground's colour at a point. With `layers` (the detailed tiles, see groundlook.js) the colour is
+// the soil's alone, and how much bare rock (steep slopes) and sand (beaches, river banks) lie over
+// it goes in layers.rock / layers.sand (layers.clay: the rock is the warrens' red clay); the shader
+// mixes them by their bumps. Without, they are blended into the colour here.
+const NO_LAYERS = { rock: 0, sand: 0, clay: 0 };
+function groundColor(s, ny, wx, wz, far, out, layers = null) {
   const h = s.h;
   const n = vnoise(wx / 37, wz / 37);
+  if (layers) Object.assign(layers, NO_LAYERS);
   // a frozen lake: pale blue ice, with whiter patches of snow blown over it
   if (s.ice) return out.copy(PAL.ice).lerp(PAL.ice2, Math.max(0, n - 0.35) * 1.4);
   if (h < -0.4) {
@@ -87,11 +98,19 @@ function groundColor(s, ny, wx, wz, far, out) {
       out.copy(PAL.sand);
   }
   // steep slopes are bare rock
-  if (ny < 0.82 && s.look !== 'frost') out.lerp(s.look === 'warrens' ? PAL.clay : PAL.rock, Math.min(1, (0.82 - ny) * 4));
-  if (ny < 0.75 && s.look === 'frost') out.lerp(PAL.rock, Math.min(1, (0.75 - ny) * 4));
+  const clay = s.look === 'warrens' || (layers && s.look === 'sun'); // (the deserts' cliffs: red sandstone)
+  const rock = s.look === 'frost' ? (ny < 0.75 ? Math.min(1, (0.75 - ny) * 4) : 0) : ny < 0.82 ? Math.min(1, (0.82 - ny) * 4) : 0;
   // beaches and river banks
-  if (h < 2.6 && s.look !== 'mire') out.lerp(PAL.sand, Math.min(1, (2.6 - h) / 2));
+  const sand = h < 2.6 && s.look !== 'mire' ? Math.min(1, (2.6 - h) / 2) : 0;
+  if (layers) { layers.rock = rock; layers.sand = sand; layers.clay = clay && rock ? 1 : 0; return out; }
+  if (rock) out.lerp(clay ? PAL.clay : PAL.rock, rock);
+  if (sand) out.lerp(PAL.sand, sand);
   return out;
+}
+const LAY = { rock: 0, sand: 0, clay: 0 };
+// the layers as the tile's `ground` attribute stores them (0..255: rock, sand, clay, unused)
+function putLayers(arr, k) {
+  arr[k * 4] = Math.round(LAY.rock * 255); arr[k * 4 + 1] = Math.round(LAY.sand * 255); arr[k * 4 + 2] = LAY.clay * 255;
 }
 
 // ---------- textures made in code ----------
@@ -220,7 +239,8 @@ function* tileGeometrySteps(cx, cz, segs) {
   const pos = new Float32Array(vCount * 3);
   const nor = new Float32Array(vCount * 3);
   const col = new Float32Array(vCount * 3);
-  const uv = new Float32Array(vCount * 2);
+  const uv = RICH ? null : new Float32Array(vCount * 2); // (the old look's grain picture; the mixed ground works from where each point is)
+  const lay = RICH ? new Uint8Array(vCount * 4) : null;
   const uo = (((ox % UV_WRAP) + UV_WRAP) % UV_WRAP) / UV_SCALE;
   const vo = (((oz % UV_WRAP) + UV_WRAP) % UV_WRAP) / UV_SCALE;
   const far = segs <= 16;
@@ -232,9 +252,10 @@ function* tileGeometrySteps(cx, cz, segs) {
       nv.set(H(-1, 0) - H(1, 0), 2 * step, H(0, -1) - H(0, 1)).normalize();
       pos[k * 3] = i * step; pos[k * 3 + 1] = H(0, 0); pos[k * 3 + 2] = j * step;
       nor[k * 3] = nv.x; nor[k * 3 + 1] = nv.y; nor[k * 3 + 2] = nv.z;
-      groundColor(info[k], nv.y, ox + i * step, oz + j * step, far, tmpC);
+      groundColor(info[k], nv.y, ox + i * step, oz + j * step, far, tmpC, lay && LAY);
       col[k * 3] = tmpC.r; col[k * 3 + 1] = tmpC.g; col[k * 3 + 2] = tmpC.b;
-      uv[k * 2] = uo + (i * step) / UV_SCALE; uv[k * 2 + 1] = vo + (j * step) / UV_SCALE;
+      if (lay) putLayers(lay, k);
+      else { uv[k * 2] = uo + (i * step) / UV_SCALE; uv[k * 2 + 1] = vo + (j * step) / UV_SCALE; }
     }
   }
   const idx = [];
@@ -255,7 +276,8 @@ function* tileGeometrySteps(cx, cz, segs) {
     const k = n * n + r;
     pos[k * 3] = pos[src * 3]; pos[k * 3 + 1] = pos[src * 3 + 1] - drop; pos[k * 3 + 2] = pos[src * 3 + 2];
     for (let q = 0; q < 3; q++) { nor[k * 3 + q] = nor[src * 3 + q]; col[k * 3 + q] = col[src * 3 + q]; }
-    uv[k * 2] = uv[src * 2]; uv[k * 2 + 1] = uv[src * 2 + 1];
+    if (lay) for (let q = 0; q < 4; q++) lay[k * 4 + q] = lay[src * 4 + q];
+    else { uv[k * 2] = uv[src * 2]; uv[k * 2 + 1] = uv[src * 2 + 1]; }
   });
   for (let r = 0; r < ring.length; r++) {
     const a = ring[r], b2 = ring[(r + 1) % ring.length];
@@ -266,7 +288,8 @@ function* tileGeometrySteps(cx, cz, segs) {
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
   geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  if (lay) geo.setAttribute('ground', new THREE.BufferAttribute(lay, 4, true));
+  else geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
   geo.setIndex(idx);
   geo.computeBoundingSphere();
   return { geo, info, n, step };
@@ -307,7 +330,7 @@ function* tilePatchSteps(geo, cx, cz, segs, box) {
     }
     if ((j - j0) % 6 === 5) yield;
   }
-  const pos = geo.attributes.position, nor = geo.attributes.normal, col = geo.attributes.color;
+  const pos = geo.attributes.position, nor = geo.attributes.normal, col = geo.attributes.color, gr = geo.attributes.ground;
   const skirts = skirtsOf(segs), drop = step * 1.5 + 6, far = segs <= 16;
   const nv = new THREE.Vector3();
   for (let j = j0; j <= j1; j++) {
@@ -316,12 +339,17 @@ function* tilePatchSteps(geo, cx, cz, segs, box) {
       nv.set(hs[q - 1] - hs[q + 1], 2 * step, hs[q - w] - hs[q + w]).normalize();
       pos.setY(k, hs[q]);
       nor.setXYZ(k, nv.x, nv.y, nv.z);
-      groundColor(info[q], nv.y, ox + i * step, oz + j * step, far, tmpC);
+      groundColor(info[q], nv.y, ox + i * step, oz + j * step, far, tmpC, gr && LAY);
       col.setXYZ(k, tmpC.r, tmpC.g, tmpC.b);
-      for (const e of skirts.get(k) || []) { pos.setY(e, hs[q] - drop); nor.setXYZ(e, nv.x, nv.y, nv.z); col.setXYZ(e, tmpC.r, tmpC.g, tmpC.b); }
+      if (gr) putLayers(gr.array, k);
+      for (const e of skirts.get(k) || []) {
+        pos.setY(e, hs[q] - drop); nor.setXYZ(e, nv.x, nv.y, nv.z); col.setXYZ(e, tmpC.r, tmpC.g, tmpC.b);
+        if (gr) for (let c = 0; c < 4; c++) gr.array[e * 4 + c] = gr.array[k * 4 + c];
+      }
     }
   }
   pos.needsUpdate = nor.needsUpdate = col.needsUpdate = true;
+  if (gr) gr.needsUpdate = true;
   geo.computeBoundingSphere();
 }
 
@@ -459,8 +487,8 @@ export function makeColliderGrid() {
 // ---------- the streaming world ----------
 
 export function createLand(scene) {
-  const detail = detailTextures();
-  const groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: detail.map, roughness: 0.95, metalness: 0 });
+  const groundMat = new THREE.MeshStandardMaterial({ vertexColors: true, map: RICH ? null : detailTextures().map, roughness: 0.95, metalness: 0 });
+  const look = RICH ? groundLook(groundMat, { rock: PAL.rock, clay: PAL.clay, sand: PAL.sand, sea: SEA_LEVEL }) : null;
   const farMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 0 });
   // The horizon is coarse (a point every 200 m), so in a narrow valley it can rise above the real
   // ground. Wherever the detailed land is already drawn, the horizon is not drawn at all.
@@ -612,6 +640,7 @@ export function createLand(scene) {
   const keep = new Set(); // (the tiles wanted this frame: one set, emptied each time)
   function update(x, z, budgetMs = 6) {
     lastX = x; lastZ = z;
+    look?.update(x, z);
     for (const t of tiles.values()) t.veg?.sync();
     for (const d of lakeDiscs) d.visible = Math.hypot(x - d.position.x, z - d.position.z) < d.userData.reach;
     if (!farCentre) placeFar(x, z, Infinity);
@@ -710,6 +739,7 @@ export function createLand(scene) {
   // graphics quality: how far the land, trees and grass reach (tiles catch up on the next updates)
   function setQuality(q) {
     LODS = q.lods; VEG_RANGE = q.veg; GRASS_RANGE = q.grass;
+    look?.setLite(q.key === 'low');
     setSceneryQuality(q);
     for (const t of tiles.values()) { if (t.grass) { root.remove(t.grass); t.grass.dispose(); } t.grass = null; t.noGrass = false; t.grassIt = null; } // regrown at the new thickness
   }
