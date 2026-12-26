@@ -17,6 +17,7 @@
 //     yourself and have the Guild's Cartographer draw them in.
 //   - Dens (the small caves, and the monster villages) are small and hidden: once you know the land,
 //     the map shows only a ring with a den somewhere inside it. Beat the den and it is marked.
+import { LEGENDS } from './smiths.mjs';
 import { PLACES, WILD_LANDS, UNCHARTED, wildLand, regionName, sample, METRES_PER_PX, CITY_R } from './world-layout.mjs';
 import { allCaves } from './depths.mjs';
 import { allSites } from './sites.mjs';
@@ -63,7 +64,7 @@ export const landSize = (w) => Math.round(w.r * 2 * METRES_PER_PX * Math.max(...
 // ---------- what one character knows ----------
 // found: { lands: [region id], isles: { id: seconds stayed alive on it }, names: { isle id: the name you gave it
 // (yours alone until you chart it) }, towns: { place id: 1 }, sites: { id: 1 found | 2 drawn on the map by the Guild } }
-const SITE_IDS = () => (siteIds ||= new Set([...allCaves().map((c) => c.id), ...allSites().map((s) => s.id), ...allSeaCities().map((s) => s.id)]));
+const SITE_IDS = () => (siteIds ||= new Set([...allCaves().map((c) => c.id), ...allSites().map((s) => s.id), ...allSeaCities().map((s) => s.id), ...LEGENDS.map((l) => `legend_${l.id}`)]));
 let siteIds = null;
 const LAND_IDS = new Set(PLACES.map((p) => p.region));
 const TOWN_IDS = new Set(PLACES.map((p) => p.id));
