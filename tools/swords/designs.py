@@ -329,15 +329,15 @@ def runed_sword():
     """Circuit Steel Sword: bright steel with machine channels laid into the fuller that carry
     element power from a Core Crystal in the guard and glow blue; dark curved quillons, a grip
     wound with steel wire, and a dark disc pommel with a second crystal at its heart."""
-    blade_m = M.steel('CircuitBlade', '#cdd2d8', 0.13, fuller_dark=0.45)
+    blade_m = M.steel('CircuitBlade', '#cdd2d8', 0.13, fuller_dark=0.75)
     dark = M.steel('DarkSteel', '#3c414a', 0.28, brushed=True, edge_shine=False, fuller_dark=0)
     wire = M.wire('SteelWire', '#b4bac2', 0.28, turns=150.0)
-    lines = M.glowline('CircuitGlow', '#2aa0ff', 8.0)
+    lines = M.glowline('CircuitGlow', '#3ab4ff', 20.0)
     core = M.crystal('CoreCrystal', '#1a7dff', 4.0)
     L, th, tt = 0.92, 0.0066, 0.0026
     kit.blade('blade', blade_m, L, 0.054, taper=0.72, tip=0.15, thick=th, tip_thick=tt, bevel=0.32,
               fuller=(0.03, 0.68, 0.24, 0.0022), ricasso=0.03)
-    traces('trace', lines, L, th, tt, 0.06, 0.58, 0.0021, branches=7)
+    traces('trace', lines, L, th, tt, 0.06, 0.58, 0.0021, branches=7, width=0.0024)
     cross_guard('guard', dark, 0.12, curve=0.0, droop=0.022, height=0.0075, thick=0.0075, flare=0.4, flat=0.6)
     kit.box('guardblock', dark, (0.062, 0.02, 0.024), (0, 0, -0.001), bevel=0.0045)
     for sy in (-1, 1):
