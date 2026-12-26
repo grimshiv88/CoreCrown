@@ -1,6 +1,8 @@
 // What each skill looks like when it's used: Whirlwind spins a whirlwind around you, Fire Bolt
 // throws a fireball, Frost Nova bursts into a ring of ice, heals rise in green light, and so on.
 // Every effect is a few glowing shapes that grow, spin and fade, then are thrown away.
+// When the rich effects are ready (efkfx.js, Effekseer) the throws, bursts, heals and buffs are
+// drawn by those instead; these shapes stay for when they aren't (Battery saver, phones, not loaded).
 import * as THREE from 'three';
 
 // The glowing materials are lent out and given back, never thrown away. three.js throws a shader
@@ -21,7 +23,7 @@ function giveBack(m) {
   else m.dispose();
 }
 
-export function createSkillFx(scene) {
+export function createSkillFx(scene, rich = null) {
   const live = []; // { obj, t, life, step(k, dt), done? }
   const geo = {
     ring: new THREE.RingGeometry(0.85, 1, 48),
@@ -151,9 +153,11 @@ export function createSkillFx(scene) {
     Dark: ['#e0b0ff', '#7a3aa8', '#a060d0'],
   };
   function breathCone(p, h, heading, reach, element = 'Fire') {
+    const mouth = new THREE.Vector3(p.x + Math.sin(heading) * h * 0.25, p.y + h * 0.78, p.z + Math.cos(heading) * h * 0.25);
+    if (rich?.breathFrom(element === 'Dark' ? 'Shadow' : element, mouth, heading, reach)) return;
     const [c1, c2, c3] = BREATH_LOOK[element] || BREATH_LOOK.Fire;
     const g = new THREE.Group();
-    g.position.set(p.x + Math.sin(heading) * h * 0.25, p.y + h * 0.78, p.z + Math.cos(heading) * h * 0.25);
+    g.position.copy(mouth);
     g.rotation.y = heading;
     const outer = new THREE.Mesh(geo.breath, glow(c2, 0.5)), inner = new THREE.Mesh(geo.breath, glow(c1, 0.75));
     g.add(outer, inner);
@@ -173,6 +177,7 @@ export function createSkillFx(scene) {
   }
 
   function whirlwind(p, h, radius, color = '#d8f0ff') {
+    if (rich?.whirl(p, radius)) return;
     const g = new THREE.Group();
     const walls = [];
     for (const [r, hgt, op] of [[1, 1, 0.55], [0.75, 1.15, 0.4]]) {
@@ -195,6 +200,7 @@ export function createSkillFx(scene) {
     }
   }
   function frostNova(p, radius) {
+    if (rich?.novaAt('Water', p, radius)) return;
     ring(p, '#bfe8ff', 0.5, radius, 0.7);
     ring(p, '#ffffff', 0.3, radius * 0.75, 0.5, 0.2);
     const g = new THREE.Group();
@@ -215,6 +221,7 @@ export function createSkillFx(scene) {
     });
   }
   function slam(p, radius, color, dust) {
+    if (rich?.novaAt('Earth', p, radius)) return;
     ring(p, color, 0.4, radius, 0.55);
     ring(p, dust, 0.2, radius * 0.7, 0.8, 0.05);
     burst(new THREE.Vector3(p.x, p.y + 0.2, p.z), dust, 22, radius * 1.2, 0.8, 3);
@@ -227,7 +234,9 @@ export function createSkillFx(scene) {
     add(arc, 0.4, (k) => { arc.rotation.z = heading - Math.PI * 0.2 + k * Math.PI * 1.2; fade(arc, 0.8 * (1 - k)); });
     arc.userData.disposeGeo = true;
   }
-  function healRise(p, h, color = '#7dff9a') {
+  // `element` picks the rich effect's colours (the simple shapes use `color`)
+  function healRise(p, h, color = '#7dff9a', element = 'Nature') {
+    if (rich?.healOn(element, () => p, h / 1.8)) return;
     const pil = mesh(geo.pillar, color, 0.35);
     pil.position.set(p.x, p.y + h * 0.75, p.z);
     add(pil, 1, (k) => { pil.scale.set(0.9 - k * 0.3, h * 1.5, 0.9 - k * 0.3); fade(pil, 0.35 * Math.sin(k * Math.PI)); });
@@ -238,7 +247,8 @@ export function createSkillFx(scene) {
     }, i * 180);
     burst(new THREE.Vector3(p.x, p.y + h * 0.3, p.z), color, 12, 1, 1, 3);
   }
-  function aura(p, h, color, shellColor) {
+  function aura(p, h, color, shellColor, element = null) {
+    if (element && rich?.buffOn(element, () => p, h / 1.8)) return;
     ring(p, color, 0.3, 3.5, 0.6);
     const s = mesh(geo.ball, shellColor || color, 0.35);
     s.position.set(p.x, p.y + h * 0.5, p.z);
@@ -246,7 +256,7 @@ export function createSkillFx(scene) {
   }
   function battleCry(p, h) {
     for (let i = 0; i < 3; i++) setTimeout(() => ring(p, '#ff6a3a', 0.4, 5 + i, 0.6, 0.15 + i * 0.4), i * 120);
-    aura(p, h, '#ff9050');
+    aura(p, h, '#ff9050', null, 'Fire');
   }
   function coins(p, h, n = 12) {
     for (let i = 0; i < n; i++) {
@@ -273,41 +283,49 @@ export function createSkillFx(scene) {
     if (id === 'ground_slam') return slam(p, sk.radius || 4, '#ffb060', '#8a6a44');
     if (id === 'harvest_swing') return harvest(p, heading, sk.radius || 3);
     if (id === 'battle_cry') return battleCry(p, h);
-    if (id === 'iron_skin') return aura(p, h, '#c8d0dc', '#9aa4b4');
-    if (id === 'quick_wall') { aura(p, h, '#b89a6a', '#8a7454'); return burst(from, '#8a7454', 16, 2, 0.7, 2); }
-    if (id === 'blessing') return healRise(p, h, '#ffe68a');
-    if (id === 'haggle') { aura(p, h, '#ffd24a'); return coins(p, h); }
+    if (id === 'iron_skin') return aura(p, h, '#c8d0dc', '#9aa4b4', 'Steel');
+    if (id === 'quick_wall') { if (rich?.buffOn('Earth', () => p, h / 1.8)) return; aura(p, h, '#b89a6a', '#8a7454'); return burst(from, '#8a7454', 16, 2, 0.7, 2); }
+    if (id === 'blessing') return healRise(p, h, '#ffe68a', 'Light');
+    if (id === 'haggle') { aura(p, h, '#ffd24a', null, 'Gold'); return coins(p, h); }
     // the wider book of skills: drawn in their element's colours, bigger for higher ranks
     if (sk.el) {
       const tier = { F: 0, E: 0, D: 1, C: 2, B: 3, A: 4, S: 5, SS: 5, SSS: 6 }[sk.rank] || 0;
-      if (sk.el === 'Gold' && sk.type === 'bolt' && hit) { const c = mesh(geo.coin, '#ffd24a', 1); return shot(c, from, hit, 28, null, () => { flash(hit, '#ffe070', 0.9 + tier * 0.2); coins(to, 0.5, 5 + tier * 2); }); }
-      if (sk.el === 'Gold' && sk.type === 'buff') { aura(p, h, '#ffd24a'); return coins(p, h); }
+      if (sk.el === 'Gold' && sk.type === 'bolt' && hit) {
+        if (rich?.shoot('Gold', from, hit, { scale: 1 + tier * 0.15, onHit: () => coins(to, 0.5, 5 + tier * 2) })) return;
+        const c = mesh(geo.coin, '#ffd24a', 1); return shot(c, from, hit, 28, null, () => { flash(hit, '#ffe070', 0.9 + tier * 0.2); coins(to, 0.5, 5 + tier * 2); });
+      }
+      if (sk.el === 'Gold' && sk.type === 'buff') { aura(p, h, '#ffd24a', null, 'Gold'); return coins(p, h); }
       return unique({ ...sk, element: sk.el, tier }, p, h, heading, from, to, hit, path);
     }
-    if (sk.type === 'heal') return healRise(p, h, id === 'hearty_meal' ? '#ffc070' : '#7dff9a');
+    if (sk.type === 'heal') return id === 'hearty_meal' ? healRise(p, h, '#ffc070', 'Gold') : healRise(p, h);
     if (sk.type === 'dash') return dash(path, id === 'shadow_step' ? '#4a2a6a' : '#b9a98a', id === 'shadow_step');
     if (id === 'fire_bolt' && hit) {
+      if (rich?.shoot('Fire', from, hit, { speed: 30 })) return;
       const ball = mesh(geo.ball, '#ff7a1a', 1);
       ball.scale.setScalar(0.45);
       return shot(ball, from, hit, 30, (q) => puff(q, '#ff9a3a', 0.22, 0.35, 0.4), () => { flash(hit, '#ffb040', 1.1); burst(hit, '#ff6a1a', 14, 3); });
     }
     if (id === 'arcane_lance' && hit) {
+      if (rich?.shoot('Shadow', from, hit, { speed: 45 })) return;
       const lance = mesh(geo.lance, '#c38aff', 1);
       const g = new THREE.Group(); g.add(lance); lance.rotation.x = Math.PI / 2;
       return shot(g, from, hit, 45, (q) => puff(q, '#a070ff', 0.15, 0.3, 0), () => { flash(hit, '#d0a0ff', 1.3); ring(to, '#b080ff', 0.3, 2, 0.5, 0.2); });
     }
     if (id === 'coin_toss' && hit) {
+      if (rich?.shoot('Gold', from, hit, { onHit: () => coins(to, 0.5, 5) })) return;
       const c = mesh(geo.coin, '#ffd24a', 1);
       return shot(c, from, hit, 28, null, () => { flash(hit, '#ffe070', 0.7); coins(to, 0.5, 5); });
     }
     if (sk.type === 'strike' && hit) {
+      const look = { power_strike: ['Light', 0.6], backstab: ['Shadow', 0.6], hammer_blow: ['Earth', 0.7] }[id];
+      if (look ? rich?.burstAt(look[0], hit, look[1]) : rich?.hit(id === 'shield_bash' ? 'blunt' : 'blade', hit.x, hit.y, hit.z, 1.6)) return;
       const color = { power_strike: '#ffcf60', backstab: '#ff4a6a', shield_bash: '#a8c8ff', hammer_blow: '#ff9a40' }[id] || '#ffffff';
       flash(hit, color, id === 'hammer_blow' || id === 'power_strike' ? 1.3 : 1);
       burst(hit, color, 12, 3);
       if (id === 'hammer_blow') ring(to, '#ff9a40', 0.3, 2.2, 0.5);
       return;
     }
-    if (hit) flash(hit, '#ffffff');
+    if (hit && !rich?.hit('magic', hit.x, hit.y, hit.z)) flash(hit, '#ffffff');
   }
 
   // A Unique Skill, in its own element's colours, bigger the further it has been let out
@@ -316,20 +334,23 @@ export function createSkillFx(scene) {
     const big = 1 + sk.tier * 0.25 + (sk.tier >= 6 ? 1.5 : 0);
     if (sk.type === 'bolt') {
       const end = hit || new THREE.Vector3(p.x + Math.sin(heading) * sk.reach, p.y + h * 0.6, p.z + Math.cos(heading) * sk.reach);
+      if (rich?.shoot(sk.element, from, end, { scale: Math.min(2.2, big) })) return;
       spell(sk.element, from, end);
       return setTimeout(() => { flash(end, L.hit, big); burst(end, L.core, 10 + sk.tier * 4, 3 * big); }, 250);
     }
     if (sk.type === 'sweep') {
+      if (rich?.novaAt(sk.element, p, sk.radius * Math.min(1.6, 0.8 + big * 0.2))) return;
       for (let i = 0; i < 3; i++) setTimeout(() => ring(p, i % 2 ? L.trail : L.core, 0.3, sk.radius * (0.6 + i * 0.2), 0.6, 0.15 + i * 0.3), i * 110);
       const n = 6 + sk.tier * 2;
       for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; burst(new THREE.Vector3(p.x + Math.sin(a) * sk.radius * 0.7, p.y + 0.4, p.z + Math.cos(a) * sk.radius * 0.7), L.core, 4, 2, 0.6, 3); }
       return aura(p, h, L.core, L.trail);
     }
-    if (sk.type === 'dash') { dash(path, L.core, false); if (hit) flash(hit, L.hit, big); return; }
-    if (sk.type === 'heal') return healRise(p, h, L.core);
-    if (sk.type === 'buff') { aura(p, h, L.core, L.trail); return ring(p, L.hit, 0.4, 3 * big, 0.7, 0.2); }
+    if (sk.type === 'dash') { dash(path, L.core, false); if (hit && !rich?.burstAt(sk.element, hit, Math.min(2, big))) flash(hit, L.hit, big); return; }
+    if (sk.type === 'heal') return healRise(p, h, L.core, sk.element);
+    if (sk.type === 'buff') { if (rich?.buffOn(sk.element, () => p, (h / 1.8) * Math.min(1.8, big))) return; aura(p, h, L.core, L.trail); return ring(p, L.hit, 0.4, 3 * big, 0.7, 0.2); }
     // a blow
     const at = hit || new THREE.Vector3(p.x + Math.sin(heading) * 1.5, p.y + h * 0.6, p.z + Math.cos(heading) * 1.5);
+    if (rich?.burstAt(sk.element, at, Math.min(2.4, big * 0.9))) return;
     flash(at, L.hit, big * 1.2);
     burst(at, L.core, 12 + sk.tier * 3, 3 * big);
     ring(to || p, L.core, 0.3, 1.5 * big, 0.5, 0.2);
@@ -349,6 +370,7 @@ export function createSkillFx(scene) {
     Gold: { core: '#ffd24a', trail: '#ffe9a0', hit: '#fff2c0' },
   };
   function spell(element, from, to) {
+    if (rich?.shoot(element, from, to)) return;
     const L = ELEMENT_LOOK[element] || ELEMENT_LOOK.Light;
     if (L.zap) {
       // lightning: a jagged bolt that's there at once and flickers out
