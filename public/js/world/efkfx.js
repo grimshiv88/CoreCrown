@@ -3,7 +3,7 @@
 // particle system made in Effekseer's own editor format (tools/effects/gen.py writes them; the
 // textures are Effekseer's CC0 samples and our own leaf sheet).
 //
-// It loads behind the loading screen and is only a layer on top: until it is ready, on Battery
+// It loads a few seconds after the world opens and is only a layer on top: until it is ready, on Battery
 // saver and phones, or if it can't load at all, every call here answers false and skillfx.js /
 // combatfeel.js draw their own simpler shapes as before.
 //
@@ -107,7 +107,7 @@ export function createRichFx({ renderer, camera, enabled = true }) {
   // headings: 0 faces +z), `follow()` gives where it should be each frame (a heal stays on you).
   // Answers the handle, or null when it wasn't played (then draw the simple version).
   function play(name, x, y, z, { scale = 1, heading = 0, follow = null, far = FAR } = {}) {
-    if (!ready || !on) return null;
+    if (!ready || !on) { if (on) start(); return null; }
     const e = effects.get(name);
     if (!e || live.length >= MAX_LIVE || !near(x, y, z, far)) return null;
     const h = ctx.play(e, x, y, z);
