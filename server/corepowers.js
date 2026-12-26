@@ -7,6 +7,7 @@ const characters = require('./characters');
 const artifacts = require('./artifacts');
 const CP = require('../public/js/data/corepowers.mjs');
 const { SECRET_TECH } = require('./data/secrettech');
+const BC = require('../public/js/data/boughtcore.mjs');
 
 // how many hold each power now (for powers with a world limit)
 async function holders() {
@@ -61,4 +62,18 @@ async function secretView(accountId, id) {
   return holds ? { id, name: s.name, teaser: s.teaser, how: s.how } : near ? { id, name: s.name, teaser: s.teaser } : { id, name: '???', teaser: t.teaser };
 }
 
-module.exports = { check, secretView };
+// The Core Surgeon fits a bought element core (data/boughtcore.mjs): checked and paid for here only.
+// `body`: { el }. Returns what changed: { ok, boughtCore, coins, inventory }.
+async function buyCore(accountId, body) {
+  const c = await characters.load(accountId);
+  if (!c) return { error: 'No character yet.' };
+  const el = String(body?.el || '');
+  const why = BC.buyBlocked(c, el);
+  if (why) return { error: why };
+  const had = BC.boughtOf(c)?.el || null;
+  BC.fitCore(c, el);
+  await characters.store(accountId, c);
+  return { ok: true, boughtCore: c.boughtCore, replaced: had, coins: c.coins, inventory: c.inventory };
+}
+
+module.exports = { check, secretView, buyCore };

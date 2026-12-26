@@ -109,6 +109,7 @@ import { REVIVE_SECS, REVIVE_HP } from './data/pets.mjs';
 import { renderAcademy, renderCeremony } from './schoolui.js';
 import { renderAppraise } from './appraiseui.js';
 import { renderLegend, judgeText } from './legendui.js';
+import { renderSurgeon } from './surgeonui.js';
 import { piecesCost, isRuler, largestTerritory, COUNTRY_PLOTS } from './data/building.mjs';
 import { money, moneyWords } from './data/money.mjs';
 import { GATE_PRICE } from './data/rifts.mjs';
@@ -1192,6 +1193,7 @@ function startGame(character) {
     else if (name === 'rooms') renderRooms(overlay, game, { rentals: ui.rentals, pick: ui.roomPick, message: ui.roomMsg, busy: ui.roomBusy, castle: !!ui.roomsCastle, emperor: !!ui.groups?.nation });
     else if (name === 'appraise') renderAppraise(overlay, game, ui.appraise || {});
     else if (name === 'legend' && ui.legend) renderLegend(overlay, game, ui.legend, ui.legendS || {});
+    else if (name === 'surgeon') renderSurgeon(overlay, game, ui.surgeonS || {});
     else if (name === 'colosseum') arena?.render(overlay);
     else if (name === 'mentor') mentors?.render(overlay);
     else if (name === 'parents') renderParents(overlay, game, { visited: ui.parentsVisited });
@@ -1256,7 +1258,7 @@ function startGame(character) {
     else overlay.innerHTML = helpHtml();
     preview.mount(overlay.querySelector('[data-preview]'));
     if (name === 'map') updateMapBasket();
-    if (name === 'bag' || name === 'shop' || name === 'market' || name === 'smith' || name === 'legend') fillIcons(overlay);
+    if (name === 'bag' || name === 'shop' || name === 'market' || name === 'smith' || name === 'legend' || name === 'surgeon') fillIcons(overlay);
   }
   const openPanel = (name) => {
     // the Blacksmith window (forging, merging, minting) is for Blacksmiths alone
@@ -2358,6 +2360,23 @@ function startGame(character) {
     if ((v = t('data-craft')) != null) { game.craft(game.recipes.find((r) => r.makes === v)); return; }
     if ((v = t('data-item')) != null) { ui.selected = ui.selected === v ? null : v; drawPanel(); return; }
     // at a Living Legend's workshop (legendui.js): a piece judged, an art learned, a mark stamped
+    // at the Core Surgeon's (surgeonui.js): choose an element, then fit it (the server checks and takes the price)
+    if ((v = t('data-surgeon-pick')) != null) { ui.surgeonS = { pick: v }; drawPanel(); return; }
+    if ((v = t('data-surgeon-fit')) != null) {
+      ui.surgeonS = { pick: v, busy: true }; drawPanel();
+      (async () => {
+        await game.saveNow?.();
+        const r = await api.buyCore(v).catch((e) => ({ error: e.message }));
+        if (r?.ok) {
+          Object.assign(game.character, { boughtCore: r.boughtCore, coins: r.coins, inventory: r.inventory });
+          game.touch?.('coins'); game.touch?.('bag');
+          ui.surgeonS = { message: `${r.replaced ? `The ${r.replaced} core comes out and is gone. ` : ''}The Surgeon fits the ${v} core beside your own. ${v} Element Arts and skills are open to you now.` };
+          drawHud();
+        } else ui.surgeonS = { pick: v, bad: true, message: r?.error || 'The Surgeon could not do it.' };
+        drawPanel();
+      })();
+      return;
+    }
     if ((v = t('data-legend-judge')) != null && ui.legend) { ui.legendS = { judged: { key: v, text: judgeText(ui.legend, game.entry(v)) } }; drawPanel(); return; }
     if ((v = t('data-legend-learn')) != null && ui.legend) {
       const r = game.learnArt(ui.legend.id, v);
@@ -2725,6 +2744,9 @@ function startGame(character) {
       // the Living Legends (data/smiths.mjs): found, and talked to
       if (type === 'legend-found' && data && game.meetLegend(data.id)) showArea(`You found ${data.shop}, the workshop of ${data.name}, a Living Legend of the forge. It is on your map now.`);
       if (type === 'legend' && data) { game.meetLegend(data.id); ui.legend = data; ui.legendS = {}; openPanel('legend'); }
+      // the Core Surgeon (data/boughtcore.mjs): found, and talked to
+      if (type === 'surgeon-found' && data) showArea(`You found ${data.shop}, the clinic of ${data.name}, the ${data.title}. A second element core can be fitted here.`);
+      if (type === 'surgeon') { ui.surgeonS = {}; openPanel('surgeon'); }
       if (type === 'found-isle') {
         const w = wildLand(data), chart = ui.charts[data];
         showArea(chart ? `Land ahead: ${chart.name}, charted by ${chart.by}${chart.owner ? `, the nation of ${chart.owner}` : ''}.`

@@ -211,6 +211,7 @@ app.post('/api/character/awaken', requireAccount, answer((body, acc) => require(
 
 // the main power: the Core Awakening at level 10 (a free roll, once) and secret techniques earned (server/corepowers.js)
 app.post('/api/character/corepower', requireAccount, answer((body, acc) => require('./corepowers').check(acc.id)));
+app.post('/api/character/buycore', requireAccount, answer((body, acc) => require('./corepowers').buyCore(acc.id, body)));
 app.post('/api/character/rankup', requireAccount, async (req, res) => {
   const r = await characters.rankUp(req.account.id);
   res.status(r.error ? 400 : 200).json(r);

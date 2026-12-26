@@ -1,5 +1,6 @@
 // Talks to the game server. If no server is reachable (for example, a static preview page),
 // it falls back to a preview mode that keeps accounts in this browser only.
+import * as boughtData from './data/boughtcore.mjs';
 import * as coreData from './data/corepowers.mjs';
 import { rebornWith, growUp, changeClass, changeRace, awakenClass } from './data/game-data.mjs';
 import { deathOutcome } from './data/life.mjs';
@@ -746,6 +747,22 @@ export async function corePower(live) {
     });
   }
   return request('api/character/corepower', { method: 'POST' });
+}
+
+// Have the Core Surgeon fit a bought element core ({ el }, data/boughtcore.mjs): { ok, boughtCore, coins, inventory }
+export async function buyCore(el) {
+  if (await isPreviewMode()) {
+    return updatePreviewAccount((acc) => {
+      const c = acc.character;
+      if (!c) return { error: 'No character yet.' };
+      const why = boughtData.buyBlocked(c, el);
+      if (why) return { error: why };
+      const replaced = boughtData.boughtOf(c)?.el || null;
+      boughtData.fitCore(c, el);
+      return { ok: true, boughtCore: c.boughtCore, replaced, coins: c.coins, inventory: c.inventory };
+    });
+  }
+  return request('api/character/buycore', { method: 'POST', body: { el } });
 }
 
 // Pay the Guild to become another class ({ cls }) or race ({ race }) (data/standing.mjs); the game

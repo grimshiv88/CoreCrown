@@ -67,6 +67,7 @@ import { allSites, floorLevel, wardenLevel, campChiefLevel, lootCave, SITE_RETUR
 import { buildTower, buildCamp } from './strongholds.js';
 import { createAscent } from './ascent.js';
 import { createLegends } from './legends.js';
+import { createCoreSurgeon } from './coresurgeon.js';
 import { ASCENT_NAME, HALL_H, inTower, floorCave, floorCoins, floorLevel as towerLevel, FAKE_CHEST, chestCoins, FALL_COSTS_LIFE } from '../data/ascent.mjs';
 import { BREAKABLE, breakNeeds } from './scenery.js';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
@@ -618,6 +619,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
       for (const it of doorsNear(pos.x, pos.z, 14)) list.push([it.d.x, it.d.y, it.d.z, 6, () => useDoor(it)]);
       legends?.tapTargets(list, (L) => onEvent?.('legend', L));
+      surgeon?.tapTargets(list, (S) => onEvent?.('surgeon', S));
     }
     if (!inside) for (const m of creatures?.list || []) if (canHarvest(m) && !m.kind.animal && Math.hypot(m.x - pos.x, m.z - pos.z) < 12) list.push([m.x, m.y + 0.3, m.z, 2.6, () => harvestBody(m)]);
     if (swimming) { const c = seaCities.traderNear(pos.x, pos.y, pos.z); if (c) { const tr = seaCities.trader(c); list.push([tr.x, tr.y, tr.z, 5, () => onEvent?.('market', 'merfolk')]); } }
@@ -898,6 +900,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const inLobby = () => !!ascent?.built && !depth && !inside && pos.y < ascent.built.F + HALL_H && inTower(pos.x, pos.z);
   let ascent = null; // the Tower of Ascent (ascent.js), made once the monsters are
   let legends = null; // the Living Legends' workshops (legends.js)
+  let surgeon = null; // the Core Surgeon's clinic (coresurgeon.js)
   let husbandry = null; // hunting, cooking and the farms (made below, with the creatures)
   let crops = null, riding = null, hatchery = null, livestock = null; // growing your own, and your horse (made with husbandry)
   let oil = null; // oil seeps, the Oil Companies' derricks and your test pits (see oil.js)
@@ -1611,6 +1614,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   });
   // the Living Legends' workshops in the far mountains (see legends.js, data/smiths.mjs)
   legends = createLegends({ scene, colliders, onFound: (L) => onEvent?.('legend-found', L) });
+  // the Core Surgeon's clinic, where a second element core is bought (see coresurgeon.js, data/boughtcore.mjs)
+  surgeon = createCoreSurgeon({ scene, colliders, onFound: (S) => onEvent?.('surgeon-found', S) });
 
   // ---------- monster attacks on the towns (see raids.js), started by the realm's keepers ----------
   raids = createRaids({ creatures, say, beatenBefore: (id) => breakMarch.beatenBefore(id), getPos: () => (inside ? { x: inside.back.x, z: inside.back.z } : { x: pos.x, z: pos.z }), inWorld: () => !inside && !depth });
@@ -2998,6 +3003,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (van) return [van.label, () => onEvent?.('caravan', van), 'use_talk'];
       const legend = legends?.near();
       if (legend) return [`Talk to ${legend.name}`, () => onEvent?.('legend', legend), 'use_talk'];
+      const doc = surgeon?.near();
+      if (doc) return [`Talk to ${doc.name}`, () => onEvent?.('surgeon', doc), 'use_talk'];
       const npc = npcNear(pos.x, pos.z);
       if (npc) return [`Talk to ${npc.name || 'them'}`, () => talkTo(npc), 'use_talk'];
       const shop = shopNear(pos.x, pos.z);
@@ -6059,7 +6066,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
     }
     for (const q of mobVillages.values()) q.built.update(t, pos, creatures.list);
-    if (!depth && !inside) { ascent.update(pos.x, pos.z, dt, t); legends?.update(pos.x, pos.z, t); husbandry.tick(dt, t); crops?.tick(t); livestock?.tick(t); riding?.tick(dt, t, speedNow, airborne); sailing?.tick(dt, t); harbours.animate(t, dt, pos); seaCities.tick(t, creatures); traderHint(t); dragonFight(dt); hatchery?.tick(dt, t); stepInFire(dt); lowFlight(dt); }
+    if (!depth && !inside) { ascent.update(pos.x, pos.z, dt, t); legends?.update(pos.x, pos.z, t); surgeon?.update(pos.x, pos.z, t); husbandry.tick(dt, t); crops?.tick(t); livestock?.tick(t); riding?.tick(dt, t, speedNow, airborne); sailing?.tick(dt, t); harbours.animate(t, dt, pos); seaCities.tick(t, creatures); traderHint(t); dragonFight(dt); hatchery?.tick(dt, t); stepInFire(dt); lowFlight(dt); }
     wildfire?.tick(dt, t, outside ? weather.rain : 0);
     showCrosshair(!!riding?.flyer() && !dead && !windowOpen?.());
     walkBuild?.update();
