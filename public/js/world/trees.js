@@ -138,6 +138,8 @@ export function treeAtlas() {
 export function treeMaterials(opts = {}) {
   const map = treeAtlas();
   const mat = windy(new THREE.MeshStandardMaterial({ map, vertexColors: true, alphaTest: 0.45, side: THREE.DoubleSide, roughness: 0.85, ...opts }));
+  // (light glows through the leaves; no rim light, which would turn every leaf's edge pale: see realism.js)
+  mat.defines.SOFT_LIGHT = ''; mat.defines.NO_RIM = '';
   const depth = windy(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: 0.45, side: THREE.DoubleSide }));
   return { mat, depth };
 }

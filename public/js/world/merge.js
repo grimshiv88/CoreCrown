@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { addCamBlocksSteps } from './camblock.js';
 import { setLayer } from './depthlayer.js';
+import { FAR_LAYER } from './realism.js';
 
 // Replace every mesh under `group` with merged meshes, one per material. Only for meshes that never
 // move on their own: a mesh marked userData.moves (like a door) keeps its own place, but its parts
@@ -70,6 +71,7 @@ export function* mergeStillSteps(group, { cell = 0 } = {}) {
     if ((size += parts.length) > 400) { size = 0; yield; }
     const mesh = new THREE.Mesh(yield* bake(parts, !!mat.map), mat);
     mesh.castShadow = !det; mesh.receiveShadow = true;
+    if (!det) mesh.onBeforeRender = mesh.onBeforeShadow = farOnceDrawn;
     if (det) mesh.userData.detailFar = true;
     else if (cell) mesh.userData.cellFar = true; // a whole patch of the city: hidden when far (showDetail)
     group.add(mesh);
@@ -77,6 +79,13 @@ export function* mergeStillSteps(group, { cell = 0 } = {}) {
   for (const mv of movers) joinInto(mv);
   return group;
 }
+
+// A merged piece casts the far shadow (world.js farSun) from the first time it is drawn by the
+// camera or the near shadow: by then its shape is on the graphics card anyway, so the far shadow
+// never loads the shapes of pieces you haven't come near.
+// farNews.n counts them, so world.js draws the far shadow again once new pieces have joined.
+export const farNews = { n: 0 };
+function farOnceDrawn() { this.layers.enable(FAR_LAYER); delete this.onBeforeRender; delete this.onBeforeShadow; farNews.n++; }
 
 // Join the parts of a moving piece (a door leaf and its knob) into it
 function joinInto(mover) {
@@ -122,7 +131,12 @@ function sharedLook(m) {
     m.polygonOffset, m.polygonOffsetFactor, m.polygonOffsetUnits, m.depthWrite, m.userData.depthLayer].join('|');
   let s = shared.get(key);
   // (a copy loses its defines: the layer it is drawn on goes back on, see depthlayer.js)
-  if (!s) { s = setLayer(m.clone(), m.userData.depthLayer); s.color.set(0xffffff); s.vertexColors = true; shared.set(key, s); }
+  if (!s) {
+    s = setLayer(m.clone(), m.userData.depthLayer); s.color.set(0xffffff); s.vertexColors = true;
+    // matte stone, plaster and wood get their fine grain and weathering in the shader (see realism.js)
+    if (m.metalness < 0.5 && m.roughness > 0.45) s.defines = { ...s.defines, DETAIL: '' };
+    shared.set(key, s);
+  }
   return { mat: s, tint: m.color };
 }
 

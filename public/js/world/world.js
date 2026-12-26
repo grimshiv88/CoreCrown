@@ -11,11 +11,12 @@ import { createLand, solidAt } from './land.js';
 import { pickQuality, createSmoothness, isMobile, isLean, lowerTier, learnLower, QUALITY } from './quality.js';
 import { createRichFx } from './efkfx.js';
 import { featureOn } from '../features.mjs';
-import { setLeanDetail, mergeStill } from './merge.js';
+import { setLeanDetail, mergeStill, farNews } from './merge.js';
 import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
 import { CAM_GAP, fitCam, roomAlong, outOfMount } from '../data/camfit.mjs';
 import { diveBoost, flightSpeed } from '../data/flightfeel.mjs';
 import { setAir, stillAir } from './atmosphere.js';
+import { setLook, FAR_SHADOW, FAR_LAYER } from './realism.js';
 import { createSky, HORIZON } from './sky.js';
 import { createSunRays } from './sunrays.js';
 import { createWeatherFx } from './weatherfx.js';
@@ -79,6 +80,7 @@ import { updateCrowd, setCrowdFar, crowdShadowPass } from '../characters/crowd.j
 import { wearGear } from '../characters/gear.js';
 import { allLairs, BEASTS } from '../data/beasts.mjs';
 import { breathFalloff, BREATH_FOES } from '../data/dragons.mjs';
+import { lakesWithLevels, LAKE_DRAWN, SEA_LEVEL as SEA_Y } from '../data/world-layout.mjs';
 import { heightAt, surfaceAt, safeZoneAt, cityFloorAt, isFixedPlot, sample, placesWithPositions, regionName, wildLand, WORLD_BOUNDS, setPreparedPlots, plotReach, PLOT, setUnderground, CITY_R } from '../data/world-layout.mjs';
 import { createPlots } from './plots.js';
 import { gameTime, now as realmNow, DAY_MS } from '../data/clock.mjs';
@@ -212,6 +214,34 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.05;
   scene.add(sun, sun.target);
+  // The far shadows: the sharp shadows above reach only 45 m, so beyond them a second, wider shadow
+  // from the same sun (it gives no light of its own) shades the buildings, trees and hills out to
+  // about 400 m (realism.js blends the two). It is drawn again only when you have moved on a good way
+  // or the sun has moved, so it costs little; Far view and Finest detail only (quality.js farShadow).
+  const farSun = new THREE.DirectionalLight(0x000000, 0);
+  farSun.castShadow = false;
+  const fsc = farSun.shadow.camera;
+  fsc.left = -FAR_SHADOW; fsc.right = FAR_SHADOW; fsc.top = FAR_SHADOW; fsc.bottom = -FAR_SHADOW; fsc.near = 1; fsc.far = 1800;
+  farSun.shadow.bias = -0.0006;
+  farSun.shadow.normalBias = 0.5;
+  farSun.shadow.autoUpdate = false;
+  scene.add(farSun, farSun.target);
+  const farAt = { x: Infinity, z: Infinity, dir: new THREE.Vector3(), n: 0, t: 0 };
+  // Drawn in a pass of its own through a stand-in camera that sees only FAR_LAYER (three picks lights
+  // and shadow casters by the viewing camera's layers), so only farSun and the merged buildings and
+  // walls take part. The camera looks at nothing, so that pass draws no picture, only the shadow.
+  const farCam = new THREE.OrthographicCamera(-0.01, 0.01, 0.01, -0.01, 0.1, 0.2);
+  farCam.position.set(0, -1e6, 0); farCam.layers.set(FAR_LAYER);
+  farSun.layers.enable(FAR_LAYER);
+  const farTarget = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false });
+  const noRenderHook = () => {};
+  const drawFarShadow = () => {
+    farSun.shadow.needsUpdate = true;
+    const was = renderer.getRenderTarget(), hook = scene.onBeforeRender;
+    scene.onBeforeRender = noRenderHook; // (the street-light picker runs for the real view only)
+    renderer.setRenderTarget(farTarget); renderer.render(scene, farCam); renderer.setRenderTarget(was);
+    scene.onBeforeRender = hook;
+  };
 
   const land = createLand(scene);
   // Graphics quality (see quality.js): sharpness, shadows, how far you see, and a frame cap on phones
@@ -232,6 +262,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     setCityDetail(q.detailFar, q.cityFar);
     setModelDetail(q.key === 'high' || q.key === 'ultra');
     sun.castShadow = q.shadows;
+    farSun.castShadow = q.shadows && !!q.farShadow;
+    if (q.farShadow && farSun.shadow.mapSize.x !== q.farShadow) { farSun.shadow.mapSize.set(q.farShadow, q.farShadow); farSun.shadow.map?.dispose(); farSun.shadow.map = null; }
+    farAt.x = Infinity; // (drawn afresh)
     glowLights.setSize(q.lights);
     sunRays.setSteps(q.rays);
     weatherFx.setDrops(q.drops);
@@ -1112,6 +1145,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const lightDir = new THREE.Vector3(), skyLight = new THREE.Vector3(), glow = new THREE.Color();
   const near = (hour, peak, wide) => Math.max(0, 1 - Math.abs(hour - peak) / wide);
   let underNow = false; // is the camera under water? (set each frame, far below)
+  // the water surface nearest the camera (a lake it stands over, else the sea), for the light on
+  // shallow lake and sea beds (see realism.js); looked up twice a second
+  const LAKES = lakesWithLevels();
+  const waterNear = (x, z) => { for (const L of LAKES) if (Math.hypot(x - L.x, z - L.z) < L.r * LAKE_DRAWN + 60) return L.level; return SEA_Y; };
+  let waterAt = -1, waterY = SEA_Y;
+  const skyLook = new THREE.Color(), sunLook = new THREE.Color(), farAhead = new THREE.Vector3();
   // How thick the forest roof is over you (0 open land to 1 deep woods), and how gloomy those woods
   // are (the Dark Forests): looked at twice a second, eased so walking under the trees fades in
   let canopy = 0, canopyDark = 0;
@@ -5861,6 +5900,20 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     lightTorches(t);
     sun.position.copy(pos).addScaledVector(lightDir, 120);
     sun.target.position.copy(pos);
+    if (farSun.castShadow && sun.intensity > 0) {
+      // (centred a little ahead of where you look, on a 60 m grid; drawn again when that moves or
+      // the sun has turned more than about a degree)
+      camera.getWorldDirection(farAhead).setY(0).normalize();
+      const fx = Math.round((pos.x + farAhead.x * 150) / 60) * 60, fz = Math.round((pos.z + farAhead.z * 150) / 60) * 60;
+      // (and again, at most once a second, after newly seen buildings have joined it)
+      if (fx !== farAt.x || fz !== farAt.z || farAt.dir.dot(lightDir) < 0.99985 || (farNews.n !== farAt.n && t - farAt.t > 1)) {
+        farAt.x = fx; farAt.z = fz; farAt.dir.copy(lightDir); farAt.n = farNews.n; farAt.t = t;
+        farSun.target.position.set(fx, pos.y, fz);
+        farSun.position.copy(farSun.target.position).addScaledVector(lightDir, 900);
+        farSun.target.updateMatrixWorld(); farSun.updateMatrixWorld();
+        drawFarShadow();
+      }
+    }
     const castleOpen = mayEnterCastle(castleAccess);
     for (const s of sites) s.built?.update?.(t, pos, blockedAt, castleOpen, pathing.steer);
     // a Ceremony: the townsfolk gather round the shrine while you stand there for yours, and while
@@ -5899,6 +5952,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     fight.placeMark(lockOn, camera, viewW, viewH);
     fight.tick(dt, t, dead ? null : game?.character, !!lockOn, hpMax);
     if (!camOverride) fight.shakeOn(camera, dt);
+    // the look of things up close (rim light, soft light, detail, water: see realism.js)
+    if (t - waterAt > 0.5) { waterAt = t; waterY = waterNear(camera.position.x, camera.position.z); }
+    setLook(camera, skyLook.copy(hemi.color).multiplyScalar(hemi.intensity), sunLook.copy(sun.color).multiplyScalar(sun.intensity), waterY, quality.look, t);
     renderer.render(scene, camera);
     richFx.draw();
     if (outdoors && !underNow && sunDir.y > 0) sunRays.draw(camera, sunDir, daylight * (0.55 + 0.45 * warm) * THREE.MathUtils.smoothstep(sunDir.y, 0, 0.1) * (1 - Math.max(air.cloud, air.murk)));
@@ -6514,6 +6570,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugHold(id) { const q = holds.find((h) => h.s.id === id); if (!q) return null; return { x: q.s.x, z: q.s.z, away: campAway(q.s), leaving: !!q.leaving, built: !!q.built, manned: q.manned, home: holdHome(id), monsters: (creatures?.list || []).filter((m) => m.site === id).map((m) => ({ kind: m.kind.name, level: m.level, y: Math.round(m.y * 10) / 10, dead: !!m.dead })) }; },
     debugStone: (x, z, y) => ({ blocked: stoneAt(x, z, y), ceiling: ceilingOver(x, z, y) }),
     debugPos: () => ({ x: pos.x, y: pos.y, z: pos.z }),
+    // (tests: how long one picture of the view takes to draw, and what it took; `farToo` draws the
+    // far shadow again each time too, to see what that costs)
+    debugFar() { let casters = 0; scene.traverse((o) => { if (o.isMesh && o.visible && o.layers.isEnabled(FAR_LAYER)) casters++; }); return { cast: farSun.castShadow, map: !!farSun.shadow.map, casters, news: farNews.n, at: [farAt.x, farAt.z], sun: sun.intensity }; },
+    debugRender(n = 5, farToo = false) { const gl = renderer.getContext(); renderer.render(scene, camera); gl.finish(); const t0 = performance.now(); for (let i = 0; i < n; i++) { if (farToo) drawFarShadow(); renderer.render(scene, camera); } gl.finish(); return { ms: (performance.now() - t0) / n, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length }; },
     // (tests) the rich effects (efkfx.js): whether they're up, and a skill's look or a storm bolt played here
     debugRichFx: () => ({ ready: richFx.ready, on: richFx.on, playing: richFx.playing }),
     debugRich: () => richFx,
