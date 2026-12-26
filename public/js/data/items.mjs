@@ -11,6 +11,7 @@ import { EGG_ITEMS } from './eggs.mjs';
 import { GEM_ITEMS } from './gems.mjs';
 import { BOTTLE_ITEMS, BOTTLE_IDS } from './tank.mjs';
 import { ARTIFACT_ITEMS } from './artifacts.mjs';
+import { GADGET_ITEMS, GADGET_SHOP } from './gadgets.mjs';
 import { buyFactor, stocked, marketLand } from './goods.mjs';
 
 const CATALOGUE = {
@@ -362,6 +363,8 @@ Object.assign(ITEMS, EGG_ITEMS);
 Object.assign(ITEMS, GEM_ITEMS, BOTTLE_ITEMS);
 // The Artifacts: one of each in the whole world, won from their guardians (see data/artifacts.mjs)
 Object.assign(ITEMS, ARTIFACT_ITEMS);
+// gear and gadgets (data/gadgets.mjs): hover jets, fighting drones, scanners, repair kits, the Recall Beacon, the Core Reboot
+Object.assign(ITEMS, GADGET_ITEMS);
 // Skill Stones: each holds one skill. Set into a Refined or better piece of gear, it lets whoever
 // wears that piece use the skill. They drop from monsters at random and can be taken out again.
 for (const [id, sk] of Object.entries(SKILLS)) {
@@ -654,6 +657,8 @@ export const SHOP = withGearLevels([
   ['bag_pouch', 1], ['bag_pack', 1],
   // storage chests to set down on your own land (data/chests.mjs)
   ['wood_chest', 1], ['iron_chest', 5], ['strongbox', 15],
+  // gear and gadgets (data/gadgets.mjs)
+  ...GADGET_SHOP,
 ]);
 
 // The Dark Market: the monster players' shop (food and potions as in the Shop, all halal; the gear is monster gear)
@@ -860,7 +865,7 @@ Object.assign(MARKETS, {
   // the Pearl Trader of an underwater city (data/seacities.mjs)
   merfolk: { name: 'The Pearl Grotto', text: 'The Tidekin trade the goods of the deep. An Air Pearl lets you breathe under water.', items: ['air_pearl', 'pearl', 'sea_scale', 'shark_tooth'] },
   city_potions: { bot: true, name: 'The Green Vial', text: 'Small tonics and remedies, run by the city.', items: ['potion', 'sp_potion', 'calm_draught', 'herb', 'big_potion', 'strength_potion', 'stone_potion', 'swift_potion', ...BOTTLE_IDS] },
-  city_smith: { bot: true, forge: true, name: 'City Forge', text: 'Basic weapons and tools, run by the city.', items: [...basicGear('weapon'), 'poison_potion', 'fire_oil', 'frost_oil', 'torch', 'tent', 'hunting_knife', 'firewood', 'shovel', 'arrow_bundle', 'bait_trap', 'taxidermy_kit', 'rough_hammer', 'iron_hammer'] },
+  city_smith: { bot: true, forge: true, name: 'City Forge', text: 'Basic weapons and tools, run by the city.', items: [...basicGear('weapon'), 'poison_potion', 'fire_oil', 'frost_oil', 'torch', 'tent', 'hunting_knife', 'firewood', 'shovel', 'arrow_bundle', 'bait_trap', 'taxidermy_kit', 'repair_kit', 'repair_kit_big', 'drone_1', 'recall_beacon', 'rough_hammer', 'iron_hammer'] },
   city_armoury: { bot: true, name: 'City Armoury', text: 'Plain armour and shields, run by the city.', items: basicGear('armour') },
   city_tailor: { bot: true, name: 'The Silk Thread', text: 'Clothes to wear for looks, not for battle.', items: ['linen_shirt', 'wide_trousers', 'felt_hat', 'sandals', 'embroidered_tunic', 'turban', 'riding_boots', 'silk_robe'] },
   city_food: { bot: true, name: 'The Olive Tree', text: 'Cells and batteries that heal and give a short boost.', items: ['bread', 'apple', 'lentil_soup', 'falafel_wrap', 'lamb_kebab', 'chicken_rice', 'date_bowl', 'stew'] },
@@ -873,7 +878,7 @@ Object.assign(MARKETS, {
   stall_grill: { bot: true, name: 'Power Cells', text: 'Strong cells and batteries that give a short boost.', items: ['lamb_kebab', 'falafel_wrap', 'chicken_rice'] },
   stall_drinks: { bot: true, name: 'Cans & Coolant', text: 'Cool cans, fruit-fuel and coolant.', items: ['mint_tea', 'fruit_juice', 'ayran', 'water_flask'] },
   stall_cloth: { bot: true, name: 'Cloth Stall', text: 'Plain clothes at market prices.', items: ['linen_shirt', 'wide_trousers', 'felt_hat', 'sandals', 'turban'] },
-  stall_tools: { bot: true, name: 'Tools', text: 'Torches, firewood, salvage knives and tools.', items: ['torch', 'firewood', 'hunting_knife', 'butcher_knife', 'hoe', 'tent'] },
+  stall_tools: { bot: true, name: 'Tools', text: 'Torches, firewood, salvage knives and tools.', items: ['torch', 'firewood', 'hunting_knife', 'butcher_knife', 'hoe', 'tent', 'repair_kit', 'scanner_1', 'hover_jets_1'] },
   stall_herbs: { bot: true, name: 'Herbalist', text: 'Repair herbs, spark cans and small remedies.', items: ['herb', 'herbal_tea', 'potion', 'sp_potion', ...BOTTLE_IDS.filter((id) => !id.endsWith('_great'))] },
   stall_soup: { bot: true, name: 'Charging Post', text: 'A cheap charge for anyone.', items: ['lentil_soup', 'stew', 'bread', 'water_flask'] },
   stall_sweets: { bot: true, name: 'Quick Charge', text: 'Amber cells, quick-charge cans and fuel berries.', items: ['honey_cake', 'date_bowl', 'berries', 'fruit_juice'] },
@@ -915,6 +920,12 @@ export const RECIPES = [
   { makes: 'starbloom_cell', needs: [['starbloom', 3]] },
   { makes: 'goldroot_cell', needs: [['goldroot', 3]] },
   { makes: 'sunthorn_cell', needs: [['sunthorn', 3]] },
+  // gear and gadgets you can put together yourself (data/gadgets.mjs); the rest are bought. Each
+  // takes about its own worth in parts, so making one and selling it never prints coins.
+  { makes: 'repair_kit', needs: [['herb', 4], ['scrap_metal', 3]] },
+  { makes: 'scanner_1', needs: [['copper_ore', 30], ['crystal_shard', 12], ['scrap_metal', 25]] },
+  { makes: 'hover_jets_1', needs: [['iron_ore', 40], ['copper_ore', 40], ['scrap_metal', 50]] },
+  { makes: 'drone_1', needs: [['iron_ore', 60], ['crystal_shard', 30], ['scrap_metal', 80]] },
 ];
 
 // The weapon each class starts with in the bag

@@ -207,10 +207,21 @@ app.post('/api/character/died', requireAccount, answer(async (body, acc) => {
   return r;
 }));
 
+// the Core Reboot (data/gadgets.mjs, server/reboot.js): who you could wake, and waking a friend
+app.get('/api/reboot', requireAccount, async (req, res) => { const r = await require('./reboot').list(req.account); res.status(r.error ? 400 : 200).json(r); });
+app.post('/api/reboot', requireAccount, answer(async (body, acc) => {
+  const r = await require('./reboot').wake(acc, body);
+  if (r.ok) link.woke(r.id); // (the live world: they may fight and be fought again)
+  return r;
+}));
+
 // pay the Guild to become another class or race (data/standing.mjs)
 app.post('/api/character/change', requireAccount, answer((body, acc) => require('./standing').change(acc.id, body)));
 app.post('/api/character/awaken', requireAccount, answer((body, acc) => require('./standing').awaken(acc.id, body)));
 
+// the main power: the Core Awakening at level 10 (a free roll, once) and secret techniques earned (server/corepowers.js)
+app.post('/api/character/corepower', requireAccount, answer((body, acc) => require('./corepowers').check(acc.id)));
+app.post('/api/character/buycore', requireAccount, answer((body, acc) => require('./corepowers').buyCore(acc.id, body)));
 app.post('/api/character/rankup', requireAccount, async (req, res) => {
   const r = await characters.rankUp(req.account.id);
   res.status(r.error ? 400 : 200).json(r);

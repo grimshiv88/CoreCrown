@@ -23,6 +23,7 @@ import { fillIcons } from './characters/icons.js';
 import { ITEM_GROUPS, ITEM_RANKS, ITEM_TYPES, STONE_RANKS, itemInfo, itemMatches, emptyItemFilter } from './data/itemfilter.mjs';
 
 import { esc } from './esc.mjs';
+import { GADGETS, readyIn } from './data/gadgets.mjs';
 const keyOf = (e) => e.uid || e.id;
 // An item picture: the rendered model fills in later (see icons.js); the emoji shows until then
 const pic = (id, plus = 0, cls = 'bag-icon') => `<img class="item-pic" data-icon="${id}" data-plus="${plus}" alt=""><span class="${cls}">${ITEMS[id]?.icon || '?'}</span>`;
@@ -150,6 +151,7 @@ function describeGear(it, plus = 0, q = 0, w = 0, inl = null) {
     return `${rankTag(it, plus)} ${it.magic ? 'EATK' : 'ATK'} +${withQuality(upgraded(Math.round(it.power * makeOf(w).power * (inlayOf(inl)?.power || 1)), plus), q)} · ${Math.round(it.speed * makeOf(w).speed * 100) / 100}s per swing · ${reachText(it)}${it.chop >= 4 ? ' · fells even great trees' : it.chop >= 3 ? ' · fells big trees' : it.chop >= 1.5 ? ' · chops young trees fast' : ''}${fx ? `<br>${fx}` : ''}${next && !it.artifact ? `<br><span class="faint">Evolves at +${next}</span>` : ''}${it.artifact ? '' : `<br>⚔ Needs level <b>${gearLevel(it, plus)}</b> to buy or wield`}`;
   }
   if (it.chest) return `🗄️ Storage chest · ${it.chest} spaces · set it down on a floor or foundation on your own land`;
+  if (it.kind === 'gadget') { const g = GADGETS[it.gadget]; return `🔧 Gadget${g.mark ? ` · Mk ${'I'.repeat(g.mark)}` : ''} · ${g.used ? 'used up when used' : `kept, rests ${g.cd >= 60 ? `${g.cd / 60} min` : `${g.cd} s`} after use`}<br>Needs level <b>${g.level}</b> to buy or use`; }
   if (it.kind === 'furniture') return '🏠 Furniture for a home';
   if (it.kind === 'upgrade') return `🎒 +${it.bagSlots} bag slots for good (used up as you buy it)`;
   if (it.kind === 'seed') return `🌱 Plants one bed (${keyOrName('use_farm')} by an empty bed)`;
@@ -326,6 +328,11 @@ export function renderBag(el, game, selected, held = null) {
     if (sel.kind === 'egg') actions.push(`<button type="button" class="gold-button small" data-egg="${e.id}">Set it down here to hatch it</button>`);
     if (e.id === 'phoenix_feather') actions.push(`<button type="button" class="gold-button small" data-feather>Use on the fallen beside you</button>`);
     if (sel.kind === 'food') actions.push(`<button type="button" class="gold-button small" data-use="${keyOf(e)}">Use</button>`);
+    // gear and gadgets (data/gadgets.mjs): used from here or from the hotbar
+    if (sel.kind === 'gadget') {
+      const g = GADGETS[sel.gadget], wait = readyIn(game.character, sel.gadget), lowG = game.character.level < g.level;
+      actions.push(`<button type="button" class="gold-button small" data-gadget="${keyOf(e)}"${wait || lowG ? ' disabled' : ''}>${lowG ? `Needs level ${g.level}` : wait ? `Resting: ready in ${Math.ceil(wait / 1000)} s` : g.kind === 'reboot' ? 'Wake a friend…' : 'Use'}</button>`);
+    }
     // horse and animal food (vegetables, apples, hay, grain): held out in your hand to feed them
     if (sel.feed) actions.push(`<button type="button" class="gold-button small" data-hold-food="${e.id}">${held === e.id ? 'Put it back in the bag' : 'Hold in hand (to charge creatures)'}</button>`);
     if (sel.kind === 'gift') actions.push(`<button type="button" class="gold-button small" data-open-gift="${keyOf(e)}">🎁 Open the gift</button>`);
