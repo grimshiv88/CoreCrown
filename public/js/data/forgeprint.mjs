@@ -190,3 +190,31 @@ export function wearFrom(it, e, hard = false, rand = Math.random) {
 // Mending: what it costs (in Copper, at a smith) and what the piece is like after
 export const repairPrice = (it, a) => Math.max(5, Math.round((a.maxDur - a.dur) * (2 + (it.rank || 0) * 1.5)));
 export const repairMetal = (it) => (METALS[it.ore] ? it.ore : 'iron_ore');
+
+// ---------- the look ----------
+// What it takes to draw one forged copy as it is, in a short code other players' games get with the
+// body (presence): the 12 slices as hammered (two base-36 letters each), the profile, the make, the
+// hammer (its rough face shows as a wavier edge), cracks (0-9), wear (0 sharp .. 9 broken) and the
+// forging's own number (so two copies hammered alike still differ a little). Shop pieces have none.
+const HAMMER_IDS = Object.keys(HAMMERS);
+export const LOOK_RE = /^[0-9a-z]{29,36}$/;
+export function lookCode(it, e) {
+  if (!it || it.kind !== 'weapon') return null;
+  const fp = printFor(it, e);
+  if (!fp) return null;
+  const a = attributes(it, e);
+  const wear = Math.round((1 - a.dur / Math.max(1, a.maxDur)) * 9);
+  const seed = (fp.n || hashSeed(e?.uid || it.id)) % 2 ** 31;
+  return fp.s.map((v) => v.toString(36).padStart(2, '0')).join('') + fp.p + (fp.w + 1) + Math.max(0, HAMMER_IDS.indexOf(fp.h)) + Math.min(9, fp.k) + clamp(wear, 0, 9) + seed.toString(36);
+}
+const hashSeed = (s) => hash(s) % 2 ** 31;
+// the code read back: null if it isn't one
+export function readLook(code) {
+  if (typeof code !== 'string' || !LOOK_RE.test(code)) return null;
+  const s = [];
+  for (let i = 0; i < SEGMENTS; i++) s.push(clamp(parseInt(code.slice(i * 2, i * 2 + 2), 36), 0, 100));
+  const d = code.slice(SEGMENTS * 2).split('').map((c) => parseInt(c, 36));
+  if (d.slice(0, 5).some((x) => !(x >= 0 && x <= 9))) return null;
+  const [p, w1, h, k, wear] = d;
+  return { s, p: clamp(p, 0, PROFILES.length - 1), w: clamp(w1 - 1, -1, 1), h: HAMMER_IDS[h] || 'iron_hammer', k, wear, seed: parseInt(code.slice(SEGMENTS * 2 + 5), 36) || 1 };
+}

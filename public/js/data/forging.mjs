@@ -87,6 +87,8 @@ const SHAPES = {
   feet: [[0, 0.5], [0.3, 0.4], [0.62, 0.52], [0.86, 0.7], [1, 0.3]],
   shield: [[0, 0.24], [0.25, 0.56], [0.5, 0.86], [0.75, 0.56], [1, 0.24]],
 };
+// where the grip ends and the blade (or head) begins, 0..1 along the bar
+export const gripEnd = (it) => SHAPES[shapeKind(it)][1][0];
 export const shapeKind = (it) => (it.kind === 'weapon' ? (SHAPES[it.type] ? it.type : 'sword') : (SHAPES[it.slot] ? it.slot : 'body'));
 // A weapon's blade profile, picked with its make: the same piece hammered to another outline. Each
 // bends the shape along the working part only (from `from` on; the grip end is never touched):

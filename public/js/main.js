@@ -32,6 +32,7 @@ import { artifactOfGuard, ARTIFACT_NO } from './data/artifacts.mjs';
 import { playWork } from './workscene.js';
 import { playForge } from './forgeui.js';
 import { qualityName } from './data/forging.mjs';
+import { lookCode } from './data/forgeprint.mjs';
 import { renderAssess, renderParents } from './idcard.js';
 import { renderQuests, renderGuild, questTargets } from './quests.js';
 import { renderLand, renderCave, renderEstate } from './landui.js';
@@ -2863,7 +2864,7 @@ function startGame(character) {
     };
     const myBody = () => {
       const gear = {};
-      for (const [slot, g] of Object.entries(game.worn())) gear[slot] = { id: g.entry?.id || g.id, plus: g.plus || 0, ...(g.entry?.inl ? { inl: g.entry.inl } : {}) };
+      for (const [slot, g] of Object.entries(game.worn())) gear[slot] = { id: g.entry?.id || g.id, plus: g.plus || 0, ...(g.entry?.inl ? { inl: g.entry.inl } : {}), ...((l) => (l ? { look: l } : {}))(slot === 'weapon' && g.entry && lookCode(ITEMS[g.entry.id], g.entry)) };
       return { race: character.race, form: character.form, stage: character.stage || 0, look: { ...character.look, ...awakenLook(character) }, age: ageOf(character), gear, ...(character.titlesWorn?.length ? { titles: character.titlesWorn } : {}) };
     };
     // admins: how many are in the world right now; tap it for who and where
