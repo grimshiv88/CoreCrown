@@ -12,6 +12,7 @@ import { scaled } from './scales.js';
 import { animateBeast } from '../world/beasts.js';
 import { bloodlineOf, dragonStage, HORN_STYLES } from '../data/dragons.mjs';
 import { kagariBody } from './hornfolk.js';
+import { animateModel } from './glbmodel.js';
 import {
   sculptedHumanoid, goblinHead, pointedEars, hair, raggedSkirt, flap, belt, wraps, chestStrap,
   furMantle, toothNecklace, warPaint, spikedCrown,
@@ -1214,6 +1215,7 @@ function idleLife(rig, t, dt, a) {
 
 export function animateCharacter(character, t, speed = 0) {
   const rig = character.userData.rig;
+  if (rig.glb) { animateModel(rig, t, speed); return; } // (a body made in Blender: glbmodel.js)
   if (rig.beastBody) { animateBeast(rig.beastBody, t, { speed: speed * 2, air: 0 }); return; } // (a dragon's own body: world/beasts.js)
   const swing = Math.min(speed, 2) * 0.45;
   const cycle = t * (4 + speed * 2.5);
