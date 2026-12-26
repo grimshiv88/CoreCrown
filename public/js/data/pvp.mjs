@@ -19,6 +19,7 @@ import { SKILLS } from './skills.mjs';
 import { SPELLS, SELF_KINDS, spellPower } from './spells.mjs';
 import { uniqueAbility } from './unique.mjs';
 import { beastPower } from './beastpower.mjs';
+import { corePowerOf, powerMoves } from './corepowers.mjs';
 import { elementPower, elementsOf } from './elements.mjs';
 import { RACES } from './game-data.mjs';
 
@@ -53,6 +54,7 @@ export function fighterOf(c) {
     weapon, skills, spells: new Set(c.spells || []),
     unique: c.uniqueSkill ? uniqueAbility(c) : null,
     beast: beastPower(c), // (only in monster form)
+    core: corePowerOf(c) ? Object.fromEntries(powerMoves(c).map((m) => [m.id, m])) : null, // (the main power's moves, data/corepowers.mjs)
     downUntil: Number(c.downUntil) || 0,
   };
 }
@@ -91,6 +93,13 @@ export function blowOf(f, b) {
     // a Unique Skill hits with whichever is stronger, ATK or MATK (see world.js useSkill)
     const magic = sk.unique && !sk.magic ? f.stats.matk > f.stats.atk : !!sk.magic;
     return { mult: sk.mult * pw, magic, reach: (reach || 3) + LAG_REACH, gap: cd(sk.cd || 1), key: `s:${b.id}` };
+  }
+  if (b.k === 'power') {
+    // a main power's attack move (data/corepowers.mjs): it hits with whichever is stronger, ATK or EATK
+    const sk = f.core?.[b.id];
+    if (!sk?.mult) return null;
+    const reach = sk.type === 'ambush' ? 4 : (sk.reach || 4) + (sk.radius || 0);
+    return { mult: sk.mult, magic: f.stats.matk > f.stats.atk, reach: reach + LAG_REACH, gap: cd(sk.cd || 1), key: `c:${b.id}` };
   }
   if (b.k === 'spell') {
     const sp = SPELLS[b.id];

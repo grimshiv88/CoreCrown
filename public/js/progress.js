@@ -1,5 +1,6 @@
 // Your character's progress while playing: HP and SP, EXP and levels, coins, the bag and what you wear.
 // Every change is saved to the server a moment later.
+import { powerMoves, powerLevel, usePoints } from './data/corepowers.mjs';
 import { isArtifact, settleBag } from './data/artifacts.mjs';
 import { BOATS, boatItem, buildFee, SELL_SHARE, HIRE_MS, cleanBoatOut, cleanBoatBuild, cleanBerths, cleanSkipper, BERTH_FEES, SKIPPER_DAY, DAY_MS as BOAT_DAY, weekFee } from './data/boats.mjs';
 import { startFound, surveyTime, mayChart, checkLandName } from './data/discovery.mjs';
@@ -317,7 +318,7 @@ export function createProgress(c, { save, onChange, onEvent }) {
     level: c.level, exp: c.exp, coins: c.coins, hp: Math.round(c.hp), sp: Math.round(c.sp), maxHp: stats().hp, maxSp: stats().sp, stats: c.stats,
     unspentPoints: c.unspentPoints, uniquePoints: c.uniquePoints, inventory: c.inventory, equipped: c.equipped, boosts: c.boosts,
     known: c.known || [], journey: c.journey || null, tradesTaken: c.tradesTaken || [], room: c.room || null, guildQuests: c.guildQuests || [], guildNext: c.guildNext || 0, quests: c.quests, questNext: c.questNext || 0, questDay: c.questDay || null, fatigue: Math.round(c.fatigue), hunger: Math.round(c.hunger), crops: c.crops, livestock: c.livestock, mount: c.mount || null, pack: c.pack || [], chosenMount: c.chosenMount || null, bagExtra: c.bagExtra, boat: c.boat || null, boatBuild: c.boatBuild || null, berths: c.berths || [], skipper: c.skipper || 0, torches: c.torches, savedAt: Date.now(), injury: c.injury || null, growth: c.growth, awaken: c.awaken || null, visitPlay: c.visitPlay || 0, neglect: !!c.neglect, guard: c.guard || null, dayPass: c.dayPass || null, visas: c.visas || [], country: c.country || null, spouse: c.spouse || null, children: c.children || [], lastChildPlay: c.lastChildPlay || 0, ageShift: c.ageShift || 0, techniques: c.techniques, forgeArts: c.forgeArts,
-    tank: c.tank || {}, spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, hotbar: c.hotbar, hotPick: c.hotPick, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, found: c.found, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, host: c.host || null, lifeSkills: c.lifeSkills, job: c.job || null, ascent: c.ascent || null, secrets: c.secrets || {},
+    tank: c.tank || {}, corePower: c.corePower || null, spells: c.spells, spellPick: c.spellPick, skills: c.skills, skillBar: c.skillBar, barLook: c.barLook, hotbar: c.hotbar, hotPick: c.hotPick, skillPicks: c.skillPicks, tent: c.tent, potionMaker: c.potionMaker, trained: c.trained, caves: c.caves, found: c.found, villages: c.villages, form: c.form, guildCard: c.guildCard || null, playMs: c.playMs || 0, pact: c.pact || null, child: c.child || null, petNames: c.petNames || {}, pets: c.pets || {}, host: c.host || null, lifeSkills: c.lifeSkills, job: c.job || null, ascent: c.ascent || null, secrets: c.secrets || {},
     deeds: c.deeds, titlesWorn: c.titlesWorn, titlesGiven: c.titlesGiven, mastered: c.mastered, mentorLost: c.mentorLost, knightQuests: c.knightQuests,
   });
 
@@ -1705,10 +1706,21 @@ export function createProgress(c, { save, onChange, onEvent }) {
       return true;
     },
     storeSkill(id) { c.skillBar = c.skillBar.filter((b) => b.id !== id); changed('skills'); },
+    // a Core Power move used (data/corepowers.mjs): points toward the power's level, and the count of
+    // uses that opens some techniques
+    powerUsed(key, foes = 0) {
+      const cp = c.corePower;
+      if (!cp) return;
+      const before = powerLevel(cp.xp);
+      cp.xp = (cp.xp || 0) + usePoints(foes);
+      cp.used = { ...(cp.used || {}), [key]: ((cp.used || {})[key] || 0) + 1 };
+      if (powerLevel(cp.xp) > before) onEvent?.('power-level', { level: powerLevel(cp.xp) });
+      changed('progress');
+    },
     // The bottom bar's buttons in the order you put them (the Unique Skill, a Mythic weapon's skill,
     // a monster's own power in monster form, then the ready skills)
     barEntries() {
-      const ids = ['unique', ...(this.mythic() ? ['mythic'] : []), ...(this.beast() ? ['beast'] : []), ...c.skillBar.map((b) => b.id)];
+      const ids = ['unique', ...powerMoves(c).map((m) => m.id), ...(this.mythic() ? ['mythic'] : []), ...(this.beast() ? ['beast'] : []), ...c.skillBar.map((b) => b.id)];
       const at = (id) => { const i = c.barLook.order.indexOf(id); return i < 0 ? 1e3 + ids.indexOf(id) : i; };
       return ids.sort((a, b) => at(a) - at(b)).map((id) => ({ id, hidden: c.barLook.hide.includes(id) }));
     },

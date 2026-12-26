@@ -1,5 +1,6 @@
 // The Skills window (K): put your skills on keys, keep spare ones in storage.
 // Also the skill bar at the bottom of the screen, which works by key on desktop and by tap on touch.
+import { powerMove } from './data/corepowers.mjs';
 import { SECRET_IDS } from './data/mentors.mjs';
 import { SKILLS, SKILL_BAR, UPGRADE_EVERY, keyLabel, SKILL_CATEGORIES, skillCategory, byCategory, SKILL_RANKS, rankInfo } from './data/skills.mjs';
 import { SPELLS, spellName, darkSpells, spellRank, spellCategory, spellText } from './data/spells.mjs';
@@ -238,6 +239,12 @@ export function renderSkillBar(el, game) {
   const known = game.knownSkills(), myth = game.mythic(), mk = codeFor('mythic'), beast = game.beast(), bk = codeFor('beast');
   // each button where you put it (Skills window → Skill bar on screen); a hidden one is left off but its key still works
   const button = (id) => {
+    if (/^cp[1-4]$/.test(id)) {
+      const m = powerMove(c, id), k = codeFor(id);
+      if (!m) return '';
+      return `<button type="button" class="sk-btn sk-power" data-skill="${id}" style="--pw:${esc(m.color)}" aria-label="${esc(m.name)}" title="${esc(m.name)} (${esc(m.powerName)} level ${m.level}, rank ${esc(m.rank)}, ${m.sp} GP)">
+      <span class="sk-icon">${esc(m.icon)}</span>${k ? `<kbd>${esc(keyLabel(k))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
+    }
     if (id === 'unique') return `<button type="button" class="sk-btn sk-unique" data-skill="unique" aria-label="${esc(u.name)}" title="${esc(u.name)} (Unique Skill)">
       <span class="sk-icon">${crestHtml(uniqueCrestUrl(u), u.icon)}</span>${uk ? `<kbd>${esc(keyLabel(uk))}</kbd>` : ''}<span class="sk-cool"></span><b class="sk-time" hidden></b></button>`;
     if (id === 'mythic') return `<button type="button" class="sk-btn sk-mythic" data-skill="mythic" aria-label="${esc(myth.name)}" title="${esc(myth.name)} (Mythic weapon, ${myth.sp} GP)">
@@ -258,6 +265,7 @@ function barLookHtml(game, off) {
   const c = game.character, list = game.barEntries();
   const about = (id) => {
     if (id === 'unique') { const u = uniqueAbility(c); return { icon: u.icon, name: u.name, sub: 'Unique Skill', key: codeFor('unique') }; }
+    if (/^cp[1-4]$/.test(id)) { const m = powerMove(c, id); return m ? { icon: m.icon, name: m.name, sub: `${m.powerName} · rank ${m.rank}`, key: codeFor(id) } : { icon: '?', name: id, sub: '' }; }
     if (id === 'mythic') { const m = game.mythic(); return { icon: m.icon, name: m.name, sub: 'Mythic weapon', key: codeFor('mythic') }; }
     if (id === 'beast') { const b = game.beast(); return { icon: b.icon, name: b.name, sub: 'Monster form power', key: codeFor('beast') }; }
     const sk = SKILLS[id]; return { icon: sk.icon, name: sk.name, sub: `${sk.sp} GP`, key: c.skillBar.find((b) => b.id === id)?.key };

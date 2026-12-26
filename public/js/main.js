@@ -1,4 +1,5 @@
 // Front door flow: intro → title docks → Choose → Sign Up / Sign In → clouds → next screen.
+import { powerMove, corePowerLevel, CORE_POWERS, knowSecrets, AWAKEN_LEVEL } from './data/corepowers.mjs';
 import { aAn } from './data/words.mjs';
 import { RACES, CLASSES, changeClass, changeRace, awakenClass, WATER_FIGHT, spreadPoints } from './data/game-data.mjs';
 import { applyBeastRules } from './data/beasts.mjs';
@@ -108,6 +109,7 @@ import { REVIVE_SECS, REVIVE_HP } from './data/pets.mjs';
 import { renderAcademy, renderCeremony } from './schoolui.js';
 import { renderAppraise } from './appraiseui.js';
 import { renderLegend, judgeText } from './legendui.js';
+import { renderSurgeon } from './surgeonui.js';
 import { piecesCost, isRuler, largestTerritory, COUNTRY_PLOTS } from './data/building.mjs';
 import { money, moneyWords } from './data/money.mjs';
 import { GATE_PRICE } from './data/rifts.mjs';
@@ -413,6 +415,34 @@ function startGame(character) {
     } catch { /* not yet, or the rank is full: tried again on the next proof */ }
     climbing = false;
   }
+  // The main power (data/corepowers.mjs): at level 10 the server gives it, free and for life, by a
+  // roll it makes once; later it opens secret techniques. Asked on start, on levelling, and now and then.
+  let coreAsking = false;
+  async function checkCore() {
+    if (coreAsking || !game || character.child) return;
+    if (!character.corePower && (character.level || 1) < AWAKEN_LEVEL) return;
+    coreAsking = true;
+    try {
+      await game.saveNow();
+      const r = await api.corePower(character);
+      if (r?.ok) {
+        const had = (character.corePower?.tech || []).length;
+        if (r.corePower) character.corePower = { ...r.corePower, xp: Math.max(r.corePower.xp || 0, character.corePower?.xp || 0), used: { ...(r.corePower.used || {}), ...(character.corePower?.used || {}) } };
+        knowSecrets(r.secrets);
+        const P = r.corePower && CORE_POWERS[r.corePower.id];
+        if (r.awakened && P) {
+          sysWin({ kind: 'core', main: `${P.icon} ${P.name}`, lines: [`Your ${P.part} wakes inside you. This power is yours for life.`, P.moves.map((m) => m.name).join(' · '), 'Its moves are on your skill bar.'] });
+          world?.say(`Core Awakening: ${P.name}! ${P.text}`, 'exp');
+        }
+        const now = (character.corePower?.tech || []).length;
+        if (now > had && !r.awakened) { const s = r.secrets[r.secrets.length - 1]; if (s) sysWin({ kind: 'power', main: `Secret technique: ${s.name}`, lines: [s.teaser] }); }
+        drawSkillBar();
+      }
+    } catch { /* tried again later */ }
+    coreAsking = false;
+  }
+  setTimeout(checkCore, 4000);
+  setInterval(checkCore, 3 * 60 * 1000);
   // ---------- the System window and first titles (data/titles.mjs) ----------
   const sysWin = (w) => sharedSystemWindow($('game')).show(w);
   // who holds each first title ({ id: { name, mine } }), and the ones already asked for this session
@@ -493,6 +523,9 @@ function startGame(character) {
           : { kind: 'upgrade', main: `Level ${data.level}`, lines: ['Every stat +2.', data.skill ? `New skill: ${SKILLS[data.skill].name}` : ''] });
         if (data.skill) { world?.say(`New skill: ${SKILLS[data.skill].name}`, 'exp'); drawSkillBar(); newPower({ kind: 'skill', id: data.skill }); }
       }
+      // the Core Awakening at level 10, and the main power's own level going up
+      if (type === 'level' && !character.corePower && data >= AWAKEN_LEVEL) checkCore();
+      if (type === 'power-level' && character.corePower) { const P = CORE_POWERS[character.corePower.id]; if (P) { sysWin({ kind: 'power', main: `${P.name}: level ${data.level}`, lines: ['Every move lasts a little longer and hits a little harder.'] }); drawSkillBar(); } if (data.level % 10 === 0) checkCore(); }
       // an evolution lets more of the Unique Skill out
       if (type === 'level' && uniqueTier(data) > ui.uniqueTier) { ui.uniqueTier = uniqueTier(data); drawSkillBar(); newPower({ kind: 'unique' }); }
       // an Awakening Trial is ready (see awakening.js)
@@ -720,7 +753,7 @@ function startGame(character) {
   const skillBar = $('skill-bar');
   let barSig = '';
   function drawSkillBar() {
-    const sig = JSON.stringify([character.skillBar, character.barLook, uniqueTier(character.level), codeFor('unique'), codeFor('mythic'), game.knownSkills(), game.mythic()?.name, codeFor('beast'), game.beast()?.sp]);
+    const sig = JSON.stringify([character.skillBar, character.barLook, character.corePower?.id, corePowerLevel(character), uniqueTier(character.level), codeFor('unique'), codeFor('mythic'), game.knownSkills(), game.mythic()?.name, codeFor('beast'), game.beast()?.sp]);
     if (sig === barSig) return;
     barSig = sig;
     renderSkillBar(skillBar, game);
@@ -728,7 +761,7 @@ function startGame(character) {
   }
   const readyAt = {}; // skill id -> time (ms) it can be used again
   // the Unique Skill is used like a skill, at the strength its tier allows
-  const rawSkill = (id) => (id === 'unique' ? uniqueAbility(character) : id === 'mythic' ? (game.mythic() || { cd: 40, sp: 0, name: 'Mythic skill' })
+  const rawSkill = (id) => (/^cp[1-4]$/.test(id) ? powerMove(character, id) : id === 'unique' ? uniqueAbility(character) : id === 'mythic' ? (game.mythic() || { cd: 40, sp: 0, name: 'Mythic skill' })
     : id === 'beast' ? (game.beast() || { cd: 1, sp: 0, name: racePower(character.race)?.name || 'Monster power' }) : SKILLS[id]);
   // Elves are gifted with skills: ready sooner and cheaper in SP. In deep water every skill rests longer.
   const skillOf = (id) => {
@@ -1160,6 +1193,7 @@ function startGame(character) {
     else if (name === 'rooms') renderRooms(overlay, game, { rentals: ui.rentals, pick: ui.roomPick, message: ui.roomMsg, busy: ui.roomBusy, castle: !!ui.roomsCastle, emperor: !!ui.groups?.nation });
     else if (name === 'appraise') renderAppraise(overlay, game, ui.appraise || {});
     else if (name === 'legend' && ui.legend) renderLegend(overlay, game, ui.legend, ui.legendS || {});
+    else if (name === 'surgeon') renderSurgeon(overlay, game, ui.surgeonS || {});
     else if (name === 'colosseum') arena?.render(overlay);
     else if (name === 'mentor') mentors?.render(overlay);
     else if (name === 'parents') renderParents(overlay, game, { visited: ui.parentsVisited });
@@ -1224,7 +1258,7 @@ function startGame(character) {
     else overlay.innerHTML = helpHtml();
     preview.mount(overlay.querySelector('[data-preview]'));
     if (name === 'map') updateMapBasket();
-    if (name === 'bag' || name === 'shop' || name === 'market' || name === 'smith' || name === 'legend') fillIcons(overlay);
+    if (name === 'bag' || name === 'shop' || name === 'market' || name === 'smith' || name === 'legend' || name === 'surgeon') fillIcons(overlay);
   }
   const openPanel = (name) => {
     // the Blacksmith window (forging, merging, minting) is for Blacksmiths alone
@@ -2326,6 +2360,23 @@ function startGame(character) {
     if ((v = t('data-craft')) != null) { game.craft(game.recipes.find((r) => r.makes === v)); return; }
     if ((v = t('data-item')) != null) { ui.selected = ui.selected === v ? null : v; drawPanel(); return; }
     // at a Living Legend's workshop (legendui.js): a piece judged, an art learned, a mark stamped
+    // at the Core Surgeon's (surgeonui.js): choose an element, then fit it (the server checks and takes the price)
+    if ((v = t('data-surgeon-pick')) != null) { ui.surgeonS = { pick: v }; drawPanel(); return; }
+    if ((v = t('data-surgeon-fit')) != null) {
+      ui.surgeonS = { pick: v, busy: true }; drawPanel();
+      (async () => {
+        await game.saveNow?.();
+        const r = await api.buyCore(v).catch((e) => ({ error: e.message }));
+        if (r?.ok) {
+          Object.assign(game.character, { boughtCore: r.boughtCore, coins: r.coins, inventory: r.inventory });
+          game.touch?.('coins'); game.touch?.('bag');
+          ui.surgeonS = { message: `${r.replaced ? `The ${r.replaced} core comes out and is gone. ` : ''}The Surgeon fits the ${v} core beside your own. ${v} Element Arts and skills are open to you now.` };
+          drawHud();
+        } else ui.surgeonS = { pick: v, bad: true, message: r?.error || 'The Surgeon could not do it.' };
+        drawPanel();
+      })();
+      return;
+    }
     if ((v = t('data-legend-judge')) != null && ui.legend) { ui.legendS = { judged: { key: v, text: judgeText(ui.legend, game.entry(v)) } }; drawPanel(); return; }
     if ((v = t('data-legend-learn')) != null && ui.legend) {
       const r = game.learnArt(ui.legend.id, v);
@@ -2693,6 +2744,9 @@ function startGame(character) {
       // the Living Legends (data/smiths.mjs): found, and talked to
       if (type === 'legend-found' && data && game.meetLegend(data.id)) showArea(`You found ${data.shop}, the workshop of ${data.name}, a Living Legend of the forge. It is on your map now.`);
       if (type === 'legend' && data) { game.meetLegend(data.id); ui.legend = data; ui.legendS = {}; openPanel('legend'); }
+      // the Core Surgeon (data/boughtcore.mjs): found, and talked to
+      if (type === 'surgeon-found' && data) showArea(`You found ${data.shop}, the clinic of ${data.name}, the ${data.title}. A second element core can be fitted here.`);
+      if (type === 'surgeon') { ui.surgeonS = {}; openPanel('surgeon'); }
       if (type === 'found-isle') {
         const w = wildLand(data), chart = ui.charts[data];
         showArea(chart ? `Land ahead: ${chart.name}, charted by ${chart.by}${chart.owner ? `, the nation of ${chart.owner}` : ''}.`
@@ -2721,7 +2775,7 @@ function startGame(character) {
         if (act === 'hotnext' || act === 'hotprev') { game.pickHot(character.hotPick + (act === 'hotnext' ? 1 : -1)); hotbar.draw(); }
         if (act === 'useitem' && !e.repeat) useHeld();
       }
-      if (overlay.classList.contains('hidden')) { const b = character.skillBar.find((x) => x.key === e.code); if (b) trySkill(b.id); else if (act === 'unique') trySkill('unique'); else if (act === 'mythic') trySkill('mythic'); else if (act === 'beast') trySkill('beast'); }
+      if (overlay.classList.contains('hidden')) { const b = character.skillBar.find((x) => x.key === e.code); if (b) trySkill(b.id); else if (act === 'unique') trySkill('unique'); else if (/^cp[1-4]$/.test(act || '')) trySkill(act); else if (act === 'mythic') trySkill('mythic'); else if (act === 'beast') trySkill('beast'); }
       if (act === 'land') toggleLand();
       if (act === 'keyset' && !e.repeat) { const n = useKeySet(); showArea(`Key set ${n + 1} is on`); if (overlay.dataset.panel === 'controls' && !overlay.classList.contains('hidden')) drawPanel(); }
       if (act === 'voicecmd' && !e.repeat) ui.voiceCmd?.toggle();

@@ -386,12 +386,14 @@ export function createOthers(scene, hooks = {}) {
       const out = [];
       for (const [id, o] of seen) {
         const b = o.body.position;
-        if (o.pose === 'lie' || !o.snaps.length || Math.abs(b.x - x) > r || Math.abs(b.z - z) > r) continue;
+        if (o.pose === 'lie' || o.unseen || !o.snaps.length || Math.abs(b.x - x) > r || Math.abs(b.z - z) > r) continue;
         out.push({ id, x: b.x, y: b.y, z: b.z, height: o.body.userData.height || 1.8, name: o.name });
       }
       return out;
     },
     // one player by their account id: where they stand now (for a duel in the Colosseum)
+    // a player under a Light-Bend Cloak (world/corepowers.js): not drawn and not aimed at until it ends
+    hide(id, on) { const o = seen.get(id); if (o) { o.unseen = !!on; o.body.visible = !on; } },
     get(id) { const o = seen.get(id); return o ? { x: o.body.position.x, y: o.body.position.y, z: o.body.position.z, height: o.body.userData.height || 1.8, name: o.name } : null; },
     count: () => seen.size,
     has: (id) => seen.has(id),
