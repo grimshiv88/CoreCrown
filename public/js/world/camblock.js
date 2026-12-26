@@ -126,10 +126,10 @@ function shown(o) {
 // With `any`, only whether it passes through at all (1 or Infinity).
 function slab(ox, oy, oz, dx, dy, dz, lo, hi, len, any = false) {
   let t0 = -Infinity, t1 = Infinity;
-  const o = [ox, oy, oz], d = [dx, dy, dz];
   for (let a = 0; a < 3; a++) {
-    if (Math.abs(d[a]) < 1e-9) { if (o[a] < lo[a] || o[a] > hi[a]) return Infinity; continue; }
-    let u = (lo[a] - o[a]) / d[a], v = (hi[a] - o[a]) / d[a];
+    const o = a === 0 ? ox : a === 1 ? oy : oz, d = a === 0 ? dx : a === 1 ? dy : dz; // (no arrays made: this runs hundreds of times a frame)
+    if (Math.abs(d) < 1e-9) { if (o < lo[a] || o > hi[a]) return Infinity; continue; }
+    let u = (lo[a] - o) / d, v = (hi[a] - o) / d;
     if (u > v) { const w = u; u = v; v = w; }
     if (u > t0) t0 = u;
     if (v < t1) t1 = v;
@@ -160,6 +160,7 @@ function hitTri(tri, k, ox, oy, oz, dx, dy, dz, len) {
 }
 
 const mv = new THREE.Matrix4();
+const NONE = [];
 // How far the camera can go from `from` (a Vector3) along the unit direction `dir` before a
 // building's piece is in the way; `len` if nothing is.
 export function castCam(from, dir, len) {
@@ -176,7 +177,7 @@ export function castCam(from, dir, len) {
     const ex = ox + dx * best, ez = oz + dz * best;
     for (let cx = Math.floor(Math.min(ox, ex) / CELL); cx <= Math.floor(Math.max(ox, ex) / CELL); cx++) {
       for (let cz = Math.floor(Math.min(oz, ez) / CELL); cz <= Math.floor(Math.max(oz, ez) / CELL); cz++) {
-        for (const en of G.grid.get(cx * 100003 + cz) || []) {
+        for (const en of G.grid.get(cx * 100003 + cz) || NONE) {
           let t;
           if (typeof en === 'number') { // a triangle
             if (G.triSeen[en] === stamp) continue;

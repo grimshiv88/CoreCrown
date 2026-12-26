@@ -7,6 +7,11 @@ const CITY_FLATS = []; // each walled city's middle and the level of its foot (f
 // World coordinates are metres, with the spawn point in the Central Forest at (0, 0).
 // North is up on the map and −z in the world.
 
+// the length of (a, b): Math.hypot makes a little garbage on every call, and the land's shape asks
+// for this millions of times as you travel
+const len = (a, b) => Math.sqrt(a * a + b * b);
+const NONE = [];
+
 export const METRES_PER_PX = 400;
 export const MAP_W = 1600;
 export const MAP_H = 1000;
@@ -114,24 +119,25 @@ for (const sc of SECTIONS) (SECTIONS_OF[sc.region] ||= []).push(sc);
 // the section a map point is in (the nearest, measured against each one's size)
 export function sectionAt(px, py, region) {
   let best = null, bd = Infinity;
-  for (const sc of SECTIONS_OF[region] || []) { const d = Math.hypot(px - sc.px, py - sc.py) / sc.r; if (d < bd) { bd = d; best = sc; } }
+  for (const sc of SECTIONS_OF[region] || []) { const d = len(px - sc.px, py - sc.py) / sc.r; if (d < bd) { bd = d; best = sc; } }
   return best;
 }
 // a soft blend of the sections' land shapes around a map point, so one kind of land fades into the next
+// (asked about for every point of the land: the sums are kept in plain numbers, with nothing made
+// per call, as a loop over each land's names made a little garbage every time)
 const _mix = { forest: 0, hills: 0, peaks: 0, mesa: 0, dark: 0 };
 function biomeMix(px, py, region) {
-  let tw = 0;
-  for (const k in _mix) _mix[k] = 0;
-  for (const sc of SECTIONS_OF[region] || []) {
+  let tw = 0, forest = 0, hills = 0, peaks = 0, mesa = 0, dark = 0;
+  for (const sc of SECTIONS_OF[region] || NONE) {
     const b = BIOMES[sc.biome];
     if (!b) continue;
-    const d = Math.hypot(px - sc.px, py - sc.py) / sc.r;
+    const d = len(px - sc.px, py - sc.py) / sc.r;
     const w = Math.exp(-d * d * 1.6) + 1e-6;
     tw += w;
-    for (const k in _mix) _mix[k] += b[k] * w;
+    forest += b.forest * w; hills += b.hills * w; peaks += b.peaks * w; mesa += b.mesa * w; dark += b.dark * w;
   }
   if (!tw) return null;
-  for (const k in _mix) _mix[k] /= tw;
+  _mix.forest = forest / tw; _mix.hills = hills / tw; _mix.peaks = peaks / tw; _mix.mesa = mesa / tw; _mix.dark = dark / tw;
   return _mix;
 }
 
@@ -271,8 +277,8 @@ function blobsIn(x0, y0, x1, y1) {
   const lo = [], hi = [];
   for (const b of BLOBS) {
     const [sx, sy] = b.stretch, ms = Math.min(sx, sy), reach = b.r * 1.6;
-    const dMin = Math.hypot(Math.max(x0 - b.x, 0, b.x - x1) / sx, Math.max(y0 - b.y, 0, b.y - y1) / sy);
-    const dMax = Math.hypot(Math.max(Math.abs(x0 - b.x), Math.abs(x1 - b.x)) / sx, Math.max(Math.abs(y0 - b.y), Math.abs(y1 - b.y)) / sy);
+    const dMin = len(Math.max(x0 - b.x, 0, b.x - x1) / sx, Math.max(y0 - b.y, 0, b.y - y1) / sy);
+    const dMax = len(Math.max(Math.abs(x0 - b.x), Math.abs(x1 - b.x)) / sx, Math.max(Math.abs(y0 - b.y), Math.abs(y1 - b.y)) / sy);
     const far = (d) => -(d - reach) - b.r * 0.3, near = (d, k) => (b.r * (1 + k * b.wobble) - d) * ms; // (the wobble's noise stays within ±1)
     hi.push(dMin > reach ? far(dMin) : Math.max(near(dMin, 1), -b.r * 0.3));
     lo.push(dMax > reach ? Math.min(far(dMax), near(reach, -1)) : near(dMax, -1));
@@ -285,7 +291,7 @@ function blobsIn(x0, y0, x1, y1) {
 function insideBlob(b, px, py) {
   const u = (px - b.x) / b.stretch[0];
   const v = (py - b.y) / b.stretch[1];
-  const d = Math.hypot(u, v);
+  const d = len(u, v);
   if (d > b.r * 1.6) return -(d - b.r * 1.6) - b.r * 0.3;
   const edge = b.r * (1 + noise1(Math.atan2(v, u), b.seed) * b.wobble);
   return (edge - d) * Math.min(b.stretch[0], b.stretch[1]);
@@ -312,7 +318,7 @@ export function riverDistance(x, z) {
       const a = r.pts[i - 1], b = r.pts[i];
       const dx = b.x - a.x, dz = b.z - a.z;
       const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
-      const d = Math.hypot(x - a.x - dx * t, z - a.z - dz * t);
+      const d = len(x - a.x - dx * t, z - a.z - dz * t);
       if (d < best) best = d;
     }
   }
@@ -341,7 +347,6 @@ function gridAdd(map, x, z, r, item) {
     }
   }
 }
-const NONE = [];
 const gridAt = (map, x, z) => map.get(Math.floor(x / GRID) * 100003 + Math.floor(z / GRID)) || NONE;
 
 // How big each lake's water surface is drawn (a disc this many times its radius, see land.js)
@@ -428,7 +433,7 @@ export function sample(x, z, out = {}, withLakes = true) {
         // the Heartland's sections blend into each other: forest, plains, jungle, lakes, hills and
         // the rocky highlands with their sharp peaks and flat-topped mesas (gentle by the spawn)
         const mix = biomeMix(px, py, 'heart');
-        const away = smoothstep(Math.hypot(x, z), 350, 1500);
+        const away = smoothstep(len(x, z), 350, 1500);
         base = 30 + (roll - 0.5) * 60 + bumps * 6;
         const knolls = Math.pow(smoothstep(fbm(x / 650 + 11, z / 650 - 3, 3), 0.48, 0.78), 1.6) * 70;
         const crags = Math.pow(ridged(x / 1100 + 2, z / 1100 + 9, 4), 2.2) * 230 * smoothstep(fbm(x / 2600 - 6, z / 2600 + 1, 3), 0.5, 0.64);
@@ -445,14 +450,14 @@ export function sample(x, z, out = {}, withLakes = true) {
         forest *= 1 - smoothstep(base, 520, 820);        // and above the tree line
         dark = mix.dark;
         // the open plains are broken by gorges and lone rock tables, well away from Central City
-        if (gorgesOn) base = brokenLand(x, z, base, (1 - smoothstep(mix.hills, 0.2, 0.5)) * smoothstep(Math.hypot(x, z), 2500, 6000), 3);
+        if (gorgesOn) base = brokenLand(x, z, base, (1 - smoothstep(mix.hills, 0.2, 0.5)) * smoothstep(len(x, z), 2500, 6000), 3);
         break;
       }
       case 'peaks': {
         const inland = smoothstep(coast, 300, 6000);
         base = 30 + Math.pow(ridged(x / 5200, z / 5200), 1.6) * 1900 * inland + roll * 80;
         for (const [vx, vy] of VOLCANOES) {
-          const d = Math.hypot(px - vx, py - vy) * METRES_PER_PX;
+          const d = len(px - vx, py - vy) * METRES_PER_PX;
           if (d < 9000) {
             const cone = Math.pow(1 - d / 9000, 1.6) * 1700;
             const crater = d < 380 ? (1 - d / 380) * 260 : 0;
@@ -487,11 +492,11 @@ export function sample(x, z, out = {}, withLakes = true) {
         forest = smoothstep(marsh, 0.45, 0.65) * 0.55;
         // the great lake with the temple island in the middle
         const u = (px - LAKE.x) / LAKE.stretch[0], v = (py - LAKE.y) / LAKE.stretch[1];
-        const ld = Math.hypot(u, v);
+        const ld = len(u, v);
         const edge = LAKE.r * (1 + noise1(Math.atan2(v, u), LAKE.seed) * LAKE.wobble);
         lake = smoothstep(edge - ld, -4, 6);
         base = lerp(base, -14, lake);
-        const island = Math.hypot(px - LAKE.x, py - LAKE.y) * METRES_PER_PX;
+        const island = len(px - LAKE.x, py - LAKE.y) * METRES_PER_PX;
         if (island < 700) base = Math.max(base, lerp(6, -14, smoothstep(island, 380, 700)));
         forest *= 1 - lake;
         break;
@@ -546,14 +551,14 @@ export function sample(x, z, out = {}, withLakes = true) {
     for (const L of gridAt(lakeGrid, x, z)) {
       const dx = x - L.x, dz = z - L.z;
       if (Math.abs(dx) > L.r * 1.8 || Math.abs(dz) > L.r * 1.8) continue;
-      const dn = Math.hypot(dx, dz) / (L.r * (1 + noise1(Math.atan2(dz, dx), L.seed) * 0.22));
+      const dn = len(dx, dz) / (L.r * (1 + noise1(Math.atan2(dz, dx), L.seed) * 0.22));
       if (dn >= 1.8) continue;
       const level = L.level ?? (L.level = lakeLevel(L));
       if (isFrozen(L)) {
         // a sheet of ice, flat at the water's height, that you walk on (no water to sink into);
         // it fills the low ground round the shore too, where open water would lie
         if (dn >= 1) h = lerp(level + 0.4, h, smoothstep(dn, 1, 1.8));
-        if (dn < 1 || (h < level && Math.hypot(dx, dz) < L.r * LAKE_DRAWN)) { h = level; ice = 1; }
+        if (dn < 1 || (h < level && len(dx, dz) < L.r * LAKE_DRAWN)) { h = level; ice = 1; }
         forest *= smoothstep(dn, 1.05, 1.35);
         continue;
       }
@@ -563,13 +568,13 @@ export function sample(x, z, out = {}, withLakes = true) {
       // the water: the lake itself, and any low ground round its shore that the lake's surface
       // (a disc 1.3 times its size, see land.js) is drawn over. Standing there used to look like
       // sinking into the ground, as you were under the drawn water but not in it.
-      if (dn < 1.1 || (h < level && Math.hypot(dx, dz) < L.r * LAKE_DRAWN)) water = Math.max(water, level);
+      if (dn < 1.1 || (h < level && len(dx, dz) < L.r * LAKE_DRAWN)) water = Math.max(water, level);
     }
   }
 
   // flatten the ground around each named place, so camps and the spawn sit level
   if (flattenOn) for (const p of gridAt(placeGrid, x, z)) {
-    const d = Math.hypot(x - p.x, z - p.z);
+    const d = len(x - p.x, z - p.z);
     const flat = p.home ? HOME_TOWN_R + 12 : 45, far = p.home ? 270 : 180;
     if (d < far) {
       const flatH = p.y ?? (p.y = placeBaseHeight(p));
@@ -587,7 +592,7 @@ export function sample(x, z, out = {}, withLakes = true) {
         if (f === undefined) continue;
         const dx = Math.max(ix * PLOT - x, 0, x - (ix + 1) * PLOT);
         const dz = Math.max(iz * PLOT - z, 0, z - (iz + 1) * PLOT);
-        const d = Math.hypot(dx, dz);
+        const d = len(dx, dz);
         if (d < best) { best = d; flat = f; }
       }
     }
@@ -629,7 +634,7 @@ export function sample(x, z, out = {}, withLakes = true) {
 // How an uncharted land rises from the sea, by its `shape` (see WILD_LANDS)
 function isleHeight(w, x, z, px, py, coast, roll, bumps) {
   const R = w.r * METRES_PER_PX;
-  const d = Math.hypot((px - w.px) / w.stretch[0], (py - w.py) / w.stretch[1]) * METRES_PER_PX; // metres from its middle
+  const d = len((px - w.px) / w.stretch[0], (py - w.py) / w.stretch[1]) * METRES_PER_PX; // metres from its middle
   const inland = smoothstep(coast, 100, R * 0.55);
   switch (w.shape) {
     case 'cone': { // a volcano: one mountain with a crater in its top
@@ -672,9 +677,9 @@ function brokenLand(x, z, base, much, seed, tables = 1) {
   const line = Math.abs(fbm(x / 2100 + seed * 1.7, z / 2100 - seed, 3) - 0.5); // 0 along a winding line
   const table = tables ? smoothstep(fbm(x / 430 + seed * 3.1, z / 430 - seed, 2), 0.73, 0.76) : 0;
   if (line > 0.1 && !table) return base;
-  for (const p of gridAt(placeGrid, x, z)) if (!p.gorge) much *= smoothstep(Math.hypot(x - p.x, z - p.z), p.home ? 200 : 120, p.home ? 270 : 180);
-  for (const p of gridAt(siteGrid, x, z)) much *= smoothstep(Math.hypot(x - p.x, z - p.z), p.r, p.r * 1.5);
-  for (const c of CITY_FLATS) much *= smoothstep(Math.hypot(x - c.x, z - c.z), CITY_R + 60, CITY_R + 260);
+  for (const p of gridAt(placeGrid, x, z)) if (!p.gorge) much *= smoothstep(len(x - p.x, z - p.z), p.home ? 200 : 120, p.home ? 270 : 180);
+  for (const p of gridAt(siteGrid, x, z)) much *= smoothstep(len(x - p.x, z - p.z), p.r, p.r * 1.5);
+  for (const c of CITY_FLATS) much *= smoothstep(len(x - c.x, z - c.z), CITY_R + 60, CITY_R + 260);
   if (much < 0.01) return base;
   const rim = (1 - smoothstep(line, 0.03, 0.1)) * 16;
   const cut = (1 - smoothstep(line, 0.008, 0.026)) * Math.min(70, Math.max(0, base + rim - 5));
@@ -871,7 +876,7 @@ export function safeZoneAt(x, z) {
 // the nearest ground just outside `zone` from (x, z): `pad` metres past its edge, straight out
 // from its middle
 export function outsideZone(zone, x, z, pad = 4) {
-  const dx = x - zone.x, dz = z - zone.z, d = Math.hypot(dx, dz) || 1, r = safeZoneR(zone) + pad;
+  const dx = x - zone.x, dz = z - zone.z, d = len(dx, dz) || 1, r = safeZoneR(zone) + pad;
   return { x: zone.x + (d > 0.01 ? dx / d : 1) * r, z: zone.z + (d > 0.01 ? dz / d : 0) * r };
 }
 
@@ -933,7 +938,7 @@ const SUMMIT_B = ['crest', 'peak', 'top', 'spire', 'height'];
     const h = sample(x, z, raw, false).h;
     return Math.max(Math.abs(sample(x + 30, z, raw, false).h - h), Math.abs(sample(x, z + 30, raw, false).h - h)) / 30;
   };
-  const far = (list, px, py, d) => list.every((q) => Math.hypot(q[0] - px, q[1] - py) >= d);
+  const far = (list, px, py, d) => list.every((q) => len(q[0] - px, q[1] - py) >= d);
   // lakes: [region, how many, smallest and largest radius (map px)]
   const lakeSpots = LAKES.map(([x, y, r]) => [x, y, r]);
   const placeSpots = () => PLACES.map((p) => [p.px, p.py]);
@@ -941,9 +946,9 @@ const SUMMIT_B = ['crest', 'peak', 'top', 'spire', 'height'];
     const box = within ? { x0: within.px - within.r, x1: within.px + within.r, y0: within.py - within.r, y1: within.py + within.r } : regionBox(region);
     for (let tries = 0, made = 0; made < n && tries < n * 60; tries++) {
       const px = box.x0 + rnd() * (box.x1 - box.x0), py = box.y0 + rnd() * (box.y1 - box.y0), r = r0 + rnd() * (r1 - r0);
-      if (within && Math.hypot(px - within.px, py - within.py) > within.r) continue;
+      if (within && len(px - within.px, py - within.py) > within.r) continue;
       if (inlandOf(px, py, region) < r * 1.6 + 6) continue;
-      if (!far(placeSpots(), px, py, r + 8) || !lakeSpots.every((q) => Math.hypot(q[0] - px, q[1] - py) >= q[2] + r + 5)) continue;
+      if (!far(placeSpots(), px, py, r + 8) || !lakeSpots.every((q) => len(q[0] - px, q[1] - py) >= q[2] + r + 5)) continue;
       const x = (px - ORIGIN_PX.x) * METRES_PER_PX, z = (py - ORIGIN_PX.y) * METRES_PER_PX;
       if (riverDistance(x, z) < r * METRES_PER_PX + 500) continue;
       if (rawAt(px, py).h > 700) continue; // no lakes on the high peaks
@@ -972,7 +977,7 @@ const SUMMIT_B = ['crest', 'peak', 'top', 'spire', 'height'];
       const px = sc.px + Math.cos(a) * d, py = sc.py + Math.sin(a) * d;
       if (inlandOf(px, py, 'heart') < 14 || !far(placeSpots(), px, py, 28)) continue;
       const s0 = rawAt(px, py);
-      if (s0.h < 4 || s0.lake > 0.01 || !lakeSpots.every((q) => Math.hypot(q[0] - px, q[1] - py) >= q[2] + 3)) continue;
+      if (s0.h < 4 || s0.lake > 0.01 || !lakeSpots.every((q) => len(q[0] - px, q[1] - py) >= q[2] + 3)) continue;
       const x = (px - ORIGIN_PX.x) * METRES_PER_PX, z = (py - ORIGIN_PX.y) * METRES_PER_PX;
       if (riverDistance(x, z) < 500) continue;
       if (summit ? mesaTop(x, z) < 200 || slopeAt(px, py) > 0.16 : slopeAt(px, py) > 0.25) continue;
@@ -1006,12 +1011,12 @@ const SUMMIT_B = ['crest', 'peak', 'top', 'spire', 'height'];
 // [kind, map x, map y, region]
 export const WILD_SITES = [];
 // how far from Central City a map point is, as a share of the way to the edge of the world (0-1)
-export const farOut = (px, py) => Math.min(1, Math.hypot(px - ORIGIN_PX.x, (py - ORIGIN_PX.y) * 1.25) / 620);
+export const farOut = (px, py) => Math.min(1, len(px - ORIGIN_PX.x, (py - ORIGIN_PX.y) * 1.25) / 620);
 (function spreadOut() {
   const rnd = seededRnd(20261127);
   const raw = {};
   const rawAt = (px, py) => sample((px - ORIGIN_PX.x) * METRES_PER_PX, (py - ORIGIN_PX.y) * METRES_PER_PX, raw, false);
-  const far = (list, px, py, d) => list.every((q) => Math.hypot(q[0] - px, q[1] - py) >= d);
+  const far = (list, px, py, d) => list.every((q) => len(q[0] - px, q[1] - py) >= d);
   const placeSpots = PLACES.map((p) => [p.px, p.py]);
   const caveSpots = CAVES.map(([x, y]) => [x, y]);
   const siteSpots = [];
@@ -1020,7 +1025,7 @@ export const farOut = (px, py) => Math.min(1, Math.hypot(px - ORIGIN_PX.x, (py -
     const box = regionBox(region);
     for (let tries = 0, made = 0; made < n && tries < n * 400; tries++) {
       const px = box.x0 + rnd() * (box.x1 - box.x0), py = box.y0 + rnd() * (box.y1 - box.y0);
-      if (Math.hypot(px - ORIGIN_PX.x, py - ORIGIN_PX.y) < minOut) continue;
+      if (len(px - ORIGIN_PX.x, py - ORIGIN_PX.y) < minOut) continue;
       if (region === 'heart' && rnd() > farOut(px, py) ** pull * 2.2) continue; // (the edges of the Heartland get the most)
       if (inlandOf(px, py, region) < 4 || !far(placeSpots, px, py, what === 'cave' || what === 'ruin' ? 6 : 9)) continue;
       if (!far(caveSpots, px, py, what === 'cave' || what === 'ruin' ? 5 : 3) || !far(siteSpots, px, py, gap)) continue;
@@ -1057,7 +1062,7 @@ export const farOut = (px, py) => Math.min(1, Math.hypot(px - ORIGIN_PX.x, (py -
   const rnd = seededRnd(20261129);
   const raw = {};
   const rawAt = (px, py) => sample((px - ORIGIN_PX.x) * METRES_PER_PX, (py - ORIGIN_PX.y) * METRES_PER_PX, raw, false);
-  const far = (list, px, py, d) => list.every((q) => Math.hypot(q[0] - px, q[1] - py) >= d);
+  const far = (list, px, py, d) => list.every((q) => len(q[0] - px, q[1] - py) >= d);
   const placeSpots = PLACES.map((p) => [p.px, p.py]);
   const caveSpots = CAVES.map(([x, y]) => [x, y]);
   const siteSpots = WILD_SITES.map(([, x, y]) => [x, y]);
@@ -1092,7 +1097,7 @@ export const farOut = (px, py) => Math.min(1, Math.hypot(px - ORIGIN_PX.x, (py -
     const box = regionBox(region);
     for (let tries = 0, made = 0; made < n && tries < n * 4000; tries++) {
       const px = box.x0 + rnd() * (box.x1 - box.x0), py = box.y0 + rnd() * (box.y1 - box.y0);
-      if (inlandOf(px, py, region) < 3 || !spots.every((q) => Math.hypot(q[0] - px, q[1] - py) >= 5)) continue;
+      if (inlandOf(px, py, region) < 3 || !spots.every((q) => len(q[0] - px, q[1] - py) >= 5)) continue;
       const s0 = rawAt(px, py), h0 = s0.h;
       if (h0 < 3 || s0.lake > 0.01 || h0 < s0.water + 1.5) continue;
       gorgesOn = true;
@@ -1124,7 +1129,7 @@ for (const city of PLACES.filter((p) => p.city)) {
   for (let ix = Math.floor(x / PLOT) - n; ix <= Math.floor(x / PLOT) + n; ix++) {
     for (let iz = Math.floor(z / PLOT) - n; iz <= Math.floor(z / PLOT) + n; iz++) {
       const dx = Math.max(ix * PLOT - x, 0, x - (ix + 1) * PLOT), dz = Math.max(iz * PLOT - z, 0, z - (iz + 1) * PLOT);
-      if (Math.hypot(dx, dz) < CITY_R + 12) flats.push({ ix, iz, flat });
+      if (len(dx, dz) < CITY_R + 12) flats.push({ ix, iz, flat });
     }
   }
   addFixedFlats(flats);

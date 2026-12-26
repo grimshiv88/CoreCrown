@@ -64,6 +64,8 @@ function unbuild(holder) {
 // bodies may be built this time (behind the loading clouds every one in view is built at once).
 // Only the nearest `seeMost` are drawn at all, however many stand about: a crowd costs by the head.
 const seen = [], at = new THREE.Vector3();
+// (-1/0/1 rather than the difference: a sort's fractional answer is a new number for the browser to clear, every comparison)
+const nearerFirst = (p, q) => (p.userData.away < q.userData.away ? -1 : p.userData.away > q.userData.away ? 1 : 0);
 export function updateCrowd(x, y, z, scene, buildEach = BUILD_EACH) {
   seen.length = 0;
   for (const b of crowd) {
@@ -72,10 +74,10 @@ export function updateCrowd(x, y, z, scene, buildEach = BUILD_EACH) {
     if (top !== scene) { if (b.userData.inWorld) crowd.delete(b); continue; } // left the world (or not in yet)
     b.userData.inWorld = true;
     b.getWorldPosition(at);
-    b.userData.away = Math.hypot(at.x - x, at.y - y, at.z - z) / Math.max(1, (b.userData.height || 1.8) / 2.2);
+    b.userData.away = Math.sqrt((at.x - x) ** 2 + (at.y - y) ** 2 + (at.z - z) ** 2) / Math.max(1, (b.userData.height || 1.8) / 2.2);
     seen.push(b);
   }
-  seen.sort((p, q) => p.userData.away - q.userData.away);
+  seen.sort(nearerFirst);
   let built = 0, n = 0;
   for (const b of seen) {
     const d = b.userData.away;
