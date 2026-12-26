@@ -293,14 +293,25 @@ export function createGadgets(scene, deps) {
     // the ring sweeps out to the scan's reach in the first 1.4 s
     const k = Math.min(1, scan.t / 1.4);
     if (k < 1) { const r = Math.max(0.5, scan.radius * (1 - (1 - k) ** 3)); ring.scale.set(r, r, r); M.ring.opacity = 0.7 * (1 - k * 0.8); } else ring.visible = false;
+    // nearest first; a mark that would cover one already placed moves up above it, so a crowd stays readable
+    const placed = [];
+    const fade = String(Math.min(1, scan.left / 2));
     for (const m of scan.marks) {
       const f = m.f;
       const at = f.monster ? f.ref : f.live?.();
       const sp = at && !at.dead && !(at.hp <= 0) && deps.toScreen(at.x, (at.y ?? f.y) + (at.height || f.height || 1.8) + 1.6, at.z);
       if (!sp) { m.el.style.display = 'none'; continue; }
       m.el.style.display = '';
-      m.el.style.transform = `translate(${sp.x.toFixed(1)}px, ${sp.y.toFixed(1)}px) translate(-50%, -100%)`;
-      m.el.style.opacity = String(Math.min(1, scan.left / 2));
+      m.w ??= m.el.offsetWidth || 160; // (measured once)
+      let y = sp.y;
+      for (let tries = 0; tries < 8; tries++) {
+        const hit = placed.find((b) => Math.abs(b.x - sp.x) < (b.w + m.w) / 2 && Math.abs(b.y - y) < 24);
+        if (!hit) break;
+        y = hit.y - 25;
+      }
+      placed.push({ x: sp.x, y, w: m.w });
+      m.el.style.transform = `translate(${sp.x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+      m.el.style.opacity = fade;
     }
     if (scan.left <= 0) { clearMarks(); scan = null; ring.visible = false; }
   }
