@@ -65,7 +65,7 @@ import { allSites, floorLevel, wardenLevel, campChiefLevel, lootCave, SITE_RETUR
 import { buildTower, buildCamp } from './strongholds.js';
 import { createAscent } from './ascent.js';
 import { ASCENT_NAME, HALL_H, inTower, floorCave, floorCoins, floorLevel as towerLevel, FAKE_CHEST, chestCoins, FALL_COSTS_LIFE } from '../data/ascent.mjs';
-import { BREAKABLE, breakNeeds, treeShadowPass } from './scenery.js';
+import { BREAKABLE, breakNeeds } from './scenery.js';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { COMBOS, COMBO_WINDOW, poseCombo, poseSwim, endSwim, poseRoll } from '../characters/moves.js';
 import { createCombatFeel } from './combatfeel.js';
@@ -159,12 +159,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.key !== 'low', logarithmicDepthBuffer: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  // (while the sun's shadows are drawn, the trees and the people close by wear their lighter
-  // builds: see scenery.js and characters/crowd.js)
+  // (while the sun's shadows are drawn, the people close by wear their lighter builds: see
+  // characters/crowd.js; the trees do the same in their own pools, see flora.js)
   const drawShadows = renderer.shadowMap.render;
   renderer.shadowMap.render = (lights, sc, cam) => {
-    treeShadowPass(true); crowdShadowPass(true);
-    try { drawShadows.call(renderer.shadowMap, lights, sc, cam); } finally { treeShadowPass(false); crowdShadowPass(false); }
+    crowdShadowPass(true);
+    try { drawShadows.call(renderer.shadowMap, lights, sc, cam); } finally { crowdShadowPass(false); }
   };
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
