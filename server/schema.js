@@ -523,6 +523,17 @@ CREATE TABLE IF NOT EXISTS forge_marks (
   at         BIGINT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS forge_marks_by ON forge_marks (account_id, at);
+-- a forging under way (server/forge.js): what is being forged and with what, and the secret seed the
+-- server replays its blows with when it is finished (one per smith; dropped when finished)
+CREATE TABLE IF NOT EXISTS forge_runs (
+  id         SERIAL PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  item       TEXT NOT NULL,
+  spec       TEXT NOT NULL,
+  seed       BIGINT NOT NULL,
+  at         BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS forge_runs_by ON forge_runs (account_id);
 -- a Masterwork stamped with a Living Legend's mark (data/smiths.mjs LEGENDS id)
 ALTER TABLE forge_marks ADD COLUMN IF NOT EXISTS mk TEXT;
 -- a Blacksmith's shop on the website: open for orders, a few words, and their price for each piece

@@ -106,7 +106,7 @@ function partyGlow(height) {
 function makeBody(b, name) {
   const body = buildCharacter({ race: b.race, form: b.form, stage: b.stage || 0, look: b.look || {}, age: b.age });
   const worn = {};
-  for (const [slot, g] of Object.entries(b.gear || {})) if (ITEMS[g.id]) worn[slot] = { ...ITEMS[g.id], plus: g.plus || 0, inl: g.inl || null };
+  for (const [slot, g] of Object.entries(b.gear || {})) if (ITEMS[g.id]) worn[slot] = { ...ITEMS[g.id], plus: g.plus || 0, inl: g.inl || null, look: g.look || null };
   wearGear(body, worn);
   const titles = (b.titles || []).map((id) => TITLES[id]?.name).filter(Boolean);
   const tag = nameTag(name, titles);

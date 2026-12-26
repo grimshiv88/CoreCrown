@@ -4,6 +4,8 @@ import { ITEMS } from '../data/items.mjs';
 import { wearArmour } from './armour.js';
 import { bakeCharacter } from './crowd.js';
 import { forgeWeapon, hasDesign } from './weaponforge.js';
+import { bladeLook, shapeBlade } from './bladeshape.js';
+import { lookCode } from '../data/forgeprint.mjs';
 
 const cache = new Map();
 function mat(color, metal, props) {
@@ -160,7 +162,14 @@ export function weaponModel(item, plus = 0) {
     // looks like the design it was made from; the Artifacts and anything new fall back to the shapes below
     const design = [own, ITEMS[own]?.base, item.base].find((d) => d && hasDesign(d));
     const g = (design && forgeWeapon(design, plus, KIT)) || shapeWeapon(item, own, plus);
-    if (inlay) addInlay(g, item.type || ITEMS[own]?.type);
+    // a forged sword or dagger is drawn as it was hammered (bladeshape.js): its own code from the bag,
+    // or the one another player's game sent with their body
+    const it = ITEMS[own], type = item.type || it?.type;
+    if (it && (type === 'sword' || type === 'dagger')) {
+      const look = bladeLook(it, item.look || (item.entry && lookCode(it, item.entry)));
+      if (look) g.traverse((o) => { if (o.userData.blade && o.geometry) shapeBlade(o.geometry, look); });
+    }
+    if (inlay) addInlay(g, type);
     // its many small parts joined into a few meshes, one for each material
     return bakeCharacter(g);
   } finally { swap = null; inlay = null; }

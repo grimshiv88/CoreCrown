@@ -17,6 +17,7 @@ import { codeFor, keyName, keyOrName, withKeys } from './data/controls.mjs';
 import { subOf, LADDERS, MERGES, MERGE_COUNT, mergesWith, ladderName } from './data/merges.mjs';
 import { money, MINT } from './data/money.mjs';
 import { withQuality, qualityName, qualityOf, makeOf, inlayOf, clarity } from './data/forging.mjs';
+import { attributes } from './data/forgeprint.mjs';
 import { DAY_TEXT } from './data/clock.mjs';
 import { fillIcons } from './characters/icons.js';
 import { ITEM_GROUPS, ITEM_RANKS, ITEM_TYPES, STONE_RANKS, itemInfo, itemMatches, emptyItemFilter } from './data/itemfilter.mjs';
@@ -172,7 +173,7 @@ function describeGear(it, plus = 0, q = 0, w = 0, inl = null) {
 
 // Gear in the Bag and the item pop-up: its kind and rank as tags, then its numbers as rows (Attack,
 // Swing, Reach... or Slot, DEF, MDEF), then the notes (what it does on a hit, forging, when it evolves)
-function gearInfoHtml(it, plus = 0, q = 0, w = 0, by = null, inl = null) {
+function gearInfoHtml(it, plus = 0, q = 0, w = 0, by = null, inl = null, e = null) {
   const rows = it.artifact || it.fashion ? [] : [['Needs', `Level ${gearLevel(it, plus)}`]];
   if (it.kind === 'weapon') {
     const reach = reachText(it).split(' · ');
@@ -193,13 +194,41 @@ function gearInfoHtml(it, plus = 0, q = 0, w = 0, by = null, inl = null) {
     next && `<span class="faint">Evolves at +${next}</span>`].filter(Boolean);
   return `<div class="gear-tags">${catTag(it)}${rankTag(it, plus)}</div>
     ${rows.length ? `<dl class="gear-stats">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>` : ''}
+    ${it.artifact || it.fashion ? '' : pieceCard(it, e)}
     ${notes.length ? `<ul class="gear-notes">${notes.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}`;
+}
+// A piece's own make-up (data/forgeprint.mjs): its condition, and for a forged one the blade, metal,
+// hammer and the attributes that came of the work, each with why
+function pieceCard(it, e) {
+  const a = attributes(it, e);
+  const pct = (v) => `${v >= 1 ? '+' : '−'}${Math.abs(Math.round((v - 1) * 100))}%`;
+  const rows = [['Condition', `<span style="color:${a.state.color}">${a.state.name}</span> · ${a.dur} / ${a.maxDur}`]];
+  if (a.print) {
+    if (a.profile) rows.push(['Blade', esc(a.profile)]);
+    rows.push(['Metal', esc(a.metal)], ['Hammer', esc(a.hammer)]);
+    if (it.kind === 'weapon') rows.push(['Sharpness', `${a.sharp} / 100`], ['Balance', `${a.balance} / 100`]);
+    rows.push(['Weight', `${a.kg} kg`], ['Toughness', `${a.tough} / 100`]);
+    if (it.kind === 'weapon' && Math.abs(a.power / a.state.power - 1) >= 0.005) rows.push(['Edge & heft', `${pct(a.power / a.state.power)} on every hit`]);
+    if (it.kind === 'weapon' && Math.abs(a.speed - 1) >= 0.005) rows.push(['Swing', `${a.speed < 1 ? 'quicker' : 'slower'} by ${Math.abs(Math.round((a.speed - 1) * 100))}%`]);
+  } else rows.push(['Weight', `${a.kg} kg`], ['Toughness', `${a.tough} / 100`]);
+  const why = [...a.why.map(([k, v]) => `<b>${esc(k)}:</b> ${esc(v)}`), a.print?.v === 0 && 'Forged before forge prints: its look was given to it later', a.state.id === 'worn' && 'Badly worn: hits softer until it is mended at a forge', a.state.id === 'broken' && 'Broken: useless until it is mended at a forge'].filter(Boolean);
+  return `<dl class="gear-stats piece-card">${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl>${why.length ? `<ul class="gear-notes">${why.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}`;
 }
 // what an item is and does, for the Bag and the pop-up: rows for gear, one line for the rest
 const markLine = (e) => (LEGEND[e?.mk] ? `<br><span class="legend-mark">✪ Bears the mark of ${esc(LEGEND[e.mk].name)}, a Living Legend: worth ${Math.round((MARK_WORTH - 1) * 100)}% more when sold</span>` : '');
 const infoBlock = (it, e, more = '') => (more = markLine(e) + more, isGear(it)
-  ? `${gearInfoHtml(it, e?.plus || 0, e?.q, e?.w, e?.by, e?.inl)}${more ? `<p class="bag-stat">${more.replace(/^<br>/, '')}</p>` : ''}`
+  ? `${gearInfoHtml(it, e?.plus || 0, e?.q, e?.w, e?.by, e?.inl, e)}${more ? `<p class="bag-stat">${more.replace(/^<br>/, '')}</p>` : ''}`
   : `<p class="bag-stat">${describe(it, e?.plus || 0, e?.q, e?.w, e?.by, e?.inl)}${more}</p>`);
+
+// Mending at a forge: every worn piece in the bag, what it costs (a Blacksmith mends their own with a
+// piece of its metal and a bundle of Firewood; anyone else pays the smith) and what it does to it
+function mendHtml(game) {
+  const worn = game.character.inventory.map((e) => ({ e, k: game.repairCost(keyOf(e)) })).filter(({ k }) => k && k.a.dur < k.a.maxDur);
+  if (!worn.length) return '';
+  return `<h3 class="sys-sub">Mend <small>worn and broken pieces; every mend takes a little off a piece's best, never below 70%</small></h3>${worn.map(({ e, k }) => `<div class="sys-row">
+    <span class="sys-name" data-info-entry="${keyOf(e)}"><b>${esc(nameOf(e))}</b><small><span style="color:${k.a.state.color}">${k.a.state.name}</span> · ${k.a.dur} / ${k.a.maxDur}${k.a.rep ? ` · mended ${k.a.rep}×` : ''}</small></span>
+    <button type="button" class="sys-button" data-mend="${keyOf(e)}">${k.own ? `Mend it yourself · 1 ${esc(ITEMS[k.metal]?.name || 'metal')} + 1 Firewood` : `Mend · ${money(k.coins)}`}</button></div>`).join('')}`;
+}
 
 // The pop-up an item opens when you touch it in a shop, at the Blacksmith or on a display stand:
 // its picture, what it is, and everything it does. `e` is a bag entry (or what's on a stand), if any.
@@ -425,6 +454,7 @@ export function renderShop(el, game, message = '', market = null) {
   // A market with a forge: its smith makes any piece to order, and a Blacksmith may use the forge
   const forgeHtml = !mk?.forge ? '' : `<div><h3 class="sys-sub">Made to order <small>ask for the piece, the rank and the level you want</small></h3>
     ${c.cls === 'blacksmith' ? '<div class="sys-row"><span class="sys-name"><b>Use the forge yourself</b><small>Smelt steel and forge at the anvil here. Your own hands can make better than Plain.</small></span><button type="button" class="sys-button" data-use-forge>Step up to the anvil</button></div>' : ''}
+    ${mendHtml(game)}
     <div data-order-form>${orderHtml(game, market)}</div>
     <p class="sys-hint">${smith ? esc(smith.name.split(' ')[0]) : 'The smith'} works from any design, at any level up to ${ORDER.ahead} above your own, and stops at ${RANKS[game.orderMax(market)].name}${smith?.standing === 'smith' ? ' (a Forgemaster goes up to ' + RANKS[ORDER.maxRank].name + ')' : ''}. A hired smith's work is always Plain: for Fine work or better, find a Blacksmith player.</p></div>`;
   const bad = /\bnot\b|\bneed|bag is full|sold out|as big as/i.test(message);
