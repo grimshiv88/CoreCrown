@@ -1157,6 +1157,7 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
       ground.step(5);
       const k = SIZE / SPAN; // canvas pixels per metre
       const at = (x, z) => [SIZE / 2 + (x - p.x) * k, SIZE / 2 + (z - p.z) * k];
+      const sx = (x) => SIZE / 2 + (x - p.x) * k, sy = (z) => SIZE / 2 + (z - p.z) * k; // (the same, with no list made: for the long lists of places, 20 times a second)
       ctx.clearRect(0, 0, SIZE, SIZE);
       ctx.save();
       ctx.beginPath(); ctx.arc(SIZE / 2, SIZE / 2, SIZE / 2 - 2, 0, Math.PI * 2); ctx.clip();
@@ -1164,10 +1165,10 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
       ground.draw(ctx, (g) => [...at(g.x0, g.z0), (g.x1 - g.x0) * k, (g.z1 - g.z0) * k]);
       // in or near a city: its plan
       const know = extra.know || null;
-      for (const pl of places) if (pl.city && named(know, pl) && Math.hypot(pl.x - p.x, pl.z - p.z) < CITY_R + SPAN / 2) { const c = planOf(pl, k), [x, y] = at(pl.x, pl.z); ctx.drawImage(c, x - c.width / 2, y - c.height / 2); }
+      for (const pl of places) if (pl.city && named(know, pl) && (pl.x - p.x) ** 2 + (pl.z - p.z) ** 2 < (CITY_R + SPAN / 2) ** 2) { const c = planOf(pl, k), [x, y] = at(pl.x, pl.z); ctx.drawImage(c, x - c.width / 2, y - c.height / 2); }
       ctx.font = '600 11px Cinzel, Georgia, serif'; ctx.textAlign = 'center';
       for (const pl of places) {
-        const [x, y] = at(pl.x, pl.z);
+        const x = sx(pl.x), y = sy(pl.z);
         if (x < -40 || y < -20 || x > SIZE + 40 || y > SIZE + 20) continue;
         const known = named(know, pl);
         ctx.fillStyle = known ? '#8a1f1a' : '#7a4ac8'; ctx.strokeStyle = '#fff4d8'; ctx.lineWidth = 1.5;
@@ -1177,7 +1178,7 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
         ctx.fillStyle = '#f5ebd0'; ctx.fillText(pl.name, x, y - 8);
       }
       for (const hb of HARBOURS) {
-        const [x, y] = at(hb.x, hb.z);
+        const x = sx(hb.x), y = sy(hb.z);
         if (x < -40 || y < -20 || x > SIZE + 40 || y > SIZE + 20) continue;
         anchorMark(ctx, x, y, 7);
         ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText(hb.name, x, y - 11);
@@ -1193,7 +1194,7 @@ export function createMinimap(el, getPlayer, onOpen, extra = {}) {
         ctx.fillStyle = '#c0f0ff'; ctx.fillText('Salvager', x, y - 10);
       }
       for (const m of siteMarks()) {
-        const [x, y] = at(m.x, m.z);
+        const x = sx(m.x), y = sy(m.z);
         if (x < -40 || y < -40 || x > SIZE + 40 || y > SIZE + 40) continue;
         const how = siteShows(know, m);
         if (!how) continue;

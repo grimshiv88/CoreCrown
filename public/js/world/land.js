@@ -34,6 +34,7 @@ const PAL = {
 // the volcanoes' black cinder cones, with no snow on them (they are too hot), and red rock round the craters
 const VOLCANO_AT = VOLCANOES.map(([px, py]) => toWorld(px, py));
 const tmpC = new THREE.Color();
+const NOTHING_NEAR = []; // (see colliders.near)
 
 function groundColor(s, ny, wx, wz, far, out) {
   const h = s.h;
@@ -391,12 +392,14 @@ export function makeColliderGrid() {
   const cell = 8;
   const grid = new Map();
   const key = (cx, cz) => cx * 100003 + cz;
+  let told = null; // (who wants to hear of each thing put up or taken away: the walk map, pathing.js)
   return {
     add(list) {
       for (const t of list) {
         const k = key(Math.floor(t.x / cell), Math.floor(t.z / cell));
         if (!grid.has(k)) grid.set(k, []);
         grid.get(k).push(t);
+        told?.(t.x, t.z, t.r);
       }
     },
     remove(list) {
@@ -404,12 +407,15 @@ export function makeColliderGrid() {
         const arr = grid.get(key(Math.floor(t.x / cell), Math.floor(t.z / cell)));
         if (!arr) continue;
         const i = arr.indexOf(t);
-        if (i >= 0) arr.splice(i, 1);
+        if (i >= 0) { arr.splice(i, 1); told?.(t.x, t.z, t.r); }
       }
     },
+    // `fn(x, z, r)` is told of everything added or removed from now on
+    watch(fn) { told = fn; },
     // everything whose centre is within `r` of (x, z)
+    // (one empty list is shared by every ask that finds nothing, most of them: don't change what you get)
     near(x, z, r) {
-      const out = [];
+      let out = NOTHING_NEAR;
       const c0x = Math.floor((x - r) / cell), c1x = Math.floor((x + r) / cell);
       const c0z = Math.floor((z - r) / cell), c1z = Math.floor((z + r) / cell);
       for (let cx = c0x; cx <= c1x; cx++) {
@@ -418,7 +424,7 @@ export function makeColliderGrid() {
           if (!arr) continue;
           // (plain arithmetic: Math.hypot and an empty list for every empty square made rubbish for
           // the browser to clear, megabytes a second in a city, and this is asked hundreds of times a frame)
-          for (let i = 0; i < arr.length; i++) { const t = arr[i], dx = t.x - x, dz = t.z - z, far = r + t.r; if (dx * dx + dz * dz <= far * far) out.push(t); }
+          for (let i = 0; i < arr.length; i++) { const t = arr[i], dx = t.x - x, dz = t.z - z, far = r + t.r; if (dx * dx + dz * dz <= far * far) { if (out === NOTHING_NEAR) out = []; out.push(t); } }
         }
       }
       return out;
@@ -475,6 +481,7 @@ export function createLand(scene) {
   const root = new THREE.Group();
   root.matrixAutoUpdate = false; // (it never moves; nor do the tiles and trees in it: see freezeStill)
   scene.add(root);
+  root.add(veg.drawn); // (the trees, rocks and reeds of every tile, drawn together: see flora.js)
 
   // the sea, lakes and rivers all sit at sea level
   const normals = waterNormals();
@@ -527,7 +534,7 @@ export function createLand(scene) {
     farJob = null;
   }
 
-  const tkey = (cx, cz) => `${cx},${cz}`;
+  const tkey = (cx, cz) => (cx + 1048576) * 2097152 + cz + 1048576; // (a number, not text: hundreds are asked for every frame)
   const lodFor = (d) => { for (const [r, s] of LODS) if (d <= r) return s; return 0; };
 
   // A tile being built a few rows a frame: key -> { segs, it }. Building a whole detailed tile
@@ -571,7 +578,7 @@ export function createLand(scene) {
       if (v === undefined) return;
       t.vegIt = null;
       t.veg = v;
-      t.veg.view(lastX, lastZ);
+      t.veg.sync();
       freezeStill(t.veg.group);
       root.add(t.veg.group);
       colliders.add(t.veg.solid);
@@ -604,9 +611,10 @@ export function createLand(scene) {
   // Bring the land around (x, z) up to date. `budgetMs` limits the work per frame;
   // pass Infinity to build everything at once (used while the loading clouds are up).
   let lastX = 0, lastZ = 0;
+  const keep = new Set(); // (the tiles wanted this frame: one set, emptied each time)
   function update(x, z, budgetMs = 6) {
     lastX = x; lastZ = z;
-    for (const t of tiles.values()) t.veg?.view(x, z);
+    for (const t of tiles.values()) t.veg?.sync();
     for (const d of lakeDiscs) d.visible = Math.hypot(x - d.position.x, z - d.position.z) < d.userData.reach;
     if (!farCentre) placeFar(x, z, Infinity);
     else if (farJob || Math.hypot(x - farCentre.x, z - farCentre.z) > FAR_RECENTRE) placeFar(farJob && budgetMs !== Infinity ? farJob.cx : x, farJob && budgetMs !== Infinity ? farJob.cz : z, Math.min(budgetMs, 3));
@@ -616,7 +624,7 @@ export function createLand(scene) {
     const pcx = Math.floor(x / CHUNK), pcz = Math.floor(z / CHUNK);
     const maxR = LODS[LODS.length - 1][0];
     const jobs = [];
-    const keep = new Set();
+    keep.clear();
     for (let dz = -maxR; dz <= maxR; dz++) {
       for (let dx = -maxR; dx <= maxR; dx++) {
         const d = Math.max(Math.abs(dx), Math.abs(dz));
@@ -695,7 +703,7 @@ export function createLand(scene) {
       if (!P.it.next().done) continue;
       patches.shift();
       const t = P.t;
-      if (t.veg) { colliders.remove(t.veg.refresh(P.box)); t.veg.view(lastX, lastZ); }
+      if (t.veg) { colliders.remove(t.veg.refresh(P.box)); t.veg.sync(); }
       if (t.grass) veg.refreshGrass(t.grass, P.box);
     }
     return patches.length;

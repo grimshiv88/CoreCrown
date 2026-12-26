@@ -9,9 +9,12 @@ import { createEvacTimer } from '../evactimer.js';
 import { place as placeTags, restore as restoreTags } from './nametags.js';
 import { createLand, solidAt } from './land.js';
 import { pickQuality, createSmoothness, isMobile, isLean, lowerTier, learnLower, QUALITY } from './quality.js';
+import { createRichFx } from './efkfx.js';
+import { featureOn } from '../features.mjs';
 import { setLeanDetail, mergeStill } from './merge.js';
 import { addCamBlocks, castCam, camBlockStats } from './camblock.js';
 import { CAM_GAP, fitCam, roomAlong, outOfMount } from '../data/camfit.mjs';
+import { diveBoost, flightSpeed } from '../data/flightfeel.mjs';
 import { setAir, stillAir } from './atmosphere.js';
 import { setLook, FAR_SHADOW } from './realism.js';
 import { createSky, HORIZON } from './sky.js';
@@ -19,6 +22,7 @@ import { createSunRays } from './sunrays.js';
 import { createWeatherFx } from './weatherfx.js';
 import { createHazards } from './hazards.js';
 import { createFelling, FALLS } from './felling.js';
+import { createPhysics } from './physics.js';
 import { createWeatherSound } from '../weathersound.js';
 import { HERE, hungerIn, tiringIn, sightIn, makeOrder } from '../data/weather.mjs';
 import { knockSpeed, knockLift } from '../data/knockback.mjs';
@@ -30,6 +34,7 @@ import { buildInterior } from './interiors.js';
 import { mayEnterCastle, castleDay } from '../data/interiors.mjs';
 import { buildCave } from './caves.js';
 import { createCreatures, KINDS, monsterHit, gapShrink, GOBLIN_LINE } from './creatures.js';
+import { createPathing } from './pathing.js';
 import { buildMobVillage } from './mobvillage.js';
 import { startWalkBuild } from './buildwalk.js';
 import { startBridgeBuild } from './bridgebuild.js';
@@ -61,7 +66,7 @@ import { allSites, floorLevel, wardenLevel, campChiefLevel, lootCave, SITE_RETUR
 import { buildTower, buildCamp } from './strongholds.js';
 import { createAscent } from './ascent.js';
 import { ASCENT_NAME, HALL_H, inTower, floorCave, floorCoins, floorLevel as towerLevel, FAKE_CHEST, chestCoins, FALL_COSTS_LIFE } from '../data/ascent.mjs';
-import { BREAKABLE, breakNeeds, treeShadowPass } from './scenery.js';
+import { BREAKABLE, breakNeeds } from './scenery.js';
 import { buildCharacter, animateCharacter } from '../characters/model.js';
 import { COMBOS, COMBO_WINDOW, poseCombo, poseSwim, endSwim, poseRoll } from '../characters/moves.js';
 import { createCombatFeel } from './combatfeel.js';
@@ -156,12 +161,12 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: quality.key !== 'low', logarithmicDepthBuffer: true });
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  // (while the sun's shadows are drawn, the trees and the people close by wear their lighter
-  // builds: see scenery.js and characters/crowd.js)
+  // (while the sun's shadows are drawn, the people close by wear their lighter builds: see
+  // characters/crowd.js; the trees do the same in their own pools, see flora.js)
   const drawShadows = renderer.shadowMap.render;
   renderer.shadowMap.render = (lights, sc, cam) => {
-    treeShadowPass(true); crowdShadowPass(true);
-    try { drawShadows.call(renderer.shadowMap, lights, sc, cam); } finally { treeShadowPass(false); crowdShadowPass(false); }
+    crowdShadowPass(true);
+    try { drawShadows.call(renderer.shadowMap, lights, sc, cam); } finally { crowdShadowPass(false); }
   };
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -181,6 +186,11 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   scene.matrixAutoUpdate = false; // (the world itself never moves: see freezeStill in merge.js)
   scene.fog = new THREE.FogExp2(HORIZON, quality.fog);
   const camera = new THREE.PerspectiveCamera(60, 1, 0.2, 40000);
+  // rich effects (efkfx.js, Effekseer): Element Arts, hits, storm lightning. Not on phones and
+  // tablets (or switched off: ?off=effekseer), and resting on Battery saver; skillfx.js draws its simpler shapes whenever these can't.
+  const richFx = createRichFx({ renderer, camera, enabled: !isLean() && featureOn('effekseer') });
+  richFx.on = quality.key !== 'low';
+  richFx.start();
   // the lamps, fires and glows near you share a few real lights (see lightpool.js)
   const glowLights = lightPool(scene, camera, quality.lights);
 
@@ -189,10 +199,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const sky = createSky(scene, renderer);
   const sunRays = createSunRays(renderer);
   // the weather over you: how it looks (weatherfx.js) and sounds; what it does to you is `hazards`, made further down
-  const weatherFx = createWeatherFx({ scene, camera, heightAt, drops: quality.drops });
+  const weatherFx = createWeatherFx({ scene, camera, heightAt, drops: quality.drops, rich: richFx });
   const weatherSound = createWeatherSound(view?.sound !== 'off');
   const weather = weatherFx.now;
-  let hazards = null, felling = null, hemiBase = 0.8;
+  let hazards = null, felling = null, physics = null, hemiBase = 0.8;
   const hemi = new THREE.HemisphereLight('#dfeaff', '#4a5a30', 0.8);
   scene.add(hemi);
   const sun = new THREE.DirectionalLight('#fff0d0', 2.8);
@@ -241,6 +251,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     glowLights.setSize(q.lights);
     sunRays.setSteps(q.rays);
     weatherFx.setDrops(q.drops);
+    richFx.on = q.key !== 'low';
     if (sun.shadow.mapSize.x !== q.shadowSize) { sun.shadow.mapSize.set(q.shadowSize, q.shadowSize); sun.shadow.map?.dispose(); sun.shadow.map = null; }
     if (!depth && !inside) scene.fog.density = q.fog;
     land.setQuality(q);
@@ -874,7 +885,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   land.update(pos.x, pos.z, Infinity); // build the land around you before the clouds part
 
   // The ground under a point, counting the shrine platforms
-  const solidTops = new Map(); // "cellX,cellZ" -> heights of the foundations and floors built there
+  const solidTops = new Map(); // cell (see topsKey) -> heights of the foundations and floors built there
+  const topsKey = (cx, cz) => (cx + 1048576) * 2097152 + cz + 1048576; // (a number: asked for every step of every body, a text key made rubbish)
   function groundAt(x, z, fromY = pos?.y ?? -Infinity) {
     // underground, the cave floor is exact; up top, the ground as drawn (see surfaceAt)
     let g = inside?.built.standAt ? inside.built.standAt(x, z, fromY) : depth || inside ? heightAt(x, z) : surfaceAt(x, z);
@@ -882,21 +894,21 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // plaza on Castle Hill, about 18 m above the place's average height, so place.y left you in it)
     for (const s of sites) {
       if (!s.built || s.place.cave) continue;
-      const d = Math.hypot(x - s.place.x, z - s.place.z);
+      const d = Math.sqrt((x - s.place.x) ** 2 + (z - s.place.z) ** 2);
       if (d < 8.3) g = Math.max(g, (s.baseY ??= heightAt(s.place.x, s.place.z)) + (d < 7.3 ? 0.45 : 0.2));
     }
     // a portal stone's round dais, 15 cm above the hall's floor
-    for (const q of portals) if (q.built && Math.hypot(x - q.p.x, z - q.p.z) < 4.4) g = Math.max(g, q.built.group.position.y + 0.15);
+    for (const q of portals) if (q.built && (x - q.p.x) ** 2 + (z - q.p.z) ** 2 < 4.4 * 4.4) g = Math.max(g, q.built.group.position.y + 0.15);
     // built foundations and floors are solid: you stand on the highest one you can step up to
     if (!depth && !inside) {
-      const tops = solidTops.get(`${Math.floor(x / CELL)},${Math.floor(z / CELL)}`);
+      const tops = solidTops.size ? solidTops.get(topsKey(Math.floor(x / CELL), Math.floor(z / CELL))) : undefined;
       if (tops) {
         const reach = Math.max(g, fromY) + 0.8;
         for (const t of tops) if (t <= reach && t > g) g = t;
       }
       // low solid things you can climb onto (logs, steps), and platforms such as a city's bridges
       for (const e of colliders.near(x, z, 1)) {
-        if (!e.step || Math.hypot(e.x - x, e.z - z) > e.r + 0.1) continue;
+        if (!e.step || (e.x - x) ** 2 + (e.z - z) ** 2 > (e.r + 0.1) ** 2) continue;
         const top = e.y + e.height;
         if (top > g && top <= Math.max(g, fromY) + 0.8) g = top;
       }
@@ -1045,7 +1057,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const num = kind === 'dmg' || kind === 'crit' || kind === 'hurt';
     floaters.push({ el, at: at.clone(), t: 0, dx: num ? (Math.random() - 0.5) * 50 : 0, pop: num ? (kind === 'crit' ? 0.8 : 0.35) : 0 });
   }
-  const fight = createCombatFeel({ scene, layer: canvas.parentElement, feel });
+  const fight = createCombatFeel({ scene, layer: canvas.parentElement, feel, rich: richFx });
   // ---------- guard, flinching, swing trails (characters/fightmotion.js) ----------
   // guardUp 0..1 how far your guard is raised; it is up (blows meet it) past GUARD_AT
   const GUARD_AT = 0.6;
@@ -1375,7 +1387,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   canvas.parentElement.appendChild(crosshair);
   let crossOn = false;
   const showCrosshair = (on) => { if (on !== crossOn) { crossOn = on; crosshair.style.display = on ? 'block' : 'none'; } };
-  const skillFx = createSkillFx(scene);
+  const skillFx = createSkillFx(scene, richFx);
   // frozen, burning, shocked...: what an element does to a monster it hits, and how it looks (ailmentfx.js)
   const ailments = createAilments(scene, camera, {
     onHurt(m, id, dps) {
@@ -1390,7 +1402,22 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   const REACH_UP = 0.6; // (how far above its own head a monster can still strike)
   const aloftMe = () => !!riding?.flying || (!!powers.fly && airborne && !inside && !depth && !riding?.riding);
   function aboveReach(m, feetY) { return !m.kind.beast && !m.kind.ranged && feetY > m.y + m.height + REACH_UP; }
+  // The walk map round you (pathing.js, by Recast Navigation): monsters and townsfolk find their way
+  // round walls and buildings with it. Ground is open where a body could stand: not in water, and
+  // not inside anything solid (blockedAt, at the height of the ground there). Whatever is put up or
+  // taken away (land.js colliders) has its squares built again.
+  const tmpOpen = {};
+  const pathing = createPathing({
+    openAt(x, z) {
+      const s = sample(x, z, tmpOpen);
+      if (s.h <= s.water + 0.2) return null;
+      const y = groundAt(x, z, -Infinity);
+      return blockedAt(x, z, 0.15, y) ? null : y;
+    },
+  });
+  colliders.watch((x, z, r) => pathing.changed(x, z, r));
   creatures = createCreatures(scene, {
+    steer: (m, gx, gz, t) => pathing.steer(m, m.x, m.y, m.z, gx, gz, t, m.radius),
     // other players close by, and what is sent to them about the monsters (see creatures.js)
     getOthers: () => others.spots(),
     onHitAlly: (m, s) => (s.caravan ? caravans.hurt(s, m) : s.townSoldier ? breakMarch.hurt(s, m) : host.hurt(s, m)), // (a caravan's wagon or guard, a town's soldier, or a Soulbinder's soldier)
@@ -1695,7 +1722,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // trees set alight by your dragon's fire (see wildfire.js)
     wildfire = createWildfire({ scene, colliders, land });
     // trees that come down, the trunks they leave to chop up, their stumps and wood (see felling.js)
-    felling = createFelling({ scene, land, sound: weatherSound, groundAt: (x, z, fromY) => groundAt(x, z, fromY) });
+    // real physics for things that topple and tumble (see physics.js): nothing loads until it's wanted
+    physics = createPhysics({ colliders, groundAt: (x, z, fromY) => groundAt(x, z, fromY) });
+    felling = createFelling({ scene, land, physics, sound: weatherSound, groundAt: (x, z, fromY) => groundAt(x, z, fromY) });
     // lightning, tornadoes, the cold, falling trees, rockslides, quicksand and floods (see hazards.js)
     hazards = createHazards({
       scene, fx: weatherFx, sound: weatherSound, colliders, land, felling, wildfire, heightAt, say, share: (a) => share(a),
@@ -4487,6 +4516,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     best.hp -= power;
     const tree = FALLS.has(best.kind) && felling;
     if (best.hp > 0) weatherSound.chop();
+    // (a tree is coming down soon: get the physics, and the ground round it, ready for it)
+    if (tree && best.hp > 0) { const e = best; physics.load().then(() => physics.prepare(e.x, e.y ?? pos.y, e.z)); }
     floatText(best.hp > 0 ? 'Crack!' : tree ? 'Timber!' : '', new THREE.Vector3(best.x, best.y + Math.min(best.height * 0.6, 2), best.z), 'dmg');
     if (best.hp > 0) return;
     // a tree goes over, away from you, and lies there to be chopped up; anything else breaks at once
@@ -4838,6 +4869,18 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   let slide = null; // { t, v, dx, dz }
   let climbing = false, climbFace = 0, climbP = 0, slipping = false, toldTired = -10, grabTry = 0;
   let lean = 0, lastHeading = heading;
+  // On a dragon or wyvern you tilt with it as it banks and noses up or down (and rise and fall with its
+  // wingbeats), about the point its body tilts round, so you stay in the saddle (riding.tilt)
+  const tiltAt = new THREE.Vector3(), tiltQ = new THREE.Quaternion(), tiltBack = new THREE.Quaternion(), tiltE = new THREE.Euler(0, 0, 0, 'YXZ'), TILT_UP = new THREE.Vector3(0, 1, 0);
+  function tiltWithMount(m) {
+    if (!m || (Math.abs(m.pitch) < 1e-3 && Math.abs(m.bank) < 1e-3 && Math.abs(m.bob) < 1e-3)) return;
+    // (its turn in the world: round its heading, tipped by pitch and bank, and back)
+    tiltQ.setFromEuler(tiltE.set(m.pitch, heading, m.bank, 'YXZ')).multiply(tiltBack.setFromAxisAngle(TILT_UP, -heading));
+    tiltAt.set(pos.x, pos.y + m.pivot, pos.z);
+    avatar.position.sub(tiltAt).applyQuaternion(tiltQ).add(tiltAt);
+    avatar.position.y += m.bob;
+    avatar.rotation.x = m.pitch; avatar.rotation.z = m.bank;
+  }
   // free to climb, vault and slide: on your own feet, out of the water and up and about
   const canParkour = () => !!game && !dead && !riding?.riding && !swimming && !inside && !sitting && !resting() && !powers.fly && !sailing?.aboard;
   function startFeat(kind, to) {
@@ -5099,6 +5142,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const hz = hazards && game ? hazards.tick(dt, t, realmNow(), {
       pos, outdoors: outside, safe: safeHere, built: builtHere, dead, flying: aloftNow || !!powers.fly, swimming, riding: !!riding?.riding, helm: onBoat, speed: speedNow, jump: held('jump') || jumpQueued,
     }, { fog: scene.fog, fields: crops, campfires: husbandry }) : CALM;
+    physics?.step(dt);
     felling?.update(dt); // (trees coming down, and the wood they leave)
     const backNow = cameraMode === 'follow' && !fp && !aloftNow && !atHelm && !lockOn && fz < -0.4 && Math.abs(fx) < 0.6; // (locked on, back steps back)
     if (backNow && !backWas && !look) { aboutFace = true; turnLeft = Math.PI; backYaw = yaw + Math.PI; backHeading = heading + Math.PI; }
@@ -5151,15 +5195,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       yaw -= turn; backYaw -= turn;
       const want = yaw + Math.PI;
       heading += Math.atan2(Math.sin(want - heading), Math.cos(want - heading)) * Math.min(1, dt * 3);
+      const d = (fp ? 0 : 0.32) - pitch; // (0.32: the camera's usual tilt behind you is level flight)
+      const tip = fz > 0.05 ? THREE.MathUtils.clamp(Math.sign(d) * Math.max(0, Math.abs(d) - 0.05) * 1.5, -1, 1) : 0; // (+ looking up)
       if (Math.abs(fz) > 0.05) {
         move.set(Math.sin(heading) * Math.sign(fz), 0, Math.cos(heading) * Math.sign(fz));
-        target = riding.pace(running, WALK, RUN) * (running ? RUN : WALK) * Math.min(1, Math.abs(fz)) * (fz < 0 ? 0.3 : 1) * (powers.speed || 1);
+        // a dive gathers speed, a climb costs it, and it slows right down in its landing flare
+        target = riding.pace(running, WALK, RUN) * (running ? RUN : WALK) * Math.min(1, Math.abs(fz)) * (fz < 0 ? 0.3 : 1) * (powers.speed || 1) * diveBoost(tip) * (1 - 0.75 * riding.flare);
       }
-      if (fz > 0.05) {
-        const d = (fp ? 0 : 0.32) - pitch; // (0.32: the camera's usual tilt behind you is level flight)
-        const lean = THREE.MathUtils.clamp(Math.sign(d) * Math.max(0, Math.abs(d) - 0.05) * 1.5, -1, 1); // (+ looking up)
-        flyLift = lean * Math.max(0, speedNow) * 0.85;
-      }
+      if (fz > 0.05) flyLift = tip * Math.max(0, speedNow) * 0.85;
     } else if (cameraMode === 'follow' && !fp && !lockOn) {
       // Follow camera: left and right turn your body, forward and back walk the way you face,
       // and the camera swings round behind you
@@ -5242,7 +5285,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       yaw += wrapA(at + Math.PI - yaw) * Math.min(1, dt * 6);
     }
     // a heavy body: it takes a moment to get going and to stop (horses and dragons as before)
-    speedNow += (target - speedNow) * Math.min(1, dt * (riding?.riding ? 8 : target > speedNow ? (sprinting ? 2.5 : 4.5) : 7));
+    if (riding?.flying) speedNow = flightSpeed(speedNow, target, dt, riding.flare); // (a dragon has weight: it gathers and loses speed over seconds)
+    else speedNow += (target - speedNow) * Math.min(1, dt * (riding?.riding ? 8 : target > speedNow ? (sprinting ? 2.5 : 4.5) : 7));
     // the Slide key while running: you drop and slide on along the ground, slowing as you go
     if (slidePress && !slide && !feat && !climbing && !airborne && canParkour() && speedNow > WALK * 1.3 && fight.useStamina(COST.slide, t)) {
       slide = { t: 0, v: speedNow * 1.15, dx: move.x, dz: move.z }; autoWalk = false;
@@ -5458,6 +5502,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       avatar.updateMatrixWorld(true);
       const hipY = rig.legs?.[0]?.hip ? rig.legs[0].hip.getWorldPosition(v3).y - pos.y : bodyH * 0.5;
       avatar.position.y = pos.y + riding.saddle() - hipY + bodyH * 0.01;
+      tiltWithMount(riding.tilt());
       // legs down its sides and feet in the stirrups, fitted to your body (riding.js)
       avatar.updateMatrixWorld(true);
       seatRider(avatar, riding.animal());
@@ -5627,6 +5672,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     } else if (depth?.built.open) land.update(pos.x, pos.z);
     land.animate(t);
     for (const k of skyCards.values()) { k.card.group.visible = !inside && !depth && Math.hypot(pos.x - k.place.x, pos.z - k.place.z) < 1500; if (k.card.group.visible) k.card.update(t, 42); }
+    pathing.update(pos.x, pos.z, !!depth || !!inside);
     creatures.update(dt, t);
     raids?.tick(dt); townChatter(dt);
     worldBosses.tick(dt, t);
@@ -5634,6 +5680,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     ailments.update(dt, t, alive);
     tickArrows(dt);
     skillFx.update(dt);
+    richFx.tick(dt);
     rifts.tick(dt);
     breakMarch.tick(dt, t, rifts.marching());
     checkRift();
@@ -5731,6 +5778,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (airborne || snapCam || swimming || riding?.riding || powers.fly || Math.abs(pos.y - camFootY) > 1.2) camFootY = pos.y;
     else camFootY += (pos.y - camFootY) * Math.min(1, dt * 9);
     const focus = new THREE.Vector3(pos.x, camFootY + bodyH * 0.8 + (riding?.saddle() || 0) * 0.85 + (helm?.eye || 0), pos.z);
+    // flying fast on a dragon the view widens a little (up to 8 degrees), so its speed is felt
+    const fovTo = feel.fov + (riding?.flying ? THREE.MathUtils.clamp((speedNow - 40) / 80, 0, 1) * 8 : 0);
+    if (camera.fov !== fovTo) { camera.fov = Math.abs(fovTo - camera.fov) < 0.05 ? fovTo : camera.fov + (fovTo - camera.fov) * Math.min(1, dt * 2); camera.updateProjectionMatrix(); }
     // locked on: the camera rises a little (and below, looks half way to the foe), so the foe is seen over you
     lockView += ((lockOn && !eyes ? 1 : 0) - lockView) * Math.min(1, dt * 5);
     if (lockView > 0.01) focus.y += bodyH * 0.35 * lockView;
@@ -5847,7 +5897,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       }
     }
     const castleOpen = mayEnterCastle(castleAccess);
-    for (const s of sites) s.built?.update?.(t, pos, blockedAt, castleOpen);
+    for (const s of sites) s.built?.update?.(t, pos, blockedAt, castleOpen, pathing.steer);
     // a Ceremony: the townsfolk gather round the shrine while you stand there for yours, and while
     // a new card (yours or anyone's) is fresh in the sky over it
     if (t - gatherAt > 1) {
@@ -5888,6 +5938,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (t - waterAt > 0.5) { waterAt = t; waterY = waterNear(camera.position.x, camera.position.z); }
     setLook(camera, skyLook.copy(hemi.color).multiplyScalar(hemi.intensity), sunLook.copy(sun.color).multiplyScalar(sun.intensity), waterY, quality.look, t);
     renderer.render(scene, camera);
+    richFx.draw();
     if (outdoors && !underNow && sunDir.y > 0) sunRays.draw(camera, sunDir, daylight * (0.55 + 0.45 * warm) * THREE.MathUtils.smoothstep(sunDir.y, 0, 0.1) * (1 - Math.max(air.cloud, air.murk)));
     fight.shakeOff(camera);
     restoreTags();
@@ -6016,7 +6067,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       if (!p.pieces?.length || !Number.isFinite(p.flat)) continue;
       for (const q of p.pieces) {
         if ((q.t !== 'foundation' && q.t !== 'floor') || (q.u && q.u > now)) continue;
-        const k = `${q.x},${q.z}`;
+        const k = topsKey(q.x, q.z);
         if (!solidTops.has(k)) solidTops.set(k, []);
         solidTops.get(k).push(storeyY(p.flat, q.l));
       }
@@ -6478,13 +6529,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     debugBeastClose(d = 25, air = 10) { const m = creatures.list.find((q) => q.kind.beast && !q.dead); if (!m) return null; m.x = pos.x + d; m.z = pos.z; m.air = air; m.heading = -Math.PI / 2; if (m.kind.beast.shape !== 'spirit') { m.mode = 'dive'; m.angry = true; } return true; },
     debugBeastMode(mode) { const m = creatures.list.find((q) => q.kind.beast && !q.dead); if (!m) return null; m.mode = mode; m.modeT = 0; m.angry = true; return true; },
     debugInteract() { interact(); },
-    debugRide() { return { mount: riding?.mount(), flying: !!riding?.flying, landing: !!riding?.landing, flyer: !!riding?.flyer(), breathing, y: pos.y, ground: groundAt(pos.x, pos.z) }; },
+    debugRide() { return { mount: riding?.mount(), flying: !!riding?.flying, landing: !!riding?.landing, flare: riding?.flare || 0, tilt: riding?.tilt() || null, fov: camera.fov, flyer: !!riding?.flyer(), breathing, y: pos.y, ground: groundAt(pos.x, pos.z) }; },
     debugHitBeast(dmg) { const m = creatures.list.find((q) => q.kind.beast && !q.dead); if (!m) return null; const r = creatures.hit(m, dmg, 'slash'); finishHit(m, r); return r ? { exp: r.exp, drops: r.drops } : { hp: m.hp }; },
     debugDragon: () => ({ c: riding?.companion(), sic: sicOn ? sicOn.kind.name : null, foe: lastFoe ? lastFoe.m.kind.name : null, mine: myFoe ? myFoe.m.kind.name : null, grudges: game?.character.grudges || null, cd: dragonCd, mountCd, packCd: { ...packCd }, pals: riding?.pals() || [] }),
     // for testing: hit the nearest monster as if with your own blow (your mount and companions join in)
     debugStrike() { const m = creatures.list.filter((q) => !q.dead && q.hp > 0 && !q.farm).sort((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) - Math.hypot(b.x - pos.x, b.z - pos.z))[0]; if (!m) return null; finishHit(m, creatures.hit(m, 1, 'slash'), { unarmed: true }); return { name: m.kind.name, hp: m.hp, x: m.x, z: m.z }; },
     // for testing pets: the creatures themselves, the fallen pet's countdown, and setting your pet on a foe
     debugCreatures: () => creatures,
+    debugPathing: () => pathing,
     debugPet: (foe) => { if (foe) sicOn = foe; return { down: petDown && { ...petDown }, sic: sicOn ? sicOn.kind.name : null }; },
     debugSpawnAnimal(id, dx = 0, dz = 6) { return creatures.spawnAt(`a_${id}`, 1, pos.x + dx, pos.z + dz, { keep: true }); },
     debugSpawnSea(id, dx = 0, dz = 12, level = 20, extra = {}) { const m = creatures.spawnAt(`s_${id}`, level, pos.x + dx, pos.z + dz, extra); return m && { hp: m.maxHp, atk: m.atk, y: m.y }; },
@@ -6503,12 +6555,21 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     // (tests: how long one picture of the view takes to draw, and what it took; `farToo` draws the
     // far shadow again each time too, to see what that costs)
     debugRender(n = 5, farToo = false) { const gl = renderer.getContext(); renderer.render(scene, camera); gl.finish(); const t0 = performance.now(); for (let i = 0; i < n; i++) { if (farToo) farSun.shadow.needsUpdate = true; renderer.render(scene, camera); } gl.finish(); return { ms: (performance.now() - t0) / n, calls: renderer.info.render.calls, triangles: renderer.info.render.triangles, programs: renderer.info.programs.length }; },
+    // (tests) the rich effects (efkfx.js): whether they're up, and a skill's look or a storm bolt played here
+    debugRichFx: () => ({ ready: richFx.ready, on: richFx.on, playing: richFx.playing }),
+    debugRich: () => richFx,
+    debugCamPos: () => { const d = new THREE.Vector3(); camera.getWorldDirection(d); return [...camera.position.toArray(), ...d.toArray()]; },
+    debugSkillFx(sk, at = {}) { skillFx.play(sk, { p: pos.clone(), h: bodyH, heading, ...at }); },
+    debugSpellFx(element, to) { skillFx.spell(element, new THREE.Vector3(pos.x, pos.y + bodyH * 0.6, pos.z), new THREE.Vector3(to.x, to.y, to.z)); },
+    debugSparks(kind, n, at) { fight.sparks(at.x, at.y, at.z, kind, n); },
+    debugStrike(x, z) { weatherFx.strike(x, heightAt(x, z), z); },
     // a foe beside you, angry (tests); and how your guard and flinch stand
     debugSpawnFoe(kind = 'goblin', level = 5, dx = 0, dz = 2.2) { const m = creatures.spawnAt(kind, level, pos.x + dx, pos.z + dz, { angry: true, keep: true }); return m && { hp: m.hp, atk: m.atk }; },
     debugGuard(up, since = 1, kind = null) { guardUp = up; guardFrom = clock.elapsedTime - since; parryOk = true; guardWith = kind || guardKind(game.worn(), sheathed); },
     debugHitMe() { const m = creatures.list.filter((q) => !q.dead && q.angry).sort((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) - Math.hypot(b.x - pos.x, b.z - pos.z))[0]; if (m) creatures.debugHitPlayer(m); return !!m; },
     debugFoeStrike() { const m = creatures.list.filter((q) => !q.dead && q.angry).sort((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) - Math.hypot(b.x - pos.x, b.z - pos.z))[0]; if (m) creatures.debugBlow(m); return !!m; },
     debugFight: () => ({ held: held('guard'), can: canGuard(), win: !!windowOpen?.(), stopped: [...stoppedFor], keys: [...keys], dead, child: !!game?.character.child, guardUp, guardWith, parryOk, flinchT, stamina: fight.stamina, hp: game?.character.hp, heading, foes: creatures.list.filter((m) => !m.dead && m.angry).map((m) => ({ k: m.kindId, d: Math.hypot(m.x - pos.x, m.z - pos.z), stun: m.stun || 0, flinch: !!m.flinch, blow: !!m.blow })) }),
+    debugWall(x0, z0, x1, z1, r = 0.5) { const list = []; const n = Math.ceil(Math.hypot(x1 - x0, z1 - z0) / r); for (let i = 0; i <= n; i++) list.push({ x: x0 + (x1 - x0) * i / n, z: z0 + (z1 - z0) * i / n, r, kind: "wall" }); colliders.add(list); return list.length; },
     debugSolids: (r = 10) => colliders.near(pos.x, pos.z, r).map((e) => ({ x: e.x, z: e.z, y: e.y, r: e.r, h: e.height, kind: e.kind, step: !!e.step, cam: !!e.camOnly })),
     debugMoves: () => ({ stamina: Math.round(fight.stamina), sprinting, climbing, slipping, feat: feat?.kind || null, slide: !!slide, lean: Math.round(lean * 100) / 100, speed: Math.round(speedNow * 10) / 10, prompt: promptWas }),
     debugTeleport(x, z) { pos.set(x, groundAt(x, z, 1e4), z); snapCam = true; updateSites(x, z); husbandry.updateFarms(x, z); land.update(x, z, Infinity); },
@@ -6653,6 +6714,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         try { renderer.initTexture(t); } catch { /* only a head start */ }
         if (++done % 12 === 0) { onStep('light', done / pics.size); await frame(); }
       }
+      // the rich effects' runtime and shaders, ready behind the clouds too (never waits past `maxMs`)
+      await richFx.whenReady(Math.min(left(), 6000));
       // steady: draw until 20 frames in a row come quickly (or the time runs out). A slow computer
       // that never gets there still goes in, just after the wait.
       onStep('steady', 0);
@@ -6781,7 +6844,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     setMouseMode(mode) { freeMouse = mode === 'free'; if (freeMouse && locked()) { letGo = true; document.exitPointerLock(); } },
     setGraphics(choice) { applyQuality(pickQuality(choice)); return quality.key; },
     get graphics() { return quality.key; },
-    debug: { scene, renderer, camera, weatherFx, colliders, get hazards() { return hazards; }, get felling() { return felling; } }, // (tests: what is drawn, and how much)
+    debug: { scene, renderer, camera, weatherFx, colliders, get hazards() { return hazards; }, get felling() { return felling; }, get physics() { return physics; } }, // (tests: what is drawn, and how much)
     get weather() { return weather; },
     setSound(on) { weatherSound.turn(on === 'on' || on === true); },
     // an admin calls the weather where they stand (a tornado sets off ahead of you, to cross your path)
@@ -6809,12 +6872,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       creatures.clear();
       others.clear();
       skillFx.clear();
+      richFx.dispose();
       land.dispose();
       sky.dispose();
       sunRays.dispose();
       weatherFx.dispose();
       hazards?.dispose();
       felling?.dispose();
+      physics?.dispose();
       weatherSound.dispose();
       stillAir();
       floatLayer.remove();

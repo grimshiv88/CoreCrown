@@ -105,7 +105,7 @@ function funnelMaterial() {
   });
 }
 
-export function createWeatherFx({ scene, camera, heightAt, drops }) {
+export function createWeatherFx({ scene, camera, heightAt, drops, rich = null }) {
   // ---------- what is falling ----------
   const MAX = 3200;
   const geo = new THREE.InstancedBufferGeometry();
@@ -168,6 +168,7 @@ export function createWeatherFx({ scene, camera, heightAt, drops }) {
     boltLeft = 0.24;
     const bright = Math.max(0.25, 1 - d / 1100);
     flash = Math.max(flash, bright);
+    rich?.strike(x, y, z); // (where it lands: the blinding burst, arcs over the ground, sparks and smoke)
     return bright;
   }
   function warnAt(x, y, z, secs) { ring.position.set(x, y + 0.08, z); ring.visible = true; ringLeft = secs; }

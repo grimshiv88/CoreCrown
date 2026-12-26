@@ -172,7 +172,7 @@ function* bake(parts, withUv) {
       if (N) {
         const a = N.getX(v), b = N.getY(v), c = N.getZ(v);
         const nx = n3[0] * a + n3[3] * b + n3[6] * c, ny = n3[1] * a + n3[4] * b + n3[7] * c, nz = n3[2] * a + n3[5] * b + n3[8] * c;
-        const l = Math.hypot(nx, ny, nz) || 1;
+        const l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; // (not Math.hypot: it makes garbage, and this runs for every corner)
         nor[o * 3] = nx / l; nor[o * 3 + 1] = ny / l; nor[o * 3 + 2] = nz / l;
       }
       if (laid) {
@@ -181,7 +181,7 @@ function* bake(parts, withUv) {
         // wall top or round a bend, and the courses of a stepped wall line up)
         const px = pos[o * 3], py = pos[o * 3 + 1], pz = pos[o * 3 + 2], nx = nor[o * 3], nz = nor[o * 3 + 2];
         if (Math.abs(nor[o * 3 + 1]) > 0.7) { uv[o * 2] = px / laid; uv[o * 2 + 1] = pz / laid; }
-        else { const l = Math.hypot(nx, nz) || 1; uv[o * 2] = (px * -nz + pz * nx) / l / laid; uv[o * 2 + 1] = py / laid; }
+        else { const l = Math.sqrt(nx * nx + nz * nz) || 1; uv[o * 2] = (px * -nz + pz * nx) / l / laid; uv[o * 2 + 1] = py / laid; }
       } else if (U) { uv[o * 2] = U.getX(v); uv[o * 2 + 1] = U.getY(v); }
       if (col && tint) { col[o * 3] = tint.r; col[o * 3 + 1] = tint.g; col[o * 3 + 2] = tint.b; }
     }

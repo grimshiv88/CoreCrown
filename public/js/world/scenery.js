@@ -5,6 +5,7 @@ import { sample, placesWithPositions, isPrepared, inClearing, surfaceAt, HOME_TO
 import { allPortals } from '../data/portals.mjs';
 import { landLevelAt } from '../data/wilds.mjs';
 import { findAt, findGeos, findMaterial, findPicked, FIND_BREAKABLE } from './islefinds.js';
+import { floraPools } from './flora.js';
 import { oakTree, pineTree, youngTree, greatTree, swampTree, glowTree, deadTree, berryBush, treeMaterials, windy, setLeafDetail, getLeafDetail, grownLite } from './trees.js';
 
 // ---------- building the models ----------
@@ -164,25 +165,18 @@ export function breakNeeds(kind) {
   return `Needs ${n.chop >= 4 ? 'a War Axe' : 'an axe'} and ${n.str} STR (or ${n.bare} STR without one)`;
 }
 const ROCK_TINT = { heart: '#86817a', peaks: '#4a4440', warrens: '#a87a52', fae: '#8a9a90', mire: '#5e5a4a', frost: '#9aa0a8', sun: '#c09a68' };
-let NEAR_TREES = 110; // metres: trees closer than this are drawn in full and cast shadows
-// The sun's shadows only fall within 45 m of you, yet every tree of every patch that reached into
-// that square was drawn into them in full, leaf by leaf: in a wood, some 900,000 triangles a frame,
-// a third of everything drawn. For the shadow pass alone (treeShadowPass, called by the world round
-// it) the close trees wear their lighter build, and only the trees within TREE_SHADE cast at all.
-const TREE_SHADE = 60;
-const shaded = new Set(); // the tree meshes that cast: userData.shadeGeo (the close ones) or userData.shade (how many of the rest)
-export function treeShadowPass(on) {
-  for (const m of shaded) {
-    const u = m.userData;
-    if (u.shadeGeo) m.geometry = on ? u.shadeGeo : u.fullGeo;
-    else if (on) { u.drawn = m.count; m.count = Math.min(m.count, u.shade); } else m.count = u.drawn ?? m.count;
-  }
-}
+let NEAR_TREES = 110; // metres: trees and rocks closer than this are drawn as they are and cast shadows
+// Each tree is drawn by its own distance from you (flora.js): every leaf within NEAR_TREES * 0.4, the
+// lighter build out to NEAR_TREES * 1.3, the plain stand-in beyond. (In the sun's shadows the trees
+// wear their lighter build: with every leaf, a wood cast some 900,000 triangles a frame.)
+const reaches = () => ({ full: NEAR_TREES * 0.4, far: NEAR_TREES * 1.3 });
+let flora = null; // (the pools that draw them, made by scenery())
 let grassDensity = 1;
 // how far full trees reach and how thick the grass is (from the graphics quality)
 export function setSceneryQuality(q) {
   NEAR_TREES = q.nearTrees; grassDensity = q.grassDensity;
   setLeafDetail(q.nearTrees <= 60 ? 0.45 : q.nearTrees <= 110 ? 0.75 : 1); // (fewer, bigger leaves on low graphics)
+  flora?.reach(reaches());
 }
 // In the deep wilds, where the monsters are big, the trees are too: from about level 15 they grow
 // with the land's level, up to 2.8 times the size out where the strongest live. From TALL_FROM on,
@@ -285,6 +279,7 @@ export function scenery() {
   const dummy = new THREE.Object3D();
   const tint = new THREE.Color();
   const s = {};
+  flora = floraPools();
 
   // `isBroken(key)` says whether something here was already broken, so it stays gone
   // (built a few rows at a time: a generator, see forTileSteps; forTile builds it all at once)
@@ -337,12 +332,12 @@ export function scenery() {
     yield;
     const group = new THREE.Group();
     const meshes = [];
-    const pairs = []; // the meshes of each kind in each quarter
-    // each kind is drawn per quarter of the tile, so the full-detail trees reach only so far
+    const links = []; // each mesh as drawn by its pool (flora.js)
+    // (each kind in each quarter of the tile keeps its own list: felling and levelled land find a
+    // tree by its mesh and place in it)
     for (const [spot, list] of Object.entries(spots)) {
-      const [shaped, q] = spot.split('|');
+      const [shaped] = spot.split('|');
       const kind = shaped.split('#')[0], tall = shaped.endsWith('t');
-      const box = { x0: cx * size + (q & 1) * size / 2, z0: cz * size + (q >> 1) * size / 2, s: size / 2 };
       const mesh = new THREE.InstancedMesh(geos[kind] || treeGeos(tall)[shaped], mats[kind] || plain, list.length);
       list.forEach((p, i) => {
         const sc = kind === 'rock' ? 0.3 + rand() * rand() * 3 : (0.7 + rand() * 0.6) * (1 + (p.big || 0) * (kind === 'great' ? 0.6 : 1.8));
@@ -396,103 +391,28 @@ export function scenery() {
           p.ents = [entry];
         }
       });
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      if (TREES.has(kind)) mesh.customDepthMaterial = (kind === 'glow' ? glowTreeMat : tree).depth; // (shadows of the leaves, not of squares, swaying with them)
-      mesh.computeBoundingSphere();
+      // (never drawn itself: its pool draws it, each tree by its distance, see flora.js)
+      mesh.visible = false;
       group.add(mesh);
       meshes.push(mesh);
-      // the stand-in shares the trees' places and colours, so a broken tree is gone from both
-      // a tree kind is drawn by two more meshes that share out its trees by distance: the ones close
-      // by in full, the rest in the lighter build (`mesh` keeps every tree's place, so felling one works)
-      let hi = null, mid = null;
-      if (TREES.has(kind)) {
-        mesh.visible = false;
-        const copy = (geo) => {
-          const m = new THREE.InstancedMesh(geo, mats[kind], list.length);
-          m.count = 0;
-          m.boundingSphere = mesh.boundingSphere;
-          m.receiveShadow = true;
-          m.customDepthMaterial = mesh.customDepthMaterial;
-          m.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3);
-          m.visible = false;
-          group.add(m);
-          meshes.push(m);
-          return m;
-        };
-        hi = copy(treeGeos(tall)[shaped]);
-        mid = copy(midGeos(tall)[shaped]);
-        hi.userData.fullGeo = hi.geometry; hi.userData.shadeGeo = mid.geometry;
-        mid.userData.shade = 0;
-        shaded.add(hi); shaded.add(mid);
-      }
-      const lo = low[kind] && new THREE.InstancedMesh((tall && low[`${kind}t`]) || low[kind], mats[kind] || plain, list.length);
-      if (lo) {
-        lo.instanceMatrix = mesh.instanceMatrix;
-        lo.instanceColor = mesh.instanceColor;
-        lo.boundingSphere = mesh.boundingSphere;
-        lo.visible = false;
-        group.add(lo);
-        meshes.push(lo);
-      }
-      pairs.push({ mesh, hi, mid, lo, box, list, at: null });
-    }
-    // put each tree within `full` metres of (x, z) into the full mesh and the rest into the lighter one
-    function shareOut(P, x, z, full) {
-      const src = P.mesh.instanceMatrix.array, col = P.mesh.instanceColor.array;
-      let nh = 0, nm = 0;
-      const put = (m, j, i) => {
-        m.instanceMatrix.array.set(src.subarray(i * 16, i * 16 + 16), j * 16);
-        m.instanceColor.array.set(col.subarray(i * 3, i * 3 + 3), j * 3);
-      };
-      // (in the lighter mesh, the trees near enough to cast a shadow come first: see treeShadowPass)
-      const beyond = [];
-      P.list.forEach((p, i) => {
-        const d2 = (p.x - x) ** 2 + (p.z - z) ** 2;
-        if (d2 < full * full) put(P.hi, nh++, i);
-        else if (d2 < TREE_SHADE * TREE_SHADE) put(P.mid, nm++, i);
-        else beyond.push(i);
-      });
-      P.mid.userData.shade = nm;
-      for (const i of beyond) put(P.mid, nm++, i);
-      for (const [m, n] of [[P.hi, nh], [P.mid, nm]]) { m.count = n; m.visible = n > 0; m.castShadow = m === P.hi || P.mid.userData.shade > 0; m.instanceMatrix.needsUpdate = true; m.instanceColor.needsUpdate = true; }
-      P.at = { x, z, full, v: P.mesh.instanceMatrix.version };
+      const spec = { key: mesh.geometry.uuid, geo: mesh.geometry, mat: mats[kind] || plain, lo: (tall && low[`${kind}t`]) || low[kind] || null, ...reaches() };
+      if (TREES.has(kind)) Object.assign(spec, { mid: midGeos(tall)[shaped], depth: (kind === 'glow' ? glowTreeMat : tree).depth }); // (shadows of the leaves, not of squares, swaying with them)
+      links.push(Object.assign(flora.show(mesh, spec), { list }));
     }
     return {
       group, solid,
-      // trees near (x, z) show every leaf, a little further the lighter build, and far off the plain
-      // stand-ins; all but the stand-ins cast shadows
-      view(x, z) {
-        const full = NEAR_TREES * 0.4;
-        for (const P of pairs) {
-          const b = P.box;
-          const dx = Math.max(b.x0 - x, 0, x - b.x0 - b.s), dz = Math.max(b.z0 - z, 0, z - b.z0 - b.s);
-          const near = dx * dx + dz * dz < NEAR_TREES * NEAR_TREES;
-          if (!P.hi) {
-            if (P.mesh.castShadow === near && (!P.lo || P.lo.visible !== near)) continue;
-            P.mesh.castShadow = near;
-            if (P.lo) { P.mesh.visible = near; P.lo.visible = !near; }
-            continue;
-          }
-          if (near || !P.lo) {
-            const f = near ? full : 0, a = P.at;
-            if (!a || a.full !== f || a.v !== P.mesh.instanceMatrix.version || (f && (a.x - x) ** 2 + (a.z - z) ** 2 > 16)) shareOut(P, x, z, f);
-            if (P.lo) P.lo.visible = false;
-          } else if (P.at) {
-            P.at = null;
-            P.hi.visible = P.mid.visible = false;
-            P.lo.visible = true;
-          } else P.lo.visible = true;
-        }
+      // once a frame: copy what felling, fire or levelled land changed to what is drawn
+      sync() {
+        for (const l of links) flora.sync(l);
       },
       // the ground changed inside `box` (a plot was cleared or levelled): what stands on cleared land
       // goes, and the rest there moves up or down onto the new ground. Returns the blockers taken away.
       refresh(box) {
         const gone = [];
-        for (const P of pairs) {
-          const a = P.mesh.instanceMatrix.array;
+        for (const { src: mesh, list } of links) {
+          const a = mesh.instanceMatrix.array;
           let moved = false;
-          P.list.forEach((p, i) => {
+          list.forEach((p, i) => {
             if (p.x < box.x0 || p.x > box.x1 || p.z < box.z0 || p.z > box.z1 || p.gone) return;
             moved = true;
             if (isPrepared(p.x, p.z)) {
@@ -507,11 +427,11 @@ export function scenery() {
             a[i * 16 + 13] += dy;
             for (const e of p.ents || []) if (e.y !== undefined) e.y += dy;
           });
-          if (moved) P.mesh.instanceMatrix.needsUpdate = true; // (the bump in its version shares it out again)
+          if (moved) mesh.instanceMatrix.needsUpdate = true; // (the bump in its version is copied to its pool by sync)
         }
         return gone;
       },
-      dispose() { for (const m of meshes) { shaded.delete(m); m.dispose(); } },
+      dispose() { for (const l of links) flora.drop(l); for (const m of meshes) m.dispose(); },
     };
   }
 
@@ -566,5 +486,5 @@ export function scenery() {
     if (moved) mesh.instanceMatrix.needsUpdate = true;
   }
 
-  return { forTile, forTileSteps, grassForTile, grassSteps, refreshGrass };
+  return { forTile, forTileSteps, grassForTile, grassSteps, refreshGrass, drawn: flora.group };
 }
