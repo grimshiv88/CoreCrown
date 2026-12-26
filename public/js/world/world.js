@@ -187,6 +187,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // tablets (or switched off: ?off=effekseer), and resting on Battery saver; skillfx.js draws its simpler shapes whenever these can't.
   const richFx = createRichFx({ renderer, camera, enabled: !isLean() && featureOn('effekseer') });
   richFx.on = quality.key !== 'low';
+  richFx.start();
   // the lamps, fires and glows near you share a few real lights (see lightpool.js)
   const glowLights = lightPool(scene, camera, quality.lights);
 
@@ -6663,6 +6664,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         try { renderer.initTexture(t); } catch { /* only a head start */ }
         if (++done % 12 === 0) { onStep('light', done / pics.size); await frame(); }
       }
+      // the rich effects' runtime and shaders, ready behind the clouds too (never waits past `maxMs`)
+      await richFx.whenReady(Math.min(left(), 6000));
       // steady: draw until 20 frames in a row come quickly (or the time runs out). A slow computer
       // that never gets there still goes in, just after the wait.
       onStep('steady', 0);
@@ -6676,9 +6679,6 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
         onStep('steady', good / need);
       }
       smooth.reset(true); // (the slow frames behind the clouds don't count against the sharpness)
-      // the rich effects load a few seconds after you are in, so they never lengthen the loading
-      // screen; until then (or the first time an effect is asked for) the simple shapes stand in
-      setTimeout(() => richFx.start(), 4000);
     },
     // build a little more of the land around you (`ms` of work); returns how many pieces are left
     catchUpLand: (ms = 12) => (depth || inside ? 0 : land.update(pos.x, pos.z, ms)),
