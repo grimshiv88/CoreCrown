@@ -1608,6 +1608,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     setOtherHidden: (o, on) => others.hide(o.id, on),
     otherPos: (id) => others.get(id),
   });
+  // the gear Scanner Mk II (world/gadgets.js) shows cloaked players too
+  addEventListener('cc-scan', (e) => { const d = e.detail; if (d?.hidden && Number.isFinite(d.x)) corePw?.scanReveal(d.x, d.z, Number(d.radius) || 30, Number(d.secs) || 8); });
   // the Tower of Ascent and its endless climb (see ascent.js)
   ascent = createAscent({
     scene, colliders, hud: canvas.parentElement, say, onEvent: (type, data) => onEvent?.(type, data),
