@@ -39,7 +39,7 @@ async function measure(root, label) {
 }
 
 // every number checked: [group, name, read(report), limit, how much worse than main fails it]
-// `worse` is [times, plus]: fails when this > main × times AND this > main + plus
+// `worse` is [times, plus]: fails when this > main × times AND this > main + plus (null: the limit only)
 function checks() {
   const list = [];
   const b = BUDGETS.browser;
@@ -48,12 +48,13 @@ function checks() {
   for (const spot of SPOTS) {
     const lim = b.spots[spot.name] || {};
     const at = (r) => r.browser?.spots.find((s) => s.spot === spot.name);
-    list.push([spot.name, 'draw calls (standing)', (r) => at(r)?.stand.drawCalls, lim.drawCalls, [1.15, 150]]);
+    list.push([spot.name, 'draw calls (standing)', (r) => at(r)?.stand.drawCalls, lim.drawCalls, [1.15, lim.drawSpread || 150]]);
     list.push([spot.name, 'thousand triangles (standing)', (r) => at(r)?.stand.kTriangles, lim.kTriangles, [1.15, 200]]);
     list.push([spot.name, 'mesh memory MB (riding)', (r) => at(r)?.ride.meshMB, lim.meshMB, [1.1, 20]]);
     list.push([spot.name, 'ms of code a frame, slowest 5% (standing)', (r) => at(r)?.stand.codeP95Ms, lim.codeP95Ms, [1.3, 4]]);
     list.push([spot.name, 'ms of code a frame, slowest 5% (riding)', (r) => at(r)?.ride.codeP95Ms, lim.rideP95Ms, [1.3, 4]]);
-    list.push([spot.name, 'hitches over 50 ms (riding 10 s)', (r) => at(r)?.ride.hitches, lim.hitches, [1, 5]]);
+    // (only the hard limit: on GitHub the same code gave 0 and 9 hitches, so a comparison with main would be noise)
+    list.push([spot.name, 'hitches over 50 ms (riding 10 s)', (r) => at(r)?.ride.hitches, lim.hitches, null]);
     list.push([spot.name, 'garbage MB a second (riding)', (r) => at(r)?.ride.garbageMBs, lim.garbageMBs, [2, 30]]);
     list.push([spot.name, 'shaders built after arriving', (r) => at(r) && at(r).lateShaders, lim.lateShaders, [1, 2]]);
   }
@@ -64,7 +65,8 @@ function checks() {
     list.push([`server ${name}`, 'tick ms (of 50)', (r) => at(r)?.tickMs, lim.tickMs, [1.3, 2]]);
     list.push([`server ${name}`, 'worst tick ms', (r) => at(r)?.worstTickMs, lim.worstTickMs, [1.5, 10]]);
     list.push([`server ${name}`, 'move seen by others, 95% within ms', (r) => at(r)?.moveSeenMs.p95, lim.moveSeenP95Ms, [1.3, 20]]);
-    list.push([`server ${name}`, 'memory MB', (r) => at(r)?.memMB, lim.memMB, [1.2, 30]]);
+    // (in use after a full clean-up: the process's total size swung 102-150 MB with the same code)
+    list.push([`server ${name}`, 'memory MB in use (after a clean-up)', (r) => at(r)?.heapMB, lim.heapMB, [1.2, 8]]);
     list.push([`server ${name}`, 'players connected', (r) => -(at(r)?.connected ?? NaN), -lim.players, [1, 0]]);
   }
   return list;
@@ -73,7 +75,8 @@ function checks() {
 function judge(head, base, accept) {
   const rows = [];
   let failed = false;
-  for (const [group, name, read, limit, [times, plus], warnOnly] of checks()) {
+  for (const [group, name, read, limit, worse, warnOnly] of checks()) {
+    const [times, plus] = worse || [];
     const now = read(head);
     if (now == null || Number.isNaN(now)) continue;
     const was = base ? read(base) : null;
@@ -81,7 +84,7 @@ function judge(head, base, accept) {
     let result = 'pass';
     const notes = [];
     if (limit != null && now > limit) { result = 'FAIL'; notes.push(`over the limit of ${show(limit)}`); }
-    if (was != null && !Number.isNaN(was) && now > was * times && now > was + plus) {
+    if (worse && was != null && !Number.isNaN(was) && now > was * times && now > was + plus) {
       notes.push(`worse than main (${show(was)})`);
       if (result === 'pass') result = accept ? 'warn' : 'FAIL';
     }
