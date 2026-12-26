@@ -1375,6 +1375,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     const folk = getOthers() || [];
     const folkOut = folk.filter((o) => !o.dead && !safeZoneAt(o.x, o.z)); // (the players a monster may go for)
     for (const m of [...list]) {
+      if (m.locked > t && !m.dead) continue; // (locked by a Core Override: held still, as it was)
       let dx = p.x - m.x, dz = p.z - m.z;
       let dist = Math.hypot(dx, dz);
       if (m.floorY != null && Math.abs(p.y - m.y) > 6) dist = 1e4; // (you are on another floor)
@@ -1646,6 +1647,9 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
   }
   function strike(m, dmg, how = 'blunt', strong = false) {
     if (m.dead || m.noHit || m.shielded?.()) return null;
+    // locked by a Core Override (data/override.mjs): the blow is held back and lands, with every
+    // other one, when the lock lets go (world.js overrideTick)
+    if (m.locked > nowT) { m.held = (m.held || 0) + dmg; m.heldHow = how; m.heldStrong ||= strong; return null; }
     // a world boss (see worldbosses.js): the blow is sent to the server, which holds its health and
     // says when it falls; here it never drops below 1
     if (m.wb) {
@@ -1725,8 +1729,15 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
 
   // every monster's tag, for laying them out on screen before each frame is drawn (nametags.js)
   const tagList = [];
-  function tags() {
+  // `hidden(m)`: true for one whose tag can't be seen now (inside a Core Override dome, seen from outside it)
+  const muted = []; // tags put out for one frame (inside a dome): back on before the next
+  function tags(hidden = null) {
     tagList.length = 0;
+    for (const sp of muted) sp.visible = true;
+    muted.length = 0;
+    for (const m of list) {
+      if (hidden && m.tag?.sprite.visible && m.locked > nowT && hidden(m)) { m.tag.sprite.visible = false; muted.push(m.tag.sprite); }
+    }
     for (const m of list) if (m.tag?.sprite.visible) tagList.push({ sprite: m.tag.sprite, icons: m.ailIcon || null, foot: m.body?.position.y ?? m.y, far: m.kind.beast ? 400 : m.boss ? 150 : 90 });
     return tagList;
   }

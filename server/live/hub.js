@@ -7,6 +7,7 @@ const N = require('../../public/js/data/livenet.mjs');
 const P = require('../../public/js/data/presence.mjs');
 const W = require('../../public/js/data/weathercall.mjs');
 const { createFights } = require('./pvp');
+const { createLocks } = require('./locks');
 
 const CELL = N.SEE_FAR; // players are filed by square, so finding who is near looks at 9 squares, not everyone
 const SLOW_CLIENT = 512 * 1024; // bytes waiting to go out: a player this far behind skips ticks until caught up
@@ -49,6 +50,9 @@ function createHub({ now = Date.now, anchors = () => false, afloat = () => true,
   };
   // fights between players out in the wild (pvp.js)
   const fights = createFights({ now, players, sendTo, onKill });
+  // Core Override (locks.js): domes, locked players, held blows, Rollback
+  const locks = createLocks({ now, players, sendTo, fights });
+  fights.useLocks(locks);
 
   // what others are told about a player when they come into view
   const card = (p) => ({ id: p.id, name: p.name, body: p.body, pet: p.pet, x: p.x, y: p.y, z: p.z, heading: p.h, speed: p.s, pose: p.pose, medal: p.id === champion });
@@ -86,6 +90,7 @@ function createHub({ now = Date.now, anchors = () => false, afloat = () => true,
     const p = players.get(id);
     if (!p) return;
     players.delete(id);
+    locks.left(p);
     if (p.placed) lastSeen.set(id, { x: p.x, y: p.y, z: p.z, place: p.place, at: now() });
     unfile(p);
     for (const q of p.seenBy) { q.sees.delete(id); sendTo(q, { t: 'out', ids: [id] }); }
@@ -97,6 +102,10 @@ function createHub({ now = Date.now, anchors = () => false, afloat = () => true,
     const to = N.cleanMove(msg);
     if (to.pose === 'sail' && !afloat(to.x, to.z)) to.pose = ''; // (no ship on dry land: a ship's speed only at sea)
     const t = now();
+    // locked by a Core Override: held where they are (their own game is held still too)
+    if (locks.isLocked(p, t)) { p.movedAt = t; return false; }
+    // nobody walks into someone else's Core Override dome (it lets nobody in until it lets go)
+    if (p.placed && locks.blocked(p, to, t)) { p.movedAt = t; sendTo(p, { t: 'fix', x: p.x, y: p.y, z: p.z, pl: p.place }); return false; }
     // coming back out of a cave or a building: no further from where they went in than they could
     // have gone in the time inside (a cave's far exit, say), unless at a portal or a town
     const backOut = p.placed && !p.staff && to.place === 'out' && p.place !== 'out' && p.out;
@@ -121,6 +130,7 @@ function createHub({ now = Date.now, anchors = () => false, afloat = () => true,
     p.placed = true;
     p.ver++;
     file(p);
+    locks.trail(p, t);
     if (placeChanged) for (const q of [...p.seenBy]) if (q.place !== p.place) unsee(q, p);
     return true;
   }
@@ -258,8 +268,10 @@ function createHub({ now = Date.now, anchors = () => false, afloat = () => true,
     ticks++;
     if (ticks % N.VIEW_EVERY === 0) for (const v of players.values()) refreshView(v);
     const n = now();
+    locks.tick(n);
     for (const v of players.values()) {
-      if (!v.sees.size || v.buffered() > SLOW_CLIENT) continue;
+      // (a locked player's screen is held still: nothing is sent until they are let go)
+      if (!v.sees.size || v.buffered() > SLOW_CLIENT || (v.lockedUntil || 0) > n) continue;
       let parts = null;
       for (const [id, sent] of v.sees) {
         const q = players.get(id);
@@ -302,6 +314,20 @@ function createHub({ now = Date.now, anchors = () => false, afloat = () => true,
     join, leave, move, relocate, setBody, act, callWeather, tick, sweep, setChampion,
     // fights between players: a blow, your HP, your numbers, and deaths told by the game's server
     hit: (p, m) => fights.hit(p, m),
+    // Core Override (locks.js): use it, and its Rollback (the server's own record says where to)
+    override: (p) => locks.override(p),
+    rollback(p) {
+      const to = locks.rollback(p);
+      if (!to) return false;
+      const t = now();
+      Object.assign(p, { x: to.x, y: to.y, z: to.z, movedAt: t, budget: 0 });
+      if (p.place === 'out') p.out = { x: p.x, z: p.z, at: t };
+      p.ver++;
+      file(p);
+      sendTo(p, { t: 'rb', ...to });
+      return true;
+    },
+    lock: (id, secs, by) => { const p = players.get(id); return !!p && locks.lock(p, secs, by); },
     reportHp: (p, hp) => fights.reportHp(p, hp),
     setFighter(id, f) { const p = players.get(id); if (p && f) fights.setFighter(p, f); },
     died(id, until) { const p = players.get(id); if (p) fights.died(p, until); },
@@ -310,7 +336,7 @@ function createHub({ now = Date.now, anchors = () => false, afloat = () => true,
     count: () => players.size,
     // everyone connected, for the admins' "Online now" list
     list: () => [...players.values()].filter((p) => p.placed).map((p) => ({ id: p.id, name: p.name, x: p.x, z: p.z, place: p.place, pose: p.pose })),
-    stats: () => ({ ...stats, players: players.size, cells: cells.size, fights: fights.stats() }),
+    stats: () => ({ ...stats, players: players.size, cells: cells.size, fights: fights.stats(), locks: locks.stats() }),
     // tell one player something without closing their connection (the owner changed their character)
     tell(id, msg) { const p = players.get(id); if (p) sendTo(p, msg); },
     // tell everyone connected (a world boss rose or fell)
