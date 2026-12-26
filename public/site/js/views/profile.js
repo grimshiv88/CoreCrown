@@ -9,6 +9,9 @@ import { RACES, CLASSES, STAT_NAMES, MAIN_STATS } from '../../../js/data/game-da
 import { moneyWords } from '../../../js/data/money.mjs';
 import { COUNTRIES, countryName } from '../../../js/data/countries.mjs';
 import { BIO_MAX, PICTURE_SIDE, PICTURE_MAX, STYLES, styleName } from '../../../js/data/profile.mjs';
+import { PRIVACY, PARTY_INVITES, SHARE_LOCATION } from '../../../js/data/social.mjs';
+import { ID_PARTS, ID_ORDER, powerName } from '../../../js/data/idcard.mjs';
+import { ITEMS } from '../../../js/data/items.mjs';
 
 const figure = (n, label) => h('div.figure', null, h('span.figure-n', null, n), h('span.figure-label', null, label));
 
@@ -102,6 +105,55 @@ function about(me, redraw) {
   return el;
 }
 
+// Your ID: who can open it, which parts it shows, and the other "who may" choices. The game's Status
+// window keeps the same settings; here they are all in one place. The server leaves hidden parts out.
+const choices = (table) => Object.entries(table).map(([k, v]) => [k, v.name]);
+export function idLines(c) {
+  if (!c) return [];
+  const w = c.weapon;
+  return [
+    ['Character', [c.name, RACES[c.race]?.name, CLASSES[c.cls]?.name].filter(Boolean).join(', ')],
+    c.level != null ? ['Level', `${number(c.level)}${c.rank ? ` · ${c.rank}` : ''}`] : null,
+    c.power ? ['Power', powerName(c.power)] : null,
+    w ? ['Weapon', `${w.nm ? `“${w.nm}”, ` : ''}${ITEMS[w.id]?.name || w.id}${w.plus ? ` +${w.plus}` : ''}${w.by ? `, made by ${w.by}` : ''}`] : null,
+    c.titles?.length ? ['Titles', c.titles.join(', ')] : null,
+    c.stats ? ['Stats', MAIN_STATS.filter((k) => c.stats[k] != null).map((k) => `${STAT_NAMES[k]} ${c.stats[k]}`).join(' · ')] : null,
+  ].filter(Boolean);
+}
+function idCard(me, redraw) {
+  const set = me.settings;
+  if (!set) return null;
+  const pick = (label, name, table) => {
+    const f = field(label, { name, options: choices(table) });
+    f.lastChild.value = set[name];
+    const note = h('p.quiet.small-note', null, table[set[name]].text);
+    f.lastChild.addEventListener('change', () => { note.textContent = table[f.lastChild.value]?.text || ''; });
+    return h('div', null, f, note);
+  };
+  const switches = h('fieldset.id-switches', null, h('legend', null, 'Show on your ID'),
+    ID_ORDER.filter((k) => k !== 'works' || me.character?.cls === 'blacksmith').map((k) => h('label.id-switch', null,
+      h('input', { type: 'checkbox', name: `shown.${k}`, checked: set.shown[k] }),
+      h('span', null, h('strong', null, ID_PARTS[k].name), h('span.quiet', null, ID_PARTS[k].text)))));
+  const seen = h('dl.id-lines', null, idLines(me.seenAs).map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v))));
+  return h('section.id-card', null,
+    h('h2', null, 'Your ID'),
+    h('p', null, 'Choose who can open your ID and what it shows. Other players see only what you leave switched on, in the game and on this website. Your character in the world still carries what it holds and wears.'),
+    form('id-form', [
+      h('div.id-picks', null, pick('Who can open your ID', 'privacy', PRIVACY), pick('Who can invite you to a party', 'partyInvites', PARTY_INVITES), pick('Who sees you on their map', 'shareLocation', SHARE_LOCATION)),
+      switches,
+    ], {
+      label: 'Save',
+      async send(body, el) {
+        const shown = Object.fromEntries(ID_ORDER.map((k) => [k, !!el.elements[`shown.${k}`]?.checked]).filter(([k]) => el.elements[`shown.${k}`]));
+        const r = await api('site/settings', { privacy: body.privacy, partyInvites: body.partyInvites, shareLocation: body.shareLocation, shown });
+        me.settings = r.settings;
+        me.seenAs = r.preview;
+        redraw();
+      },
+    }),
+    h('div.id-preview', null, h('h3', null, set.privacy === 'private' ? 'Nobody else can open your ID' : `What ${set.privacy === 'public' ? 'other players' : 'your friends'} see`), seen));
+}
+
 function achievements(me) {
   const earned = me.earned || {};
   const have = ACHIEVEMENTS.filter((a) => earned[a.id]).length;
@@ -148,6 +200,7 @@ function deleting(me) {
 const sheet = (me, stops, redraw) => [
   about(me, redraw),
   character(me.character, stops),
+  idCard(me, redraw),
   h('section.record', null, h('h2', null, 'Colosseum'),
     h('div.figures', null, figure(number(me.record.wins), 'Duels won'), figure(number(me.record.losses), 'Duels lost'), figure(number(me.record.cups), 'Championships')),
     h('p', null, h('a', { href: address('invitations') }, 'See your challenges'))),

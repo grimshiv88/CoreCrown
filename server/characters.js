@@ -531,6 +531,8 @@ async function saveProgress(accountId, p, now = Date.now()) {
     require('./admin').log({ username: 'Anti-cheat' }, held ? 'held a save' : 'watch', character.name, notes.join('; ').slice(0, 500)).catch((e) => console.error('anti-cheat log:', e));
   }
   if (held) return { error: 'Your progress didn\'t add up, so the server kept its own copy.', adminChanged: true, held: true };
+  // pieces this Blacksmith forged with their name on them, for their portfolio on the website
+  await require('./makers').noteForged(accountId, character, inventory, now).catch((e) => console.error('forge marks:', e));
   return { ok: true };
 }
 
