@@ -16,7 +16,7 @@ const QUIET_AFTER = 8; // seconds without a fight before the status card fades
 const SHOW_FOR = 4; // seconds it stays after your health or SP changes
 const LOW_HP = 1 / 3; // under this share of your health the screen's edges pulse red
 
-export function createCombatFeel({ scene, layer, feel }) {
+export function createCombatFeel({ scene, layer, feel, rich = null }) {
   // ---------- sparks ----------
   const geo = new THREE.BufferGeometry();
   const at = new Float32Array(SPARKS * 3), col = new Float32Array(SPARKS * 3);
@@ -38,6 +38,8 @@ export function createCombatFeel({ scene, layer, feel }) {
   const tint = new THREE.Color();
   // `kind`: 'blade' (hot orange sparks), 'blunt' (pale dust), 'magic' (blue)
   function sparks(x, y, z, kind = 'blade', n = 10) {
+    // the rich version when it's ready (efkfx.js): a guard's ring of steel is the big shower
+    if (rich?.hit(n >= 16 && kind === 'blade' ? 'guard' : kind, x, y, z, Math.min(1.8, 0.6 + n / 22))) return;
     tint.set({ blade: '#ffcf7a', blunt: '#e8e0cc', magic: '#8fc8ff' }[kind] || '#ffcf7a');
     if (kind !== 'blunt') burst(x, y, z, tint, Math.min(1.6, 0.5 + n / 20));
     for (let i = 0; i < n; i++) {
