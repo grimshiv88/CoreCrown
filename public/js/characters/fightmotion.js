@@ -15,6 +15,7 @@
 // is called after the walk and needs no undoing; the few joints the walk leaves alone are put
 // back here when the move ends. No new meshes or materials per body (the trail is one mesh).
 import * as THREE from 'three';
+import { poseModelFlinch } from './glbmodel.js';
 
 const L = THREE.MathUtils.lerp;
 const clamp01 = (x) => Math.max(0, Math.min(1, x));
@@ -100,6 +101,7 @@ export function flinchCurve(k) {
 export function poseFlinch(rig, k, s = 1, side = 0) {
   const a = flinchCurve(k) * Math.min(2, s);
   if (!a || !rig) return;
+  if (rig.glb) { poseModelFlinch(rig, a); return; }
   if (jointed(rig)) {
     const H = rig.H || rig.root.userData.height || 1.7;
     if (rig.spine) { rig.spine.rotation.x -= 0.2 * a; rig.spine.rotation.y += 0.18 * a * side; }

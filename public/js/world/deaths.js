@@ -156,7 +156,7 @@ function wound(m, style, scene, { strong = false, i = 0 } = {}) {
   const skip = [rig.head, ...(rig.arms || []).map((a) => a.shoulder)].filter(Boolean);
   const trunk = rig.spine || m.body;
   trunk.traverse((o) => {
-    if (!o.isMesh || o.userData.wound) return;
+    if (!o.isMesh || o.isSkinnedMesh || o.userData.wound) return; // (a body made in Blender bends: no painted wound on it)
     for (let p = o; p; p = p.parent) { if (!p.visible || skip.includes(p)) return; if (p === m.body) break; }
     meshes.push(o);
   });
