@@ -1,6 +1,9 @@
 // Friends, chat and who can see your Status. Shared by the game and the server, so both agree on
 // what a message looks like once cleaned and who may see what.
 
+import { shownOf, powerOf } from './idcard.mjs';
+import { wornTitles } from './titles.mjs';
+
 export const MAX_MESSAGE = 200;      // letters in one chat message
 export const SEND_GAP_MS = 800;      // the shortest time between two messages from one player
 export const KEEP_MESSAGES = 300;    // the general chat keeps this many
@@ -25,11 +28,19 @@ export function canSeeStatus(c, { self = false, friend = false } = {}) {
   const p = privacyOf(c);
   return self || p === 'public' || (p === 'friends' && friend);
 }
-// What others see of a Status
-export const statusSummary = (c) => ({
-  name: c.name, race: c.race, cls: c.cls, side: c.side, level: c.level || 1, rank: c.rank || null,
-  stats: c.stats || null, coins: undefined,
-});
+// What others see of a Status: only the parts of their ID the player left switched on (idcard.mjs)
+export function statusSummary(c) {
+  const on = shownOf(c);
+  const held = c.equipped?.weapon && (c.inventory || []).find((e) => e.uid === c.equipped.weapon);
+  return {
+    name: c.name, race: c.race, cls: c.cls, side: c.side,
+    level: on.level ? c.level || 1 : null, rank: on.level ? c.rank || null : null,
+    stats: on.stats ? c.stats || null : null,
+    weapon: on.weapon && held ? { id: held.id, ...(held.nm ? { nm: held.nm } : {}), ...(held.by ? { by: held.by } : {}), ...(held.plus ? { plus: held.plus } : {}) } : null,
+    power: on.power ? powerOf(c) : null,
+    titles: on.titles ? wornTitles(c).map((t) => t.name) : [],
+  };
+}
 
 // ---------- the bad-word filter ----------
 // The words (in many languages) are in data/badwords.mjs. Each word of a message is read a few ways

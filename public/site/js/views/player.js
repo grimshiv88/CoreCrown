@@ -3,7 +3,7 @@ import { h, fill, number } from '../dom.js';
 import { api } from '../api.js';
 import { accountPage } from './gate.js';
 import { address } from '../app.js';
-import { face, aboutLine, portrait } from './profile.js';
+import { face, aboutLine, portrait, idLines } from './profile.js';
 import { RACES, CLASSES } from '../../../js/data/game-data.mjs';
 
 export default function player(at) {
@@ -24,7 +24,8 @@ export default function player(at) {
         c ? h('section.sheet.with-figure', null, portrait(c.looks, stops, `${c.name}, their character`),
           h('div', null, h('div.sheet-head', null,
             h('div', null, h('h2', null, c.name), h('p.sheet-what', null, [RACES[c.race]?.name, CLASSES[c.cls]?.name].filter(Boolean).join(', '))),
-            h('div.sheet-level', null, h('span.figure-n', null, number(c.level)), h('span.figure-label', null, c.rank)))))
+            c.level != null ? h('div.sheet-level', null, h('span.figure-n', null, number(c.level)), h('span.figure-label', null, c.rank)) : null),
+            h('dl.id-lines', null, idLines(c).slice(1).map(([k, v]) => h('div', null, h('dt', null, k), h('dd', null, v))))))
           : h('p.quiet', null, 'They have no character right now.'));
     }).catch((e) => { if (!gone) fill(el, h('p', { role: 'alert' }, e.message), h('p', null, h('a', { href: address('activity') }, 'Back to Activity'))); });
     return { el, leave() { gone = true; for (const stop of stops.splice(0)) stop(); } };

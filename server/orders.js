@@ -10,6 +10,7 @@ const db = require('./db');
 const characters = require('./characters');
 const B = require('./offers');
 const T = require('../public/js/data/trade.mjs');
+const makers = require('./makers');
 const O = require('../public/js/data/orders.mjs');
 const { ITEMS, bagSlotsOf } = require('../public/js/data/items.mjs');
 
@@ -29,10 +30,11 @@ async function sweep(now) {
   for (const { id } of late) await close(id, 'lapsed', now);
 }
 // call an open order off and give the pay back to the asker
-function close(id, state, now, only = null) {
+// (`only`: the asker calling it off; `smith`: the one smith it was meant for turning it down)
+function close(id, state, now, only = null, smith = null) {
   return db.tx(async (t) => {
     const o = await t.get("SELECT * FROM orders WHERE id = ? AND state = 'open' FOR UPDATE", id);
-    if (!o || (only && o.from_id !== only)) return { error: 'That order is no longer open.' };
+    if (!o || (only && o.from_id !== only) || (smith && o.to_id !== smith)) return { error: 'That order is no longer open.' };
     const c = await B.locked(t, o.from_id);
     if (c) { B.put(c, [], Number(o.pay)); await B.keep(t, o.from_id, c); }
     await t.run('UPDATE orders SET state = ?, done_at = ? WHERE id = ?', state, now, id);
@@ -42,14 +44,15 @@ function close(id, state, now, only = null) {
 
 const shown = (r, me, c) => ({
   id: r.id, mine: r.from_id === me, from: r.from_name, maker: r.maker, item: r.item, n: r.n, pay: Number(r.pay), state: r.state,
-  by: r.filled_by, at: Number(r.at), until: Number(r.until_at), doneAt: Number(r.done_at), have: c ? has(c, r.item, r.n) : false,
+  by: r.filled_by, to: r.to_name || null, forMe: !!me && r.to_id === me, at: Number(r.at), until: Number(r.until_at), doneAt: Number(r.done_at), have: c ? has(c, r.item, r.n) : false,
 });
 async function list(acc, now = Date.now()) {
   await sweep(now);
   const c = await characters.load(acc.id);
   if (!c) return { error: 'Your account has no character yet.' };
   const mine = await db.all("SELECT * FROM orders WHERE from_id = ? AND (state = 'open' OR done_at > ?) ORDER BY id DESC LIMIT 30", acc.id, now - O.KEEP_MS);
-  const board = O.MAKERS[c.cls] ? await db.all("SELECT * FROM orders WHERE state = 'open' AND maker = ? AND from_id != ? ORDER BY pay DESC LIMIT 40", c.cls, acc.id) : [];
+  // (an order meant for one smith shows only to that smith, first)
+  const board = O.MAKERS[c.cls] ? await db.all("SELECT * FROM orders WHERE state = 'open' AND maker = ? AND from_id != ? AND (to_id IS NULL OR to_id = ?) ORDER BY (to_id IS NOT NULL) DESC, pay DESC LIMIT 40", c.cls, acc.id, acc.id) : [];
   const day = O.dayOf(now);
   const done = new Set((await db.all('SELECT slot FROM town_orders_done WHERE account_id = ? AND day = ?', acc.id, day)).map((r) => r.slot));
   return {
@@ -60,13 +63,20 @@ async function list(acc, now = Date.now()) {
   };
 }
 
-// body: { item, n, pay }
+// body: { item, n, pay } or, for one smith at their own price, { item, smith: their name }
 async function place(acc, body, now) {
   const item = String(body.item || '');
   const maker = O.makerOf(item);
   const n = O.isGear(item) ? 1 : Number(body.n);
-  const pay = Number(body.pay);
   if (!maker) return { error: 'That can\'t be ordered.' };
+  let to = null;
+  if (body.smith) {
+    to = await makers.priceFor(body.smith, item);
+    if (to.error) return to;
+    if (to.accountId === acc.id) return { error: 'You can\'t order from yourself.' };
+    if (to.cls !== maker) return { error: 'That smith doesn\'t make this.' };
+  }
+  const pay = to ? to.price : Number(body.pay);
   if (!Number.isInteger(n) || n < 1 || n > O.MAX_FOOD) return { error: `Ask for 1 to ${O.MAX_FOOD}.` };
   if (!Number.isInteger(pay) || pay < 1 || pay > T.MAX_COINS) return { error: 'Say what you will pay.' };
   if (await B.inWorld(acc.id, now)) return { error: B.IN_WORLD };
@@ -78,7 +88,7 @@ async function place(acc, body, now) {
     if (open.n >= O.MAX_OPEN) return { error: `You have ${O.MAX_OPEN} orders waiting already. Call one off first.` };
     c.coins -= pay;
     await B.keep(t, acc.id, c);
-    await t.run('INSERT INTO orders (from_id, from_name, maker, item, n, pay, at, until_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)', acc.id, acc.username, maker, item, n, pay, now, now + O.ORDER_MS);
+    await t.run('INSERT INTO orders (from_id, from_name, maker, item, n, pay, at, until_at, to_id, to_name) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)', acc.id, acc.username, maker, item, n, pay, now, now + O.ORDER_MS, to?.accountId ?? null, to?.name ?? null);
     return { ok: true };
   });
 }
@@ -89,6 +99,7 @@ async function fill(acc, body, now) {
   return db.tx(async (t) => {
     const o = await t.get("SELECT * FROM orders WHERE id = ? AND state = 'open' AND until_at > ? AND from_id != ? FOR UPDATE", Number(body.id), now, acc.id);
     if (!o) return { error: 'That order is no longer open.' };
+    if (o.to_id && o.to_id !== acc.id) return { error: `This order is for ${o.to_name} only.` };
     const chars = {};
     for (const who of [o.from_id, acc.id].sort((a, b) => a - b)) chars[who] = await B.locked(t, who);
     const me = chars[acc.id], asker = chars[o.from_id];
@@ -127,18 +138,19 @@ async function fillTown(acc, body, now) {
   });
 }
 
-// body: { action: 'place' | 'fill' | 'town' | 'cancel', ... }
+// body: { action: 'place' | 'fill' | 'town' | 'cancel' | 'decline', ... }
 async function act(acc, body = {}, now = Date.now()) {
   const r = body.action === 'place' ? await place(acc, body, now)
     : body.action === 'fill' ? await fill(acc, body, now)
       : body.action === 'town' ? await fillTown(acc, body, now)
         : body.action === 'cancel' ? await close(Number(body.id), 'cancelled', now, acc.id)
+          : body.action === 'decline' ? await close(Number(body.id), 'declined', now, null, acc.id)
           : { error: 'Do what?' };
   return r.error ? r : { ...(await list(acc, now)), earned: r.earned };
 }
 // how many open orders this account's class could fill (for the count on the Activity tab)
 async function waiting(acc, cls, now = Date.now()) {
-  return O.MAKERS[cls] ? (await db.get("SELECT COUNT(*)::int AS n FROM orders WHERE state = 'open' AND maker = ? AND from_id != ? AND until_at > ?", cls, acc.id, now)).n : 0;
+  return O.MAKERS[cls] ? (await db.get("SELECT COUNT(*)::int AS n FROM orders WHERE state = 'open' AND maker = ? AND from_id != ? AND until_at > ? AND (to_id IS NULL OR to_id = ?)", cls, acc.id, now, acc.id)).n : 0;
 }
 
 module.exports = { list, act, waiting };

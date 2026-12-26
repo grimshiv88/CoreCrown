@@ -8,7 +8,7 @@ import { itemModel, lightStudio } from '../../js/characters/icons.js';
 
 let renderer = null, scene = null, camera = null, holder = null, current = null;
 const still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-const view = { yaw: 0.6, pitch: 0.12, dist: 3, idleAt: 0, turning: false, running: false, shown: false, box: null };
+const view = { yaw: 0.6, pitch: 0.12, dist: 3, zoom: 1, idleAt: 0, turning: false, running: false, shown: false, box: null };
 
 function setup() {
   renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -35,6 +35,20 @@ function setup() {
     wake();
   });
   const up = () => { drag = null; view.turning = false; view.idleAt = performance.now(); };
+  // the wheel, or two fingers pinching, brings it closer to look at the detail
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); view.zoom = Math.max(0.35, Math.min(1.6, view.zoom * Math.exp(e.deltaY * 0.0012))); view.idleAt = performance.now(); wake(); }, { passive: false });
+  const touches = new Map();
+  let pinch = null;
+  cv.addEventListener('pointerdown', (e) => { touches.set(e.pointerId, e); if (touches.size === 2) { const [a, b] = [...touches.values()]; pinch = { d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), zoom: view.zoom }; drag = null; } });
+  cv.addEventListener('pointermove', (e) => {
+    if (!touches.has(e.pointerId)) return;
+    touches.set(e.pointerId, e);
+    if (pinch && touches.size === 2) { const [a, b] = [...touches.values()]; view.zoom = Math.max(0.35, Math.min(1.6, pinch.zoom * pinch.d / Math.max(10, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)))); wake(); }
+  });
+  const lift = (e) => { touches.delete(e.pointerId); if (touches.size < 2) pinch = null; };
+  cv.addEventListener('pointerup', lift);
+  cv.addEventListener('pointercancel', lift);
+  cv.addEventListener('dblclick', () => { view.zoom = 1; view.yaw = 0.6; view.pitch = 0.12; wake(); });
   cv.addEventListener('pointerup', up);
   cv.addEventListener('pointercancel', up);
   cv.addEventListener('keydown', (e) => {
@@ -48,12 +62,36 @@ function setup() {
   new IntersectionObserver((list) => { view.shown = list.some((q) => q.isIntersecting); if (view.shown) wake(); }).observe(cv);
 }
 
+// Items remade in Blender (public/models/items/<id>.glb, listed in index.json): the detailed model
+// takes the place of the game's own once it has come in. Fetched only when an item page opens.
+let blenderList = null;
+const blenderIds = () => (blenderList ||= fetch('../models/items/index.json').then((r) => (r.ok ? r.json() : [])).then((a) => new Set(Array.isArray(a) ? a : [])).catch(() => new Set()));
+let gltf = null;
+async function blenderModel(id) {
+  gltf ||= Promise.all([import('../../vendor/three-addons/loaders/GLTFLoader.js'), import('../../vendor/three-addons/libs/meshopt_decoder.module.js')])
+    .then(([{ GLTFLoader }, { MeshoptDecoder }]) => { const l = new GLTFLoader(); l.setMeshoptDecoder(MeshoptDecoder); return l; });
+  const loader = await gltf;
+  return (await loader.loadAsync(`../models/items/${encodeURIComponent(id)}.glb`)).scene;
+}
+function dispose(o) { o.traverse((q) => { q.geometry?.dispose(); }); }
+
 function place(id, plus) {
-  for (const o of holder.children) { holder.remove(o); o.traverse((q) => q.geometry?.dispose()); }
+  for (const o of [...holder.children]) { holder.remove(o); dispose(o); }
   const obj = itemModel(id, plus);
   if (!obj) return false;
   obj.rotation.set(0, 0, 0); // (upright on the turntable, not leaning as in the bag's pictures)
   delete obj.userData.focus;
+  fit(obj);
+  // the Blender model, where there is one, comes in after (plus-upgraded looks stay the game's own)
+  if (!plus) blenderIds().then((ids) => (ids.has(id) ? blenderModel(id) : null)).then((m) => {
+    if (!m || current !== id) return;
+    for (const o of [...holder.children]) { holder.remove(o); dispose(o); }
+    fit(m, true);
+    wake();
+  }).catch(() => {});
+  return true;
+}
+function fit(obj, keepView = false) {
   holder.add(obj);
   holder.position.set(0, 0, 0);
   holder.updateMatrixWorld(true);
@@ -64,8 +102,7 @@ function place(id, plus) {
   const across = Math.hypot(size.x, size.z), tall = size.y;
   const fit = (s) => s / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
   view.dist = Math.max(fit(tall) * 1.12, fit(across) * 1.25, 0.4) + across / 2;
-  view.yaw = 0.6; view.pitch = 0.12; view.idleAt = performance.now();
-  return true;
+  if (!keepView) { view.yaw = 0.6; view.pitch = 0.12; view.zoom = 1; view.idleAt = performance.now(); }
 }
 
 function frame(t) {
@@ -79,7 +116,8 @@ function frame(t) {
   // turning by itself once left alone for a moment
   const idle = !view.turning && t - view.idleAt > 2500;
   if (idle && !still) view.yaw += 0.006;
-  camera.position.set(Math.sin(view.yaw) * Math.cos(view.pitch) * view.dist, Math.sin(view.pitch) * view.dist, Math.cos(view.yaw) * Math.cos(view.pitch) * view.dist);
+  const d = view.dist * view.zoom;
+  camera.position.set(Math.sin(view.yaw) * Math.cos(view.pitch) * d, Math.sin(view.pitch) * d, Math.cos(view.yaw) * Math.cos(view.pitch) * d);
   camera.lookAt(0, 0, 0);
   renderer.render(scene, camera);
   // (with nothing moving, it stops drawing until you touch it)
@@ -94,18 +132,18 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) wake
 export function itemViewer(id, name, plus = 0) {
   try {
     if (!renderer) setup();
+    current = id;
     if (!place(id, plus)) return null;
   } catch {
     return null;
   }
-  current = id;
   const box = document.createElement('figure');
   box.className = 'viewer';
   renderer.domElement.setAttribute('aria-label', `${name}, a 3D model. Drag, or use the arrow keys, to turn it.`);
   box.append(renderer.domElement);
   const hint = document.createElement('figcaption');
   hint.className = 'viewer-hint';
-  hint.textContent = 'Drag to turn it all the way round';
+  hint.textContent = 'Drag to turn · scroll or pinch to zoom';
   box.append(hint);
   view.shown = true;
   wake();

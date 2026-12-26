@@ -4,6 +4,8 @@
 import * as api from './api.js';
 import { cleanText, MAX_MESSAGE } from './data/social.mjs';
 import { RACES, CLASSES } from './data/game-data.mjs';
+import { ITEMS } from './data/items.mjs';
+import { powerName } from './data/idcard.mjs';
 import { codeFor, keyName } from './data/controls.mjs';
 import { GENDER_REASON } from './data/servers.mjs';
 
@@ -312,9 +314,12 @@ export function createSocial(host, { onError, onDone, onWorld } = {}) {
         <div class="so-profile">
           <h4>${p.online ? '<i class="on"></i>' : '<i></i>'}${esc(p.name)}</h4>
           ${s ? `<dl>
-              <dt>Level</dt><dd>${s.level}</dd>
+              ${s.level != null ? `<dt>Level</dt><dd>${s.level}</dd>` : ''}
               <dt>Race</dt><dd>${esc(RACES[s.race]?.name || s.race)}</dd>
               <dt>Class</dt><dd>${esc(CLASSES[s.cls]?.name || s.cls)}</dd>
+              ${s.power ? `<dt>Power</dt><dd>${esc(powerName(s.power))}</dd>` : ''}
+              ${s.weapon ? `<dt>Weapon</dt><dd>${esc(s.weapon.nm ? `${s.weapon.nm} (${ITEMS[s.weapon.id]?.name || s.weapon.id})` : ITEMS[s.weapon.id]?.name || s.weapon.id)}${s.weapon.plus ? ` +${s.weapon.plus}` : ''}${s.weapon.by ? ` <small>made by ${esc(s.weapon.by)}</small>` : ''}</dd>` : ''}
+              ${s.titles?.length ? `<dt>Titles</dt><dd>${esc(s.titles.join(', '))}</dd>` : ''}
               ${p.cult ? `<dt>Syndicate</dt><dd>${esc(p.cult.rankName)} of ${esc(p.cult.name)} <small>(only you can see this)</small></dd>` : ''}
               ${s.stats ? `<dt>Stats</dt><dd>STR ${s.stats.str} · AGI ${s.stats.agi} · DEX (AIM) ${s.stats.dex} · STA ${s.stats.sta} · INT ${s.stats.int}</dd>` : ''}
             </dl>`

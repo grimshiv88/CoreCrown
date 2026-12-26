@@ -1,7 +1,7 @@
 // Every table the game keeps (Postgres). Run on start; safe to run again and again.
 // Row Level Security is switched on for every table with no rules, so the public Supabase web API
 // can't read or change anything: only the game's own server (which connects as the owner) can.
-const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'torches', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation', 'artifacts', 'drops', 'profiles', 'title_firsts', 'ascent_climbers', 'bridges', 'chests', 'game_servers', 'server_claims', 'rate_hits', 'email_genders', 'player_names', 'far_friends'];
+const TABLES = ['admin_log', 'reports', 'accounts', 'sessions', 'characters', 'fallen', 'world_state', 'lands', 'cave_owners', 'city_homes', 'courts', 'friends', 'chat', 'rentals', 'bounties', 'auth_codes', 'past_lives', 'oil_wells', 'presence', 'torches', 'deliveries', 'duels', 'arena_players', 'achievements', 'support_threads', 'support_messages', 'trade_offers', 'orders', 'town_orders_done', 'moderation', 'artifacts', 'drops', 'profiles', 'title_firsts', 'ascent_climbers', 'bridges', 'chests', 'game_servers', 'server_claims', 'rate_hits', 'email_genders', 'player_names', 'far_friends', 'forge_marks', 'smith_shops'];
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS accounts (
@@ -506,6 +506,31 @@ CREATE TABLE IF NOT EXISTS orders (
 );
 CREATE INDEX IF NOT EXISTS orders_open ON orders (state, maker);
 CREATE INDEX IF NOT EXISTS orders_from ON orders (from_id, state);
+-- an order can be meant for one smith only (placed from their page at their price): only they may fill
+-- it, and it comes back to the asker if they turn it down or let it lapse
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS to_id INTEGER REFERENCES accounts(id) ON DELETE SET NULL;
+ALTER TABLE orders ADD COLUMN IF NOT EXISTS to_name TEXT;
+CREATE INDEX IF NOT EXISTS orders_to ON orders (to_id, state);
+-- every piece the server saw a Blacksmith forge with their own name on it (server/makers.js), for
+-- their portfolio on the website: kept by the piece's uid, so selling it doesn't take it off
+CREATE TABLE IF NOT EXISTS forge_marks (
+  uid        TEXT PRIMARY KEY,
+  account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  item       TEXT NOT NULL,
+  q          INTEGER NOT NULL DEFAULT 0,
+  nm         TEXT,
+  inl        TEXT,
+  at         BIGINT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS forge_marks_by ON forge_marks (account_id, at);
+-- a Blacksmith's shop on the website: open for orders, a few words, and their price for each piece
+CREATE TABLE IF NOT EXISTS smith_shops (
+  account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  open       BOOLEAN NOT NULL DEFAULT false,
+  about      TEXT NOT NULL DEFAULT '',
+  prices     TEXT NOT NULL DEFAULT '{}',
+  updated_at BIGINT NOT NULL DEFAULT 0
+);
 -- which of a day's townsfolk orders each player has already filled
 CREATE TABLE IF NOT EXISTS town_orders_done (
   account_id INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
