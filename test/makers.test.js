@@ -42,7 +42,7 @@ test.after(async () => {
 test('a Blacksmith\'s forged pieces are logged once, and their shop takes orders at their own price', { skip }, async () => {
   const { mk_smith: smith, mk_buyer: buyer, mk_other: other } = who;
   await db.run('DELETE FROM orders');
-  const mine = [{ id: 'iron_sword', n: 1, uid: 'mk1', by: 'mk_smith', q: 3, nm: 'Ember' }, { id: 'iron_sword', n: 1, uid: 'mk2', by: 'someone_else' }, { id: 'iron_ore', n: 4, by: 'mk_smith' }];
+  const mine = [{ id: 'iron_sword', n: 1, uid: 'mk1', by: 'mk_smith', q: 3, nm: 'Ember', mk: 'rasheed' }, { id: 'knight_blade', n: 1, uid: 'mk4', by: 'mk_smith', q: 3, mk: 'nobody' }, { id: 'iron_sword', n: 1, uid: 'mk2', by: 'someone_else' }, { id: 'iron_ore', n: 4, by: 'mk_smith' }];
   await make('mk_smith', 'blacksmith', 0, mine);
   await make('mk_buyer', 'warrior', 5000, []);
   await make('mk_other', 'farmer', 0, []);
@@ -52,8 +52,12 @@ test('a Blacksmith\'s forged pieces are logged once, and their shop takes orders
   await makers.noteForged(ids.mk_smith, await read('mk_smith'), mine);
   await makers.noteForged(ids.mk_buyer, await read('mk_buyer'), [{ id: 'iron_sword', n: 1, uid: 'mk3', by: 'mk_buyer' }]);
   const page = await call('/api/site/makers/mk_smith', { token: buyer });
-  assert.deepEqual(page.works.map((w) => [w.item, w.q, w.nm]), [['iron_sword', 3, 'Ember']]);
-  assert.deepEqual([page.maker.made, page.maker.masterworks, page.mine], [1, 1, false]);
+  // a Living Legend's mark is kept; a made-up one is not
+  assert.deepEqual(page.works.map((w) => [w.item, w.q, w.nm, w.mk]).sort(), [['iron_sword', 3, 'Ember', 'rasheed'], ['knight_blade', 3, null, null]]);
+  assert.deepEqual([page.maker.made, page.maker.masterworks, page.mine], [2, 2, false]);
+  // a piece stamped later gets its mark too
+  await makers.noteForged(ids.mk_smith, await read('mk_smith'), [{ id: 'knight_blade', n: 1, uid: 'mk4', by: 'mk_smith', q: 3, mk: 'kharzul' }]);
+  assert.equal((await call('/api/site/makers/mk_smith', { token: buyer })).works.find((w) => w.item === 'knight_blade').mk, 'kharzul');
   assert.equal((await call('/api/site/makers/mk_buyer', { token: smith })).status, 404);
 
   // the shop: only a Blacksmith has one, prices are cleaned, closed shops take no orders

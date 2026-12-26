@@ -12,6 +12,7 @@ const M = require('../public/js/data/makers.mjs');
 const { ITEMS } = require('../public/js/data/items.mjs');
 const { lifeLevel } = require('../public/js/data/lifeskills.mjs');
 const { shows } = require('../public/js/data/idcard.mjs');
+const { isLegend } = require('../public/js/data/smiths.mjs');
 
 const isMaker = (c) => !!c && M.MAKER_CLASSES.includes(c.cls);
 
@@ -24,8 +25,12 @@ async function noteForged(accountId, c, inventory, now = Date.now()) {
   if (!marked.length) return;
   const known = new Set((await db.all('SELECT uid FROM forge_marks WHERE uid = ANY(?)', marked.map((e) => e.uid))).map((r) => r.uid));
   for (const e of marked.filter((x) => !known.has(x.uid)).slice(0, M.LOG_PER_SAVE)) {
-    await db.run(`INSERT INTO forge_marks (uid, account_id, item, q, nm, inl, at) VALUES (?, ?, ?, ?, ?, ?, ?)
-      ON CONFLICT (uid) DO NOTHING`, e.uid, accountId, e.id, e.q || 0, e.nm || null, e.inl || null, now);
+    await db.run(`INSERT INTO forge_marks (uid, account_id, item, q, nm, inl, mk, at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT (uid) DO NOTHING`, e.uid, accountId, e.id, e.q || 0, e.nm || null, e.inl || null, isLegend(e.mk) ? e.mk : null, now);
+  }
+  // a piece seen before that has since been stamped with a Living Legend's mark
+  for (const e of marked.filter((x) => known.has(x.uid) && isLegend(x.mk)).slice(0, M.LOG_PER_SAVE)) {
+    await db.run('UPDATE forge_marks SET mk = ? WHERE uid = ? AND account_id = ? AND mk IS NULL', e.mk, e.uid, accountId);
   }
 }
 
@@ -71,8 +76,8 @@ async function portfolio(acc, name) {
   if (!m) return { error: 'There is no Blacksmith by that name.' };
   // the pieces are left out when the smith hid them on their ID (they always see their own)
   const mine = row.account_id === acc.id, hidden = !mine && !shows(JSON.parse(row.data), 'works');
-  const works = hidden ? [] : await db.all('SELECT item, q, nm, inl, at FROM forge_marks WHERE account_id = ? ORDER BY at DESC LIMIT ?', row.account_id, M.WORKS_SHOWN);
-  return { ok: true, maker: m, mine, worksHidden: hidden, works: works.map((w) => ({ item: w.item, q: w.q, nm: w.nm, inl: w.inl, at: Number(w.at) })) };
+  const works = hidden ? [] : await db.all('SELECT item, q, nm, inl, mk, at FROM forge_marks WHERE account_id = ? ORDER BY at DESC LIMIT ?', row.account_id, M.WORKS_SHOWN);
+  return { ok: true, maker: m, mine, worksHidden: hidden, works: works.map((w) => ({ item: w.item, q: w.q, nm: w.nm, inl: w.inl, mk: w.mk || null, at: Number(w.at) })) };
 }
 
 // your own shop: { open, about, prices: { item: copper } }
