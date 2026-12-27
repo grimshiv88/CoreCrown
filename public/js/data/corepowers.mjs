@@ -116,6 +116,20 @@ export const CORE_POWERS = {
         about: 'Steel plates close over your body: every blow does 30% less to you.' },
     ],
   },
+  // Core Override (thread "Add a time stop hacking power", data/override.mjs): the rarest power,
+  // never bought. Its dome, Virus and Rollback are played by world.js (useOverride), not corepowers.js.
+  override: {
+    name: 'Core Override', icon: '📡', color: '#b9c2cc', part: 'Signal Core', rare: true,
+    text: 'A signal core that reaches into other cores. You lock every core around you in a grey dome, plant a virus in a foe and roll your own frame back a few seconds.',
+    moves: [
+      { id: 'cp1', rank: 'A', slot: 'attack', name: 'Virus Strike', icon: '💾', type: 'virus', gp: 9, cd: 8, mult: 1.4, multPer: 0.004, reach: 12, secs: 8, secsPer: 0.02,
+        about: 'A signal hits the foe in front of you, up to 12 m away, and plants a virus: it keeps only 75% of its defence for 8 s.' },
+      { id: 'cp2', rank: 'S', slot: 'control', name: 'Core Override', icon: '📡', type: 'override', gp: 20, cd: 60,
+        about: 'A grey dome locks every core around you. Nothing inside moves but you, outsiders can\'t get in, and every blow you land waits, then all land at once.' },
+      { id: 'cp3', rank: 'S', slot: 'defence', name: 'Rollback', icon: '🔁', type: 'rollback', gp: 12, cd: 60,
+        about: 'Your frame rolls back to where you stood 5 s ago, with your health as it was then if that was more.' },
+    ],
+  },
 };
 export const CORE_POWER_IDS = Object.keys(CORE_POWERS);
 export const isCorePower = (id) => Object.prototype.hasOwnProperty.call(CORE_POWERS, id);
@@ -123,8 +137,9 @@ export const isCorePower = (id) => Object.prototype.hasOwnProperty.call(CORE_POW
 // ---------- the roll ----------
 // How likely each power is at the Awakening (a rarer one has a smaller weight), and how many may
 // hold one at once in the whole world (none listed: no limit). `held` counts the holders now.
-export const ROLL_WEIGHTS = { invisibility: 1, forcefield: 1, gravity: 1, space: 1, metal: 1 };
-export const CORE_POWER_CAP = {};
+// (Core Override: about 1 roll in 100, and never more than 10 holders in the world at once)
+export const ROLL_WEIGHTS = { invisibility: 1, forcefield: 1, gravity: 1, space: 1, metal: 1, override: 0.05 };
+export const CORE_POWER_CAP = { override: 10 };
 export function rollPower(rnd = Math.random, held = {}) {
   const open = Object.entries(ROLL_WEIGHTS).filter(([id, w]) => w > 0 && isCorePower(id) && (CORE_POWER_CAP[id] == null || (held[id] || 0) < CORE_POWER_CAP[id]));
   const total = open.reduce((a, [, w]) => a + w, 0);
@@ -157,6 +172,7 @@ export const CORE_TECHNIQUES = [
   { id: 'iv_more', rank: 'C', power: 'invisibility', name: 'Third Copy', level: [1, 40], move: 'cp2', mod: { count: '+1' }, about: 'Hologram Copies makes one more copy.' },
   { id: 'iv_long', rank: 'B', power: 'invisibility', name: 'Deep Cloak', level: [20, 80], move: 'cp3', mod: { secs: '+2' }, deed: { move: 'cp3', uses: 60 }, about: 'The cloak holds 2 s longer.' },
   { id: 'iv_kill', rank: 'A', power: 'invisibility', name: 'Unseen Blade', level: [40, 140], move: 'cp1', mod: { cloakedMult: '+0.5' }, cls: ['assassin'], about: 'Ambush Strike from the cloak hits even harder.' },
+  { id: 'ov_jam', rank: 'A', power: 'override', name: 'Signal Jam', level: [10, 80], move: 'cp2', mod: { jam: '+2' }, about: 'Foes let go by your Core Override can\'t use skills or Element Arts for 2 s (more as the power grows).' },
   // Disguise: Invisibility's hidden skill. Its name may be seen, but not how it is opened.
   { id: 'iv_disguise', rank: 'S', power: 'invisibility', secret: true, level: [60, 200], move: 'cp4', teaser: 'Some say a master of light can wear another face.',
     grant: { id: 'cp4', rank: 'S', slot: 'hidden', name: 'Disguise', icon: '🎭', type: 'disguise', gp: 20, cd: 60, secs: 60, secsPer: 0.5,

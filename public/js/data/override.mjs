@@ -15,8 +15,12 @@
 //     Element Arts for a while), Virus (a released foe's defence drops for a while) and Rollback
 //     (press it again while it rests: back to where you stood, and your health, ROLLBACK_S ago).
 //
-// Its level is the user's level for now; once Core Powers have their own level (the "new main
-// powers" work), `overrideLevel` reads that instead.
+// Since 2026-12-27 it is one of the main Core Powers (data/corepowers.mjs, id 'override', the rarest
+// roll, never bought): its level is the power's own level, raised by using it. Its three moves are
+// Virus Strike (cp1), the dome (cp2) and Rollback (cp3); Signal Jam is a technique on the dome.
+// When the held blows land, the locked are thrown back (harder the more blows were held).
+
+import { powerLevel } from './corepowers.mjs';
 
 export const LOCK_BASE = 3;          // seconds
 export const LOCK_PER_LEVEL = 0.05;  // seconds more for every level (on monsters)
@@ -32,7 +36,7 @@ export const NAME = 'Core Override';
 export const KIND = 'override';
 
 const r1 = (v) => Math.round(v * 10) / 10;
-export const overrideLevel = (c) => Math.max(1, Math.floor(Number(c?.level) || 1));
+export const overrideLevel = (c) => (c?.corePower?.id === 'override' ? powerLevel(c.corePower.xp) : 1);
 export const lockSecs = (level) => r1(LOCK_BASE + LOCK_PER_LEVEL * Math.max(1, level));
 // on a player: grows without end, but slowly: per x 20 x ln(1 + L/20), the shared rule for every
 // Core Power (corepowers.mjs lockSecs with vsPlayer): +3.9 s at level 1000, +4.6 s at 2000
@@ -70,3 +74,18 @@ export function overrideText(level) {
   ];
   return `Locks every core within ${o.radius} m: monsters for ${o.secs} s, players for ${o.pvpSecs} s; your blows inside land all at once when it lets go. ${extra.join('. ')}.`;
 }
+
+// The dome move of a Core Power holder (corepowers.mjs powerMove 'cp2', `sk.level` its power level)
+// with everything the dome needs. Virus and Rollback are moves of their own, so the dome carries
+// neither; Signal Jam comes with the technique (sk.jam: its base seconds).
+export function overrideMove(sk) {
+  const lv = Math.max(1, sk.level || 1);
+  return { ...sk, level: lv, radius: domeRadius(lv), secs: lockSecs(lv), pvpSecs: lockSecsPvp(lv), rest: REST_S,
+    jam: sk.jam > 0 ? r1(sk.jam + JAM_PER_LEVEL * lv) : 0, virus: false, rollback: false };
+}
+
+// Thrown back when the held blows land: players at this speed along the ground (metres a second,
+// dying away over about half a second: world.js hazardToss), monsters this many metres
+export const PUSH_BASE = 4, PUSH_PER_BLOW = 1.2, PUSH_MAX = 14;
+export const pushSpeed = (blows) => (blows > 0 ? Math.min(PUSH_MAX, PUSH_BASE + PUSH_PER_BLOW * blows) : 0);
+export const pushMetres = (blows) => (blows > 0 ? Math.min(5, 0.6 + 0.4 * blows) : 0);

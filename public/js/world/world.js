@@ -92,7 +92,7 @@ import { elementPower, blockedText, fitsElement, ELEMENT_FX, ELEMENT_CHANCE } fr
 import { BREATH_FX } from '../data/ailments.mjs';
 import { createAilments } from './ailmentfx.js';
 import { createOverrideFx } from './overridefx.js';
-import { lockFor, MIN_LOCK, VIRUS_SECS, VIRUS_DEF, ROLLBACK_S, ROLLBACK_REST_S } from '../data/override.mjs';
+import { lockFor, MIN_LOCK, VIRUS_SECS, VIRUS_DEF, ROLLBACK_S, ROLLBACK_REST_S, overrideMove, pushMetres } from '../data/override.mjs';
 import { fightingGround } from '../data/pvp.mjs';
 import { gemOf, GEM_SHARD } from '../data/gems.mjs';
 import { skyCard } from './skycard.js';
@@ -4031,7 +4031,14 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       const took = corePw ? corePw.absorb(m.dmg) : m.dmg; // (your bubble or plating, as on the server's word)
       floatText(`-${took}${m.crit ? '!' : ''}`, pos.clone().add(new THREE.Vector3(0, bodyH, 0)), 'hurt');
       if (took > 0 && game.damage(took)) defeated({ kind: { name: m.by } }, 'player');
-      else flinch(m.crit ? 1.6 : 1.1);
+      else {
+        flinch(m.crit ? 1.6 : 1.1);
+        // the blows held by a Core Override landed: thrown back, away from who struck (server/live/locks.js)
+        if (m.push && Number.isFinite(m.push.x) && Number.isFinite(m.push.z) && !riding?.flying && !sailing?.aboard) {
+          const v = Math.hypot(m.push.x, m.push.z);
+          if (v > 0 && v <= 20) hazardToss(m.push.x, m.push.z, knockLift(v));
+        }
+      }
     } else if (m.t === 'dead') defeated({ kind: { name: m.by } }, 'player');
     else if (m.t === 'kill') { say(`You beat ${m.name}! A Gem Shard is yours`, 'exp'); game.addItem(GEM_SHARD, 1); }
     else if (m.t === 'nofight' && m.why) say(m.why, 'note');
@@ -4081,14 +4088,34 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const m = e.m;
     m.locked = 0;
     if (e.virus && !m.dead) m.virusUntil = t + VIRUS_SECS;
-    const dmg = Math.round(m.held || 0);
-    m.held = 0;
+    const dmg = Math.round(m.held || 0), blows = m.heldN || 0;
+    m.held = 0; m.heldN = 0;
     if (!dmg || m.dead) return;
     floatText(`${dmg}!`, new THREE.Vector3(m.x, m.y + m.height + 0.5, m.z), 'crit');
     finishHit(m, creatures.hit(m, dmg, m.heldHow || 'blunt', true), { unarmed: false });
+    // every blow that waited lands at once: it is thrown back, away from you (further the more blows)
+    const far = pushMetres(blows) * (m.chief ? 0.5 : 1);
+    if (far > 0 && !m.dead) {
+      let dx = m.x - pos.x, dz = m.z - pos.z;
+      const d = Math.hypot(dx, dz) || 1;
+      thrown.push({ m, dx: dx / d, dz: dz / d, left: far });
+    }
+  }
+  // monsters thrown back as their held blows land: slid along the ground, stopped by walls
+  const thrown = [];
+  let throwAt = 0;
+  function throwTick(dt) {
+    for (let i = thrown.length - 1; i >= 0; i--) {
+      const e = thrown[i], m = e.m, step = Math.min(e.left, 12 * dt);
+      const nx = m.x + e.dx * step, nz = m.z + e.dz * step;
+      if (m.dead || step <= 0 || blockedAt(nx, nz, m.radius || 0.4, m.y)) { thrown.splice(i, 1); continue; }
+      m.x = nx; m.z = nz; e.left -= step;
+      if (e.left <= 0.01) thrown.splice(i, 1);
+    }
   }
   function overrideTick(t) {
     overrideFx.update(t);
+    if (thrown.length) throwTick(Math.min(0.05, t - (throwAt || t))); throwAt = t;
     // monsters that wander into your dome while it is up are locked too, for the time it has left
     if (myDome && myDome.until > t) {
       for (const m of creatures.list) if (!m.locked && Math.hypot(m.x - myDome.x, m.z - myDome.z) < myDome.r) lockMonster(m, myDome.until, myDome.sk);
@@ -4127,6 +4154,40 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (pvp?.rollback && onFightingGround()) { pvp.rollback(); return true; }
     rollTo(back.x, back.y, back.z, back.hp);
     return true;
+  }
+  // Core Override as a main Core Power (data/corepowers.mjs 'override'): its dome, Virus Strike and
+  // Rollback, paid for in GP and counted toward the power's level like any other move
+  function useOverridePower(sk) {
+    const c = game.character;
+    if (c.sp < sk.sp) return 'sp';
+    let r = 'busy', foes = 0;
+    if (sk.type === 'override') {
+      const had = lockedMobs.length;
+      r = useOverride(overrideMove(sk));
+      foes = Math.max(0, lockedMobs.length - had);
+    } else if (sk.type === 'rollback') r = rollback() ? 'ok' : 'busy';
+    else if (sk.type === 'virus') { const n = virusStrike(sk); r = n ? 'ok' : 'none'; foes = n; }
+    if (r !== 'ok') return r;
+    c.sp = Math.max(0, c.sp - sk.sp);
+    game.touch('sp');
+    game.powerUsed?.(sk.id, foes);
+    return 'ok';
+  }
+  // Virus Strike: the foe in front of you (or a player) is hit and keeps less of its defence for a while
+  function virusStrike(sk) {
+    const m = foeAt(pos.x, pos.z, heading, sk.reach);
+    if (!m) { say(`${sk.name}: nothing in reach`, 'note'); return 0; }
+    blowKind = { k: 'power', id: sk.id };
+    faceLock();
+    const st = game.stats();
+    damageMonster(m, sk.mult, st.matk > st.atk, howOf({ skill: { type: 'bolt' }, weapon: game.weapon() }));
+    if (!m.pvp && !m.duel && !m.dead) m.virusUntil = clock.elapsedTime + (sk.secs || VIRUS_SECS);
+    const mv = moveFor({ type: 'bolt', stat: 'def' });
+    attackT = -1; swungAt = clock.elapsedTime;
+    skillPose = { move: mv, t: 0, dur: mv.dur };
+    skillFx.play({ ...sk, type: 'bolt', el: 'Lightning', color: sk.color }, { p: pos.clone(), h: bodyH, heading });
+    say(`${sk.name}: its defence is down for ${Math.round(sk.secs || VIRUS_SECS)} s`, 'exp');
+    return 1;
   }
   function rollTo(x, y, z, hp) {
     pos.set(x, y, z); velY = 0; speedNow = 0; autoWalk = false; snapCam = true;
@@ -4380,7 +4441,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
       onEvent?.('appraise', { monster: m ? { name: m.title || m.kind?.name || 'Monster', level: m.level, hp: Math.round(m.hp), maxHp: m.maxHp, atk: m.atk, def: m.def, boss: !!m.boss, chief: !!m.chief } : null });
       return 'ok';
     }
-    if (sk.type === 'override') return useOverride(sk);
+    if (sk.power === 'override') return useOverridePower(sk); // (Core Override's three moves: below)
     const c = game.character;
     // a Core Power's move (data/corepowers.mjs, played by world/corepowers.js)
     if (sk.power) return usePower(sk);
