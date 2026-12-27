@@ -225,11 +225,14 @@ export function createOthers(scene, hooks = {}) {
         if (!p.body?.race) continue;
         now.add(p.id);
         let o = seen.get(p.id);
-        const sig = bodySig(p.body) + p.name + (p.medal ? '#1' : '');
+        // (a Disguise: the server sends a plain look and a `tag` for the name over their head; their
+        // real name stays for targeting, trades and chat)
+        const label = p.tag ? String(p.tag).slice(0, 24) : p.medal ? `🥇 ${p.name}` : p.name;
+        const sig = bodySig(p.body) + label;
         if (o && o.sig !== sig) { drop(p.id); o = null; }
         if (!o) {
           let body;
-          try { body = makeBody(p.body, p.medal ? `🥇 ${p.name}` : p.name); } catch (e) { console.warn('could not draw player', p.name, e); continue; } // a race this game doesn't know yet
+          try { body = makeBody(p.body, label); } catch (e) { console.warn('could not draw player', p.name, e); continue; } // a race this game doesn't know yet
           scene.add(body);
           o = { body, sig, name: p.name, snaps: [], speed: 0, pose: '', live: 0, glow: null };
           seen.set(p.id, o);
@@ -287,7 +290,9 @@ export function createOthers(scene, hooks = {}) {
             x = last.x + (prev ? (last.x - prev.x) * v : 0); y = last.y; z = last.z + (prev ? (last.z - prev.z) * v : 0); h = last.h;
           }
         }
-        o.body.position.set(x, y, z);
+        // (held up by a Lift: they float a little above the ground until it lets go)
+        const up = o.liftUntil > t ? Math.min(1, (o.liftUntil - t) / 0.4, (t - o.liftFrom) / 0.4) * 2.2 + Math.sin(t * 3) * 0.12 : 0;
+        o.body.position.set(x, y + up, z);
         o.body.rotation.y = h;
         const lying = o.pose === 'lie' || o.pose === 'dead';
         o.body.rotation.z = lying ? Math.PI / 2 : 0;
@@ -397,6 +402,8 @@ export function createOthers(scene, hooks = {}) {
     get(id) { const o = seen.get(id); return o ? { x: o.body.position.x, y: o.body.position.y, z: o.body.position.z, height: o.body.userData.height || 1.8, name: o.name } : null; },
     count: () => seen.size,
     has: (id) => seen.has(id),
+    // a Lift holds them up for `secs` (the server's word, server/live/powers.js)
+    lift(id, secs, t) { const o = seen.get(id); if (o) { o.liftFrom = t; o.liftUntil = t + secs; } },
     list: () => [...seen.values()].map((o) => ({ name: o.name, x: o.body.position.x, z: o.body.position.z, live: nowMs() - o.live < LIVE_FRESH, snaps: o.snaps.length, act: o.act ? o.act.kind || o.act.move?.name : '' })),
   };
 }

@@ -191,9 +191,10 @@ export function createCorePowers(ctx) {
   const near = (x, z, r) => ctx.foesAround(x, z, r);
   const isPlayer = (m) => !!m.pvp;
   // a lock (pin) on a foe: monsters by the power's growth, players by the slower curve, bosses half
+  let holdIds = null, holdAt = null; // the players this use reaches: the live server decides whom it holds
   function lock(m, sk, base, per) {
-    const secs = lockFor(sk, base, per, isPlayer(m), !!(m.boss || m.chief));
-    if (isPlayer(m)) return; // (players: the live server holds them, server/live/locks.js)
+    if (isPlayer(m)) { (holdIds ||= []).push(m.pvp); return; } // (players: server/live/powers.js)
+    const secs = lockFor(sk, base, per, false, !!(m.boss || m.chief));
     ctx.pin(m, secs);
     return secs;
   }
@@ -289,6 +290,7 @@ export function createCorePowers(ctx) {
     },
     pull(sk) {
       const c = forward(4);
+      holdAt = c;
       const foes = near(c.x, c.z, sk.radius);
       let held = lockFor(sk, sk.pin, 0, false, false);
       for (const m of foes) {
@@ -571,7 +573,7 @@ export function createCorePowers(ctx) {
         let n = 0;
         for (const o of veiled.values()) {
           const q = ctx.otherPos?.(o.id) || o;
-          if (o.cloakUntil <= now() || Math.hypot(q.x - x, q.z - z) > r) continue;
+          if (o.cloakUntil <= now() || Math.hypot(q.x - x, q.z - z) > r + 15) continue; // (their last known spot: the server sends where they really are)
           o.scanUntil = now() + secs; hideNow(o); n++;
           ring(q.x, q.z, 1, '#7fffd4', 0.8);
         }
@@ -600,7 +602,12 @@ export function createCorePowers(ctx) {
       const play = MOVES[sk.type];
       if (!play) return 'busy';
       if (sk.slot === 'attack' && sk.type !== 'ambush') reveal();
-      return play(sk);
+      holdIds = null; holdAt = null;
+      const out = play(sk);
+      // players it reached: the server checks and holds them (and tells everyone who sees them)
+      if (out === 'ok' && holdIds?.length) ctx.holdPlayers?.(sk.id, [...new Set(holdIds)], holdAt);
+      holdIds = null; holdAt = null;
+      return out;
     },
     update,
     // the monsters look for you: cloaked, they can't see you; with copies out, they go for one of them
@@ -631,7 +638,14 @@ export function createCorePowers(ctx) {
     // you struck at something: the cloak and the disguise end
     struck: reveal,
     fromOther: (m, o) => others.apply(m, o),
-    scanReveal: (x, z, r, secs) => others.scan(x, z, r, secs),
+    // a Scanner pulse: the live server starts sending where cloaked players in reach are (server/live/powers.js)
+    scanReveal: (x, z, r, secs) => { ctx.share({ k: 'cpow', t: 'scan', x: Math.round(x * 10) / 10, z: Math.round(z * 10) / 10, r, s: secs }); return others.scan(x, z, r, secs); },
+    // the server held a player near you: a Lift floats them, any hold shows a ring where they stand
+    heldOther(o, m, t) {
+      const c = String(m.c || '#b48cff').slice(0, 9);
+      ring(o.x, o.z, 1.2, c, Math.min(3, Number(m.secs) || 1), 1);
+      if (m.k === 'lift') ctx.liftOther?.(o.id, Math.min(20, Number(m.secs) || 1));
+    },
     clear() {
       for (const w of [...walls]) dropWall(w);
       clearDecoys();

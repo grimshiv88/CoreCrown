@@ -2953,7 +2953,7 @@ function startGame(character) {
         });
         liveRef = live;
         // fights between players out in the wild go through this connection (data/pvp.mjs)
-        world?.setPvp({ hit: (b) => live.hit(b), override: (o) => live.override(o), rollback: () => live.rollback() });
+        world?.setPvp({ hit: (b) => live.hit(b), override: (o) => live.override(o), rollback: () => live.rollback(), hold: (b) => live.hold(b), me: () => live.me });
         let bodyAt = 0, wild = null, warSaid = null;
         setInterval(() => {
           if (!world || document.visibilityState === 'hidden') return;

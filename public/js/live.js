@@ -164,6 +164,8 @@ export function startGameServer(token, { onMove, onPlayers, onAct, onFix = () =>
         case 'hit': case 'hurt': case 'dead': case 'kill': case 'nofight': case 'war': onFight(m); break;
         // a Core Override (data/override.mjs): a dome opened near you, you were locked or let go, your Rollback
         case 'dome': case 'lock': case 'free': case 'rb': onFight(m); break;
+        // a main power held a player (server/live/powers.js): you, or someone you see
+        case 'held': onFight(m); break;
         case 'pong': if (Number.isFinite(m.n)) setServerNow(m.n + (performance.now() - (Number(m.c) || 0)) / 2); break;
         case 'hi':
           me = m.me; signedIn = true; tries = 0; lastSent = null; bodySent = ''; lastHp = null;
@@ -216,6 +218,9 @@ export function startGameServer(token, { onMove, onPlayers, onAct, onFix = () =>
     // a Core Override where you stand (the server finds who it locks), and its Rollback
     override(o) { send({ t: 'ov', x: r2(o.x), y: r2(o.y), z: r2(o.z) }); },
     rollback() { send({ t: 'rb' }); },
+    // a main power's hold on players it reached: { id: 'cp2', o: [ids], x, z } (the server checks it)
+    hold(b) { send({ t: 'cp', ...b }); },
+    get me() { return me; },
     // your HP, when it changes (the server keeps it for fights between players)
     hp(n) { if (Math.round(n) !== lastHp) { lastHp = Math.round(n); send({ t: 'hp', hp: lastHp }); } },
     get on() { return signedIn; },
