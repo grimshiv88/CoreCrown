@@ -1,5 +1,6 @@
-// Core Override (data/override.mjs, server/live/locks.js): the lock dome, its growth, the held
-// blows that land at once, Signal Jam, Virus, Rollback, and the walls nobody may walk into.
+// Core Override (data/override.mjs, server/live/locks.js), a main Core Power (data/corepowers.mjs):
+// the lock dome, its growth, the held blows that land at once and throw the locked back, Signal Jam,
+// Virus Strike, Rollback, and the walls nobody may walk into.
 // Run with: npm test
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -9,6 +10,7 @@ const O = require('../public/js/data/override.mjs');
 const U = require('../public/js/data/unique.mjs');
 const E = require('../public/js/data/elements.mjs');
 const WL = require('../public/js/data/world-layout.mjs');
+const CP = require('../public/js/data/corepowers.mjs');
 
 const BODY = { race: 'goblin', form: 'monster', stage: 0, look: {}, gear: {} };
 const WILD = (() => {
@@ -20,7 +22,8 @@ const hero = (over = {}) => ({
   stats: { str: 20, agi: 10, dex: 10, sta: 15, int: 8 }, inventory: [{ id: 'rusty_sword', n: 1, uid: 'w1' }], equipped: { weapon: 'w1' },
   skills: [], techniques: [], spells: [], ...over,
 });
-const holder = (level = 20) => hero({ level, uniqueSkill: { name: 'Core Override', kind: 'override', element: 'Lightning', rank: 'C' } });
+// a holder of the Core Override power at power level `lv`
+const holder = (lv = 20) => hero({ level: 40, corePower: { id: 'override', xp: CP.xpForLevel(lv), used: {}, tech: [] } });
 
 function world() {
   let t = 1_000_000;
@@ -47,18 +50,30 @@ test('it grows with its level and never stops; slower on players; a minute of re
   assert.equal(O.lockFor(100, 50, 10), 10);
 });
 
-test('Time Step is now Core Override, a lock dome with no word of time', () => {
-  const c = { uniqueSkill: { name: 'Time Step', kind: 'freeze', element: 'Lightning', rank: 'B' } };
-  assert.ok(E.renameOld(c));
-  assert.equal(c.uniqueSkill.name, 'Core Override');
-  assert.equal(c.uniqueSkill.kind, 'override');
-  const sk = U.uniqueAbility({ level: 500, uniqueSkill: c.uniqueSkill });
-  assert.equal(sk.type, 'override');
-  assert.equal(sk.cd, 60);
-  assert.equal(sk.secs, O.lockSecs(500));
-  assert.ok(sk.jam > 0 && sk.virus && sk.rollback);
-  assert.ok(!/\btime\b/i.test(sk.text + sk.desc), 'no "time" in what players read');
-  assert.equal(U.uniqueByName('Time Step').name, 'Core Override');
+test('Core Override is a main Core Power: rare, capped, three moves; the old Unique is Stillcore Pulse', () => {
+  assert.ok(CP.isCorePower('override'));
+  assert.ok(CP.ROLL_WEIGHTS.override < 0.1 && CP.CORE_POWER_CAP.override === 10);
+  // never rolled once 10 hold it
+  for (let i = 0; i < 50; i++) assert.notEqual(CP.rollPower(Math.random, { override: 10 }), 'override');
+  const c = holder(30);
+  const moves = CP.powerMoves(c);
+  assert.deepEqual(moves.map((m) => m.type), ['virus', 'override', 'rollback']);
+  const dome = O.overrideMove(moves[1]);
+  assert.equal(dome.level, 30);
+  assert.equal(dome.secs, O.lockSecs(30));
+  assert.equal(dome.cd, 60);
+  assert.ok(dome.jam > 0, 'Signal Jam from power level 10');
+  assert.equal(O.overrideMove(CP.powerMoves(holder(5))[1]).jam, 0, 'no Signal Jam below 10');
+  assert.equal(O.overrideLevel(c), 30);
+  for (const m of moves) assert.ok(!/\btime\b/i.test(m.text + m.about), 'no "time" in what players read');
+  // a saved Unique 'Time Step' or 'Core Override' is Stillcore Pulse, a freeze
+  for (const name of ['Time Step', 'Core Override']) {
+    const old = { uniqueSkill: { name, kind: 'override', element: 'Lightning', rank: 'B' } };
+    assert.ok(E.renameOld(old));
+    assert.equal(old.uniqueSkill.name, 'Stillcore Pulse');
+    assert.equal(old.uniqueSkill.kind, 'freeze');
+    assert.equal(U.uniqueByName(name).name, 'Stillcore Pulse');
+  }
 });
 
 test('players inside are locked, their blows held, and everything lands at once', () => {
@@ -87,9 +102,10 @@ test('players inside are locked, their blows held, and everything lands at once'
   assert.ok(b.last('free'));
   const hurt = b.last('hurt');
   assert.ok(hurt && hurt.dmg > 0 && b.p.hp === hp0 - hurt.dmg);
-  // Signal Jam (level 50+): no skills for a moment; Virus (100+): defence down
+  // thrown back, away from a (who stands west of b): harder the more blows waited
+  assert.ok(hurt.push && hurt.push.x > 0 && Math.abs(Math.hypot(hurt.push.x, hurt.push.z) - O.pushSpeed(2)) < 0.2);
+  // Signal Jam (power level 10+): no skills for a moment
   assert.ok(b.last('free').jam > 0 && b.p.jamUntil > w.now());
-  assert.ok(b.p.virusUntil > w.now());
   // and a fresh lock can't come straight away
   assert.equal(w.hub.lock(2, 3, a.p), false);
 });
@@ -113,15 +129,22 @@ test('no lock in a town, a minute of rest, and nobody walks into the dome', () =
   assert.equal(w2.hub.override(t1.p), false, 'safe ground');
 });
 
-test('only a holder can use it, and Rollback opens at level 200', () => {
+test('Virus Strike lowers a player\'s defence', () => {
+  const w = world();
+  const a = w.add(1, WILD, holder(20));
+  const b = w.add(2, { x: WILD.x + 6, z: WILD.z });
+  w.wait(V.SHIELD_MS);
+  assert.ok(w.hub.hit(a.p, { o: [2], k: 'power', id: 'cp1' }));
+  assert.ok(b.p.virusUntil > w.now() && b.last('hurt'));
+});
+
+test('only a holder can use it or Rollback', () => {
   const w = world();
   const a = w.add(1, WILD, hero());
   w.wait(V.SHIELD_MS);
   assert.equal(w.hub.override(a.p), false);
-  const lo = w.add(2, { x: WILD.x + 50, z: WILD.z }, holder(150));
-  w.wait(1000);
-  assert.equal(w.hub.rollback(lo.p), false, 'not yet at level 150');
-  const hi = w.add(3, { x: WILD.x + 80, z: WILD.z }, holder(250));
+  assert.equal(w.hub.rollback(a.p), false, 'not a holder');
+  const hi = w.add(3, { x: WILD.x + 80, z: WILD.z }, holder(5));
   for (let i = 1; i <= 12; i++) { w.wait(500); w.hub.move(hi.p, { x: WILD.x + 80 + i * 2, y: 0, z: WILD.z, h: 0, s: 4, p: '', pl: 'out' }); }
   assert.ok(w.hub.rollback(hi.p));
   const rb = hi.last('rb');

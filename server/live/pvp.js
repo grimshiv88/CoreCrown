@@ -59,6 +59,7 @@ function createFights({ now, players, sendTo, onKill = () => {}, rnd = Math.rand
       const guard = (q.virusUntil || 0) > t ? { ...q.fight, stats: { ...q.fight.stats, def: q.fight.stats.def * VIRUS_DEF, mdef: q.fight.stats.mdef * VIRUS_DEF } } : q.fight;
       const { dmg, crit } = V.blowDamage(p.fight, guard, blow, rnd);
       p.combatAt = q.combatAt = t;
+      if (blow.virus > 0) q.virusUntil = Math.max(q.virusUntil || 0, t + blow.virus * 1000); // (Core Override's Virus Strike)
       stats.blows++;
       // locked by a Core Override: the blow is held back and lands with the rest when it lets go
       if (locks?.hold(q, p, dmg, crit)) { sendTo(p, { t: 'hit', o: q.id, dmg, crit, hp: q.hp, max: q.maxHp, held: true }); continue; }

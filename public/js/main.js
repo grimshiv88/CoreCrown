@@ -785,8 +785,6 @@ function startGame(character) {
     // a monster race's own power lives in its monster body: humanoid form can't use it
     if (id === 'beast' && !game.beast()) { if (racePower(character.race)) world.say(`${sk.name} works only in your monster form`, 'hurt'); return; }
     if (SKILLS[id] && !game.knownSkills().includes(id)) { world.say(`${sk.name}: put on the gear that holds it`, 'hurt'); return; }
-    // (Core Override resting: from level 200 a second press is its Rollback, data/override.mjs)
-    if (cooling(id) > 0 && sk.type === 'override' && sk.rollback) { world.rollback(); return; }
     if (cooling(id) > 0) { world.say(`${sk.name}: ready in ${(cooling(id) * sk.cd).toFixed(1)}s`, 'hurt'); return; }
     const r = world.useSkill(sk);
     if (r === 'sp') world.say(`Not enough GP (${sk.name} needs ${sk.sp})`, 'hurt');

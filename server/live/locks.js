@@ -50,10 +50,15 @@ function createLocks({ now, players, sendTo, fights }) {
     const by = [...new Set(held.map((h) => h.by.name))];
     q.hp = Math.max(0, q.hp - dmg);
     q.combatAt = t;
-    sendTo(q, { t: 'hurt', by: by.join(', '), from: held[held.length - 1].by.id, dmg, crit: held.some((h) => h.crit), hp: q.hp });
+    // thrown back, away from who struck last, harder the more blows waited (world.js fightNews)
+    const last = held[held.length - 1].by, v = O.pushSpeed(held.length);
+    let dx = q.x - last.x, dz = q.z - last.z;
+    const d = Math.hypot(dx, dz);
+    if (d < 1e-3) { dx = 0; dz = 1; } else { dx /= d; dz /= d; }
+    const push = { x: Math.round(dx * v * 10) / 10, z: Math.round(dz * v * 10) / 10 };
+    sendTo(q, { t: 'hurt', by: by.join(', '), from: last.id, dmg, crit: held.some((h) => h.crit), hp: q.hp, push });
     for (const p of new Set(held.map((h) => h.by))) if (players.has(p.id)) sendTo(p, { t: 'hit', o: q.id, dmg: held.filter((h) => h.by === p).reduce((n, h) => n + h.dmg, 0), crit: false, hp: q.hp, max: q.maxHp });
     if (q.hp <= 0) {
-      const last = held[held.length - 1].by;
       fights.slay(players.get(last.id) || last, q, t);
     }
   }
@@ -65,22 +70,31 @@ function createLocks({ now, players, sendTo, fights }) {
     return true;
   }
 
+  // A holder of the Core Override power (data/corepowers.mjs 'override'): its dome move as their
+  // character has it (power level, Signal Jam), and whether they have Rollback; null for anyone else
+  function powerOf(p) {
+    const core = p.fight?.core;
+    const dome = core && Object.values(core).find((m) => m?.type === 'override');
+    if (!dome) return null;
+    return { ...O.overrideMove(dome), hasRollback: Object.values(core).some((m) => m?.type === 'rollback') };
+  }
+
   // `p` used Core Override where the server has them
   function override(p) {
     const t = now();
-    const f = p.fight, u = f?.unique;
-    if (!u || u.type !== 'override' || isLocked(p, t) || !fights.canFight(p, t)) return refuse();
+    const u = powerOf(p);
+    if (!u || isLocked(p, t) || !fights.canFight(p, t)) return refuse();
     p.rested ||= {};
     if (t - (p.rested.override || -1e12) < O.REST_S * 1000 - SLACK_MS) return refuse();
     p.rested.override = t;
     stats.overrides++;
-    const level = u.level || f.level || 1;
-    const r = O.domeRadius(level), monsterSecs = O.lockSecs(level), pvpSecs = O.lockSecsPvp(level);
+    const level = u.level;
+    const r = u.radius, monsterSecs = u.secs, pvpSecs = u.pvpSecs;
     const d = { owner: p.id, place: p.place, x: p.x, y: p.y, z: p.z, r, until: t + monsterSecs * 1000, inside: new Set() };
     for (const q of players.values()) if (q.place === p.place && O.insideDome(d, q.x, q.z)) d.inside.add(q.id);
     while (domes.length >= MAX_DOMES) domes.shift();
     domes.push(d);
-    const after = { jam: O.jamSecs(level), virus: O.hasVirus(level) };
+    const after = { jam: u.jam, virus: false };
     // every player inside who may be fought is locked (less long the further above the user's level)
     for (const id of d.inside) {
       const q = players.get(id);
@@ -118,8 +132,7 @@ function createLocks({ now, players, sendTo, fights }) {
   // Rollback: the spot (and health) the server had for them ROLLBACK_S ago, or null
   function rollback(p) {
     const t = now();
-    const u = p.fight?.unique;
-    if (!u || u.type !== 'override' || !O.hasRollback(u.level || 1) || isLocked(p, t)) { refuse(); return null; }
+    if (!powerOf(p)?.hasRollback || isLocked(p, t)) { refuse(); return null; }
     p.rested ||= {};
     if (t - (p.rested.rollback || -1e12) < O.ROLLBACK_REST_S * 1000 - SLACK_MS) { refuse(); return null; }
     const back = (p.trail || []).find((e) => t - e.t <= O.ROLLBACK_S * 1000 + 200 && e.place === p.place);
