@@ -58,6 +58,7 @@ export function fighterOf(c) {
     core: corePowerOf(c) ? Object.fromEntries(powerMoves(c).map((m) => [m.id, m])) : null, // (the main power's moves, data/corepowers.mjs)
     downUntil: Number(c.downUntil) || 0,
     gadgets: new Set((c.inventory || []).filter((s) => GADGETS[s?.id]?.kind === 'drone').map((s) => s.id)), // (fighting drones in the bag)
+    scanners: new Set((c.inventory || []).filter((s) => GADGETS[s?.id]?.kind === 'scan').map((s) => s.id)), // (a Scanner shows cloaked players: server/live/powers.js)
   };
 }
 

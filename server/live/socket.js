@@ -126,6 +126,7 @@ function startLive({ server, signIn, stillAllowed = async () => true, onFlag = (
         case 'w': hub.callWeather(player, m); break;
         case 'h': hub.hit(player, m); break;
         case 'ov': hub.override(player); break;
+        case 'cp': hub.cp(player, m); break;
         case 'rb': hub.rollback(player); break;
         case 'hp': hub.reportHp(player, Number(m.hp)); break;
         case 'ping': send(JSON.stringify({ t: 'pong', c: Number(m.c) || 0, n: now() })); break;

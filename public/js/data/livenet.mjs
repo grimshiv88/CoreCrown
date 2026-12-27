@@ -37,7 +37,7 @@ export const MAX_MESSAGE = 24 * 1024;      // bytes; anything bigger closes the 
 export const MAX_ACT = 4 * 1024;           // an attack or spell, as text
 export const MAX_MOBS = 16 * 1024;         // a monster update (the monsters near one player)
 export const MAX_PER_SECOND = 80;          // messages a game may send in one second, whatever they are
-export const ACTS = ['swing', 'arrow', 'skill', 'self', 'spell', 'mobs', 'mobhit', 'mobwon', 'haz', 'roll', 'flinch', 'parry'];
+export const ACTS = ['swing', 'arrow', 'skill', 'self', 'spell', 'mobs', 'mobhit', 'mobwon', 'haz', 'roll', 'flinch', 'parry', 'cpow'];
 // how many of each a game may send in one second (more are dropped, not passed on)
 export const ACT_RATE = { mobs: 6, mobhit: 12, mobwon: 12, other: 8 };
 

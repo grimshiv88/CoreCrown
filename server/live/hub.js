@@ -8,6 +8,7 @@ const P = require('../../public/js/data/presence.mjs');
 const W = require('../../public/js/data/weathercall.mjs');
 const { createFights } = require('./pvp');
 const { createLocks } = require('./locks');
+const { createPowers } = require('./powers');
 
 const CELL = N.SEE_FAR; // players are filed by square, so finding who is near looks at 9 squares, not everyone
 const SLOW_CLIENT = 512 * 1024; // bytes waiting to go out: a player this far behind skips ticks until caught up
@@ -53,9 +54,13 @@ function createHub({ now = Date.now, anchors = () => false, afloat = () => true,
   // Core Override (locks.js): domes, locked players, held blows, Rollback
   const locks = createLocks({ now, players, sendTo, fights });
   fights.useLocks(locks);
+  // the main Core Powers on players (powers.js): holds, the cloak, Disguise, the Scanner
+  const recard = (p) => { if (!p.body) return; const c = JSON.stringify({ t: 'in', p: [card(p)] }); for (const q of p.seenBy) sendTo(q, c); };
+  const powers = createPowers({ now, players, sendTo, fights, locks, recard });
 
   // what others are told about a player when they come into view
-  const card = (p) => ({ id: p.id, name: p.name, body: p.body, pet: p.pet, x: p.x, y: p.y, z: p.z, heading: p.h, speed: p.s, pose: p.pose, medal: p.id === champion });
+  // (a Disguise: a plain look and a townsperson's tag, see powers.js; the real name stays for targets, trades and chat)
+  const card = (p) => ({ id: p.id, name: p.name, body: p.body, pet: p.pet, x: p.x, y: p.y, z: p.z, heading: p.h, speed: p.s, pose: p.pose, medal: p.id === champion, ...(powers.lookOf(p) || {}) });
   // where they are now, as a short list (see livenet.mjs, message 's')
   const line = (p) => {
     if (p.lineVer !== p.ver) {
@@ -204,6 +209,9 @@ function createHub({ now = Date.now, anchors = () => false, afloat = () => true,
     const r = (p.rates[kind] ||= { at: t, n: 0 });
     if (t - r.at >= 1000) { r.at = t; r.n = 0; }
     if (++r.n > N.ACT_RATE[kind]) { stats.dropped++; return false; }
+    // (the main powers' cloak, Disguise and Scanner: the server keeps them, see powers.js)
+    if (clean.k === 'cpow' && !powers.shared(p, clean)) { stats.dropped++; return false; }
+    if (clean.k === 'cpow' && clean.t === 'scan') return true; // (a Scanner pulse is the user's own)
     clean.i = p.id;
     const text = JSON.stringify({ t: 'a', a: clean });
     if (clean.o !== undefined) {
@@ -230,7 +238,7 @@ function createHub({ now = Date.now, anchors = () => false, afloat = () => true,
       const s = cells.get(key);
       if (!s) return;
       for (const q of s) {
-        if (q === v || !q.body) continue;
+        if (q === v || !q.body || !powers.sees(v, q)) continue; // (a cloaked player is nowhere to be seen)
         const d = (q.x - v.x) ** 2 + (q.z - v.z) ** 2;
         if (v.place !== 'out' || d <= far2) near.push([d, q]);
       }
@@ -269,13 +277,14 @@ function createHub({ now = Date.now, anchors = () => false, afloat = () => true,
     if (ticks % N.VIEW_EVERY === 0) for (const v of players.values()) refreshView(v);
     const n = now();
     locks.tick(n);
+    if (ticks % N.TICK_HZ === 0) powers.tick(n);
     for (const v of players.values()) {
       // (a locked player's screen is held still: nothing is sent until they are let go)
       if (!v.sees.size || v.buffered() > SLOW_CLIENT || (v.lockedUntil || 0) > n) continue;
       let parts = null;
       for (const [id, sent] of v.sees) {
         const q = players.get(id);
-        if (!q || q.ver === sent) continue;
+        if (!q || q.ver === sent || !powers.sees(v, q, n)) continue; // (cloaked: their spot is not sent)
         // players further off are sent less often (they look the same from there, and a crowded
         // square would otherwise send everyone 20 updates a second of 40 people)
         const every = v.place === q.place ? N.everyFor((q.x - v.x) ** 2 + (q.z - v.z) ** 2) : 1;
@@ -313,7 +322,9 @@ function createHub({ now = Date.now, anchors = () => false, afloat = () => true,
   return {
     join, leave, move, relocate, setBody, act, callWeather, tick, sweep, setChampion,
     // fights between players: a blow, your HP, your numbers, and deaths told by the game's server
-    hit: (p, m) => fights.hit(p, m),
+    hit: (p, m) => { powers.reveal(p); return fights.hit(p, m); },
+    // a main power's hold on players: Gravity Well, Lift, Magnet Grip, Iron Chains, Ambush Strike (powers.js)
+    cp: (p, m) => powers.hold(p, m),
     // Core Override (locks.js): use it, and its Rollback (the server's own record says where to)
     override: (p) => locks.override(p),
     rollback(p) {
@@ -336,7 +347,7 @@ function createHub({ now = Date.now, anchors = () => false, afloat = () => true,
     count: () => players.size,
     // everyone connected, for the admins' "Online now" list
     list: () => [...players.values()].filter((p) => p.placed).map((p) => ({ id: p.id, name: p.name, x: p.x, z: p.z, place: p.place, pose: p.pose })),
-    stats: () => ({ ...stats, players: players.size, cells: cells.size, fights: fights.stats(), locks: locks.stats() }),
+    stats: () => ({ ...stats, players: players.size, cells: cells.size, fights: fights.stats(), locks: locks.stats(), powers: powers.stats() }),
     // tell one player something without closing their connection (the owner changed their character)
     tell(id, msg) { const p = players.get(id); if (p) sendTo(p, msg); },
     // tell everyone connected (a world boss rose or fell)

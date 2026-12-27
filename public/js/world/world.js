@@ -1613,6 +1613,9 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     },
     setOtherHidden: (o, on) => others.hide(o.id, on),
     otherPos: (id) => others.get(id),
+    // a main power reached other players: the game's own server works out whom it holds (server/live/powers.js)
+    holdPlayers: (id, ids, at) => { if (pvp?.hold && onFightingGround()) pvp.hold({ id, o: ids, ...(at ? { x: Math.round(at.x * 10) / 10, z: Math.round(at.z * 10) / 10 } : {}) }); },
+    liftOther: (id, secs) => others.lift(id, secs, clock.elapsedTime),
   });
   // the gear Scanner Mk II (world/gadgets.js) shows cloaked players too
   addEventListener('cc-scan', (e) => { const d = e.detail; if (d?.hidden && Number.isFinite(d.x)) corePw?.scanReveal(d.x, d.z, Number(d.radius) || 30, Number(d.secs) || 8); });
@@ -4037,7 +4040,23 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     else if (m.t === 'nofight' && m.why) say(m.why, 'note');
     else if (m.t === 'war' && m.text) say(m.text, 'exp');
     else if (m.t === 'dome' || m.t === 'lock' || m.t === 'free' || m.t === 'rb') overrideNews(m);
+    else if (m.t === 'held') heldNews(m);
   }
+  // a main power held a player (the server's word, server/live/powers.js): you, or someone near
+  function heldNews(m) {
+    const secs = Math.min(20, Number(m.secs) || 1);
+    if (m.id !== pvp?.me?.()) {
+      const o = others.get(m.id);
+      if (o) corePw?.heldOther({ id: m.id, ...o }, m, clock.elapsedTime);
+      return;
+    }
+    // you: held where you stand (the lock screen is Core Override's: a hold shows lighter, with its name)
+    overrideFx.unlockScreen(canvas);
+    say(`${String(m.mv || 'A hold').slice(0, 30)} from ${String(m.by || 'a player').slice(0, 24)}: ${m.k === 'lift' ? 'lifted off the ground' : 'held still'} for ${secs.toFixed(1)} s`, 'hurt');
+    skillFx.play({ type: 'sweep', el: 'Shadow', name: m.mv || 'Hold', radius: 1.2 }, { p: pos.clone(), h: bodyH, heading });
+    if (m.k === 'lift') liftedMe = { from: clock.elapsedTime, until: clock.elapsedTime + secs };
+  }
+  let liftedMe = null;
   function flushPvp() {
     const q = pvpQueue;
     pvpQueue = null;
@@ -5822,6 +5841,8 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     const eyes = firstNow();
     if (eyes && !sitting) heading = yaw - Math.PI; // in first person your body faces where you look
     avatar.position.copy(pos);
+    // (held up by another player's Lift: a little off the ground until it lets go)
+    if (liftedMe) { const t = clock.elapsedTime; if (t > liftedMe.until) liftedMe = null; else avatar.position.y += Math.min(1, (liftedMe.until - t) / 0.4, (t - liftedMe.from) / 0.4) * 2.2; }
     if (hz.sunk > 0) avatar.position.y -= hz.sunk * bodyH * 0.5; // (sinking into quicksand)
     // the body leans into a turn, more the faster you go (none on a horse, in the water or on a cliff)
     let turned = Math.atan2(Math.sin(heading - lastHeading), Math.cos(heading - lastHeading)) / Math.max(dt, 1e-3);
