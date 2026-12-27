@@ -107,7 +107,7 @@ export function blowOf(f, b) {
     const sk = f.core?.[b.id];
     if (!sk?.mult) return null;
     const reach = sk.type === 'ambush' ? 4 : (sk.reach || 4) + (sk.radius || 0);
-    return { mult: sk.mult, magic: f.stats.matk > f.stats.atk, reach: reach + LAG_REACH, gap: cd(sk.cd || 1), key: `c:${b.id}` };
+    return { mult: sk.mult, magic: f.stats.matk > f.stats.atk, reach: reach + LAG_REACH, gap: cd(sk.cd || 1), key: `c:${b.id}`, virus: sk.type === 'virus' ? sk.secs || 8 : 0 };
   }
   if (b.k === 'spell') {
     const sp = SPELLS[b.id];

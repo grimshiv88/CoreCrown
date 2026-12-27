@@ -3,9 +3,9 @@
 const test = require('node:test');
 const assert = require('node:assert');
 
-test('core powers: five powers, three ranked moves each, growth slower against players', async () => {
+test('core powers: six powers, three ranked moves each, growth slower against players', async () => {
   const CP = await import('../public/js/data/corepowers.mjs');
-  assert.deepStrictEqual(Object.keys(CP.CORE_POWERS).sort(), ['forcefield', 'gravity', 'invisibility', 'metal', 'space']);
+  assert.deepStrictEqual(Object.keys(CP.CORE_POWERS).sort(), ['forcefield', 'gravity', 'invisibility', 'metal', 'override', 'space']);
   for (const p of Object.values(CP.CORE_POWERS)) {
     for (const k of CP.POWER_KEYS) assert.ok(p.moves.find((m) => m.id === k)?.rank, `${p.name} ${k} has a rank`);
   }
@@ -27,7 +27,7 @@ test('core powers: a save never changes the power, and points only rise', async 
 test('core powers: the level 10 roll gives every power', async () => {
   const CP = await import('../public/js/data/corepowers.mjs');
   const seen = new Set();
-  for (let i = 0; i < 500; i++) seen.add(CP.rollPower(Math.random, {}));
+  for (let i = 0; i < 3000; i++) seen.add(CP.rollPower(Math.random, {})); // (Core Override is about 1 in 100)
   assert.strictEqual(seen.size, Object.keys(CP.CORE_POWERS).length);
 });
 

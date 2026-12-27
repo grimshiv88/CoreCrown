@@ -244,7 +244,7 @@ export const UNIQUE_DESC = {
   'Shadow Legion': 'Shadows rise from the ground in the shape of soldiers and tear at every foe round you, then sink back.',
   'Midas Touch': 'A shard of living gold forms in your hand and flies with a king\'s weight behind it.',
   'Dragon Heart': 'A dragon\'s gem burns in your chest and your eyes glow like coals.',
-  'Core Override': 'A grey dome of signal snaps open around you. Every core inside it locks: nobody moves, nobody sees you coming, and every blow you land waits until it lets go.',
+  'Stillcore Pulse': 'One sharp pulse leaves your core and every foe near you stops dead, frost-still, for a breath.',
   'Iron Will': 'You simply refuse to break, whatever hits you.',
   'Storm Caller': 'You raise a hand and a storm comes down on everything around you.',
   Mimic: 'You read the blow your foe is about to use and strike first with that very blow.',
@@ -309,7 +309,6 @@ export const UNIQUE_KIND_USE = {
   ward: 'Your guard rises far above your armour for a while: use it when a big blow is coming.',
   freeze: 'Every foe round you is hit and slowed: use it to escape or to hold a crowd.',
   devour: 'A blow that heals you by part of the damage: it keeps you going in a long fight.',
-  override: 'Open it in the middle of a fight, then strike everyone locked inside before it lets go. Outsiders see only a grey dome they cannot enter.',
 };
 // A Unique Skill's description, from { name, kind, element }
 export function uniqueDescription(u) {

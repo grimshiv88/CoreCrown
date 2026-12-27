@@ -1649,7 +1649,7 @@ export function createCreatures(scene, { getPlayer, onHitPlayer, isInsideCave, i
     if (m.dead || m.noHit || m.shielded?.()) return null;
     // locked by a Core Override (data/override.mjs): the blow is held back and lands, with every
     // other one, when the lock lets go (world.js overrideTick)
-    if (m.locked > nowT) { m.held = (m.held || 0) + dmg; m.heldHow = how; m.heldStrong ||= strong; return null; }
+    if (m.locked > nowT) { m.held = (m.held || 0) + dmg; m.heldN = (m.heldN || 0) + 1; m.heldHow = how; m.heldStrong ||= strong; return null; }
     // a world boss (see worldbosses.js): the blow is sent to the server, which holds its health and
     // says when it falls; here it never drops below 1
     if (m.wb) {
