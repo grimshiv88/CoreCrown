@@ -166,7 +166,7 @@ function foot(H, b, mat, { scale = 1, toes = true, claws = null } = {}) {
  P.headScale  head size (1 = human proportion)
  P.hunch      forward lean of the spine, in radians
  P.legFrac / P.armFrac  limb lengths as a share of height
- P.handScale, P.toes, P.claws, P.digitigrade, P.bigFeet, P.bellyPlate, P.lowerMat, P.footMat, P.noSkull
+ P.handScale, P.toes, P.claws, P.digitigrade, P.bigFeet, P.bellyPlate, P.lowerMat, P.footMat, P.skull (a blankHead shape), P.noSkull
 */
 export function sculptedHumanoid(P, mats) {
   const H = P.height;
@@ -276,7 +276,7 @@ export function sculptedHumanoid(P, mats) {
   neck.add(head);
   rig.head = head;
   rig.headR = headR;
-  if (!P.noSkull) head.add(ellipsoid(headR * 0.92, headR, headR * 0.98, skin));
+  if (!P.noSkull) blankHead(rig, skin, P.skull ?? ROUND);
 
   // arms
   const armLen = H * (P.armFrac ?? 0.37);
@@ -424,14 +424,13 @@ export function pointedEars(head, r, mats, { size = 1, lift = 0.35, sweep = 0.35
 
 // Messy hair made of clumps, plus long strands down the back when `length` is above 0.
 // `swept` brushes everything up and back off the face, like the goblin-line sculpts.
-export function hair(head, r, baseMat, { volume = 1, length = 0, seed = 7, spiky = 1, fringe = true, swept = false } = {}) {
+export function hair(rig, baseMat, { volume = 1, length = 0, seed = 7, spiky = 1, fringe = true, swept = false } = {}) {
+  const { head, headR: r } = rig;
   const rand = seeded(seed);
   const mat = new THREE.MeshStandardMaterial({ color: baseMat.color.clone().multiplyScalar(0.7), roughness: 0.95 });
   const g = new THREE.Group();
   // swept hair starts higher, leaving the forehead clear
-  const cap = swept ? ellipsoid(r * 0.95, r * 0.88, r * 0.98, mat) : ellipsoid(r * 0.98, r * 0.96, r * 1.04, mat);
-  cap.position.set(0, r * (swept ? 0.26 : 0.16), -r * (swept ? 0.2 : 0.1));
-  g.add(cap);
+  g.add(hairCap(rig, mat, { front: swept ? 54 : 66, thick: 0.13 }));
   const clumps = Math.round(34 * volume);
   for (let i = 0; i < clumps; i++) {
     const az = rand() * Math.PI * 2;
@@ -478,34 +477,71 @@ export function hair(head, r, baseMat, { volume = 1, length = 0, seed = 7, spiky
 // outline alone: how wide its jaw is, how far its chin comes down, its ears, hair and horns.
 // `w`, `h`, `d`: half its width, height and depth; `taper`: how much the jaw narrows to the chin
 // (0 a ball .. 0.6 a pointed chin); `chin`: how far the chin comes forward. Unit size, shared.
+// `muzzle`: how far a rounded muzzle swells out of the lower face, `muzzleWide` how broad it is.
+export const ROUND = { w: 0.92, h: 1, d: 0.98, taper: 0, chin: 0 };
 const heads = new Map();
-function blankHeadGeo({ w = 0.88, h = 0.98, d = 0.84, taper = 0.44, chin = 0.06 }) {
-  const key = `${w}|${h}|${d}|${taper}|${chin}`;
+function headPoint({ w = 0.88, h = 0.98, d = 0.84, taper = 0.44, chin = 0.06, muzzle = 0, muzzleWide = 0.7 }, p) {
+  const { x, y, z } = p, t = Math.max(0, -y); // 0 at the widest part of the head, 1 at the chin
+  p.set(x * w * (1 - taper * Math.pow(t, 1.5)), y * h, z * d);
+  if (z < 0) p.z *= 1 - 0.35 * t; // the back of the jaw tucks in under the skull
+  else p.z += chin * t;           // the jaw comes a little forward toward the chin
+  if (muzzle && z > 0) {
+    const near = 1 - Math.min(1, (x / muzzleWide) ** 2 + ((y + 0.25) / 0.75) ** 2);
+    p.z += muzzle * near * near * (3 - 2 * near) * Math.min(1, z * 2); // blunt, and it runs into the face with no crease
+  }
+  return p;
+}
+function blankHeadGeo(shape) {
+  const key = JSON.stringify(shape);
   let g = heads.get(key);
   if (g) return g;
   g = new THREE.SphereGeometry(1, 40, 32);
   g.rotateY(-Math.PI / 2); // the sphere's seam goes to the back of the head, under the hair
-  const p = g.attributes.position;
+  const p = g.attributes.position, v = new THREE.Vector3();
   for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i), t = Math.max(0, -y); // 0 at the widest part of the head, 1 at the chin
-    const x = p.getX(i) * w * (1 - taper * Math.pow(t, 1.5));
-    let z = p.getZ(i) * d;
-    if (z < 0) z *= 1 - 0.35 * t; // the back of the jaw tucks in under the skull
-    else z += chin * t;           // the jaw comes a little forward toward the chin
-    p.setXYZ(i, x, y * h, z);
+    headPoint(shape, v.fromBufferAttribute(p, i));
+    p.setXYZ(i, v.x, v.y, v.z);
   }
   g.computeVertexNormals();
   heads.set(key, g);
   return g;
 }
-export function blankHead(rig, mat, shape = {}) {
+function blankHead(rig, mat, shape = {}) {
   const { head, headR: r } = rig;
   const skull = new THREE.Mesh(blankHeadGeo(shape), mat);
   skull.scale.setScalar(r);
   skull.position.set(0, r * 0.05, -r * 0.06);
   skull.castShadow = true;
   head.add(skull);
+  rig.skull = { mesh: skull, shape };
   return skull;
+}
+
+// A cap of hair fitted to the head it sits on, so its edge is one clean curve across the forehead.
+// `front` and `back`: how far down it comes, in degrees from the crown.
+const caps = new Map();
+export function hairCap(rig, mat, { front = 72, back = 125, thick = 0.09 } = {}) {
+  const { mesh: skull, shape } = rig.skull;
+  const key = JSON.stringify([shape, front, back, thick]);
+  let g = caps.get(key);
+  if (!g) {
+    const rows = 12, n = 40;
+    g = new THREE.SphereGeometry(1, n, rows, 0, Math.PI * 2, 0, 3); // (short of a full ball, so the last row is whole)
+    const p = g.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      const row = Math.floor(i / (n + 1)) / rows, a = ((i % (n + 1)) / n) * Math.PI * 2 + Math.PI; // (the seam is at the back)
+      const down = row * THREE.MathUtils.degToRad(front + (back - front) * ((1 - Math.cos(a)) / 2) ** 1.5);
+      headPoint(shape, v.set(Math.sin(a) * Math.sin(down), Math.cos(down), Math.cos(a) * Math.sin(down)));
+      v.multiplyScalar(1 + thick * Math.sqrt(1 - row ** 4) + 0.014); // full on top, lying close to the skin at the edge
+      p.setXYZ(i, v.x, v.y, v.z);
+    }
+    g.computeVertexNormals();
+    caps.set(key, g);
+  }
+  const cap = new THREE.Mesh(g, mat);
+  cap.position.copy(skull.position);
+  cap.scale.copy(skull.scale);
+  return cap;
 }
 
 // ---------- clothing pieces ----------

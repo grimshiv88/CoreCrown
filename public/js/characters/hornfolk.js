@@ -3,7 +3,7 @@
 // No animal parts. The lineage (data/lineages.mjs) sets the horns, build and colours; `stage` (the
 // class rank, 0-5) grows the horns and spreads the Core lines.
 import * as THREE from 'three';
-import { sculptedHumanoid, hair, blankHead } from './anatomy.js';
+import { sculptedHumanoid, hair } from './anatomy.js';
 import { lineageOf } from '../data/lineages.mjs';
 import { APPEARANCE } from '../data/game-data.mjs';
 
@@ -102,11 +102,10 @@ function glowMat(hex, strength) {
 }
 
 // ---------- the head ----------
-// A smooth, blank head (anatomy.js blankHead) with a V-shaped jaw and a pointed chin. Where ears
-// would be, a smooth horn crest.
+// The head itself is a smooth blank one with a V-shaped jaw and a pointed chin (anatomy.js blankHead).
+// Where ears would be, a smooth horn crest.
 function kagariHead(rig, mats, L) {
   const { head, headR: r } = rig;
-  blankHead(rig, mats.skin);
   for (const side of [-1, 1]) {
     // the horn crest: a smooth swept blade of horn
     // it starts just behind the cheekbone and sweeps straight back, below the hair
@@ -221,31 +220,13 @@ export function kagariBody(m, stage = 0, look = {}) {
 
   const rig = sculptedHumanoid({
     height: b.height, bulk: b.bulk, muscle: b.muscle, chestBroad: b.shoulders || 1,
-    legFrac: 0.49, headScale: 0.96, armFrac: 0.38, claws: true, toes: false, noSkull: true,
+    legFrac: 0.49, headScale: 0.96, armFrac: 0.38, claws: true, toes: false, skull: {},
   }, m);
   rig.root.userData.height = b.height;
   kagariHead(rig, m, L);
   // silky hair: swept and spiky for most, longer for the Shade and Emberhorn
   const long = L.id === 'shade' || L.id === 'emberhorn' || L.id === 'stormhorn';
-  const hg = hair(rig.head, rig.headR, hairMat, { volume: 1.1, length: long ? 2.4 : 0, spiky: L.id === 'ogre' ? 0.7 : 1.05, seed: 41 + L.id.length, swept: true, fringe: false });
-  // sit the hair's base cap higher and narrower, behind the face and the horn crests
-  const cap = hg.children[0];
-  cap.scale.x *= 0.92;
-  cap.position.y += rig.headR * 0.1;
-  cap.position.z -= rig.headR * 0.06;
-  // anime bangs: a few sharp locks falling over the forehead
-  const r = rig.headR;
-  const bangs = L.id === 'shade' ? 7 : 5;
-  const bangMat = hg.children[1]?.material || hairMat;
-  for (let i = 0; i < bangs; i++) {
-    const k = i / (bangs - 1) - 0.5; // -0.5 .. 0.5 across the brow
-    const lock = new THREE.Mesh(new THREE.ConeGeometry(r * 0.1, r * (0.42 - Math.abs(k) * 0.2 + (i % 2) * 0.06), 6), bangMat);
-    lock.rotation.set(Math.PI - 0.45, 0, k * 0.7 + (L.id === 'shade' ? 0.25 : 0));
-    lock.position.set(k * r * 0.9, r * 0.4, r * 0.8 - Math.abs(k) * r * 0.32);
-    lock.scale.z = 0.45;
-    lock.castShadow = false;
-    hg.add(lock);
-  }
+  hair(rig, hairMat, { volume: 1.1, length: long ? 2.4 : 0, spiky: L.id === 'ogre' ? 0.7 : 1.05, seed: 41 + L.id.length, swept: true, fringe: false });
   kagariHorns(rig, L, stage);
   coreLines(rig, L, stage);
   rig.lineage = L.id;

@@ -1,6 +1,7 @@
 """Give a sculpted body (public/models/*.bin) a blank face: no eye sockets, brows, nose or mouth.
-  dwarf:  the bare skin of the face is let go and re-stretched as one smooth curve between the hair,
-          the beard and the forehead (a biharmonic patch), so the nose, brows and sockets are gone
+  dwarf:  the bare skin of the face is let go and re-stretched between the hair, the beard and the
+          forehead (a biharmonic patch), so the nose, brows and sockets are gone, then rounded off
+          into one oval curve with no ridges
   dragon: the open muzzle in front of the cheeks is cut away and a smooth closed one put over it
 Run once on a sculpt as build.py wrote it:  python tools/sculpt/blank_face.py dwarf in.bin out.bin
 Needs numpy and scipy."""
@@ -42,8 +43,24 @@ def dwarf(p, tag, f):
     Q = (L.T @ L).tocsr()
     a, b = np.where(face)[0], np.where(~face)[0]
     p[a] = spsolve(Q[a][:, a].tocsc(), -(Q[a][:, b] @ p[b]))
+    # round it off: at each height the skin moves onto an oval, fully once it is a few points in from the edge
+    deep, seen = np.zeros(nv), ~face
+    for ring in range(1, 6):
+        seen = seen | (A @ seen > 0)
+        deep += ~seen
+    into = np.clip(deep / 3, 0, 1); into = into * into * (3 - 2 * into)
+    wide, long = (np.interp(p[:, 1], OVAL[:, 0], OVAL[:, k]) for k in (1, 2))
+    th = np.arctan2(p[:, 0], p[:, 2]); now = np.hypot(p[:, 0], p[:, 2])
+    k = 1 + into * (1 / np.hypot(np.sin(th) / wide, np.cos(th) / long) / np.maximum(now, 1e-6) - 1)
+    p[a, 0] *= k[a]; p[a, 2] *= k[a]
+    mean = diags(1 / np.asarray(A.sum(1)).ravel()) @ A
+    for _ in range(40): p[a] += 0.5 * ((mean @ p)[a] - p[a])
     tag[bare] = (tag[bare] & 0xF0) | SKIN
     return p, tag, f
+
+# (as shares of the body's height: height, half width, how far the front comes forward)
+OVAL = np.array([(0.79, 0.150, 0.178), (0.82, 0.136, 0.163), (0.84, 0.128, 0.156), (0.86, 0.123, 0.151), (0.88, 0.120, 0.147),
+                 (0.90, 0.117, 0.142), (0.92, 0.113, 0.136), (0.94, 0.107, 0.127), (0.97, 0.090, 0.108)])
 
 def dragon(p, tag, f):
     # the head looks a little to one side: `ax` runs from between the cheeks to the tip of the muzzle

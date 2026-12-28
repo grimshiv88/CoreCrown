@@ -14,7 +14,7 @@ import { bloodlineOf, dragonStage, HORN_STYLES } from '../data/dragons.mjs';
 import { kagariBody } from './hornfolk.js';
 import { animateModel } from './glbmodel.js';
 import {
-  sculptedHumanoid, blankHead, pointedEars, hair, raggedSkirt, flap, belt, wraps, chestStrap,
+  sculptedHumanoid, ROUND, pointedEars, hair, hairCap, raggedSkirt, flap, belt, wraps, chestStrap,
   furMantle, toothNecklace, warPaint, spikedCrown,
 } from './anatomy.js';
 
@@ -196,12 +196,6 @@ function humanoid(P, mats) {
 // Head features used by several races: ears, hair, a beard, a muzzle. The face itself stays blank.
 function headFeatures(rig, mats, f) {
   const { head, headR: r } = rig;
-  if (f.snout) {
-    const len = r * f.snout;
-    const snout = ellipsoid(r * f.snoutWide, r * 0.6, len, mats.skin);
-    snout.position.set(0, -r * 0.2, r * 0.35 + len * 0.45);
-    head.add(snout);
-  }
   if (f.ears) {
     for (const side of [-1, 1]) {
       let ear;
@@ -229,8 +223,7 @@ function headFeatures(rig, mats, f) {
     }
   }
   if (f.hair === 'long' || f.hair === 'curly' || f.hair === 'crest') {
-    const cap = ellipsoid(r * 0.97, r * 0.8, r * 1.02, mats.accent);
-    cap.position.set(0, r * 0.3, -r * 0.08);
+    const cap = hairCap(rig, mats.accent);
     cap.userData.under = 'helm'; // the hair on top goes under a helm; long hair still falls behind
     head.add(cap);
     if (f.hair === 'long') {
@@ -775,18 +768,18 @@ const BUILDERS = {
     const s = GOBLIN_STAGES[stage] || GOBLIN_STAGES[0];
     const human = form === 'humanoid';
     if (s.skinShift) shiftSkin(m, s.skinShift);
+    // a wide little head with a pointed chin when young, longer and stronger later; an ogre's is broad and square
+    const skull = s.broadJaw
+      ? { w: 0.96, h: 1.0, d: 0.94, taper: 0.16, chin: 0.05 }
+      : { w: 0.92, h: human || stage ? 1.02 : 0.94, d: 0.94, taper: human || stage >= 2 ? 0.42 : 0.5, chin: 0.08 };
     const rig = sculptedHumanoid({
       height: human ? s.hh : s.h, bulk: s.bulk, muscle: s.muscle, belly: s.belly || 0, chestBroad: s.chestBroad || 1,
       headScale: human ? 1 + (s.head - 1) * 0.35 : s.head, hunch: human ? s.hunch * 0.25 : s.hunch,
       armFrac: human ? Math.min(s.arm, 0.39) : s.arm, legFrac: human ? Math.max(s.leg, 0.47) : s.leg,
-      handScale: human ? 1 : s.hand, fingerLen: human ? 1 : s.fingers || 1, toes: true, noSkull: true, footScale: human ? 1.05 : 1.25,
+      handScale: human ? 1 : s.hand, fingerLen: human ? 1 : s.fingers || 1, toes: true, skull, footScale: human ? 1.05 : 1.25,
     }, m);
-    // a wide little head with a pointed chin when young, longer and stronger later; an ogre's is broad and square
-    blankHead(rig, m.skin, s.broadJaw
-      ? { w: 0.96, h: 1.0, d: 0.94, taper: 0.16, chin: 0.05 }
-      : { w: 0.92, h: human || stage ? 1.02 : 0.94, d: 0.94, taper: human || stage >= 2 ? 0.42 : 0.5, chin: 0.08 });
     pointedEars(rig.head, rig.headR, m, { size: s.ears * (human ? 0.75 : 1), lift: stage === 0 ? 0.25 : 0.4, sweep: 0.3 });
-    if (s.hair) hair(rig.head, rig.headR, m.accent, { ...s.hair, seed: 20 + stage });
+    if (s.hair) hair(rig, m.accent, { ...s.hair, seed: 20 + stage });
     wearOutfit(rig, m, s.outfit, 30 + stage);
     if (s.outfit.crown) spikedCrown(rig.head, rig.headR, { color: royalMetal(look) });
     const bend = human ? s.bend * 0.2 : s.bend;
@@ -841,8 +834,7 @@ const BUILDERS = {
     if (form === 'monster') {
       return quadruped({ length: 2.4, bulk: 1.0, neckRaise: 0.15, neckLen: 0.06, legHeight: 0.8, sprawl: 0.75 }, m);
     }
-    const rig = tieredHumanoid(m, stage, { height: 2.0, bulk: 1.1, legFrac: 0.46, headScale: 1.0, armFrac: 0.38, digitigrade: true, claws: true, bellyPlate: true });
-    headFeatures(rig, m, { snout: 1.0, snoutWide: 0.68 });
+    const rig = tieredHumanoid(m, stage, { height: 2.0, bulk: 1.1, legFrac: 0.46, headScale: 1.0, armFrac: 0.38, digitigrade: true, claws: true, bellyPlate: true, skull: { ...ROUND, muzzle: 0.75, muzzleWide: 0.95 } });
     // a head frill that grows with each evolution
     if (stage >= 1) spineSpikes(rig.head, 3 + stage, new THREE.Vector3(0, rig.headR * 0.95, rig.headR * 0.3), new THREE.Vector3(0, rig.headR * 0.5, -rig.headR * 0.9), rig.headR * (0.3 + stage * 0.1), m.accent);
     const t = tail(1.3 * (1 + stage * 0.08), 0.13 * (1 + stage * 0.06), m.skin, { segments: 8, droop: 0.1 });
@@ -855,8 +847,7 @@ const BUILDERS = {
   },
   naga(m, stage, form) {
     if (form === 'monster') return serpent({ length: 6, bulk: 1, hood: 1.3 + stage * 0.08 }, m);
-    const rig = tieredHumanoid(m, stage, { height: 1.9, bulk: 0.92, legFrac: 0.48, headScale: 1.0, armFrac: 0.37, bellyPlate: true });
-    headFeatures(rig, m, { snout: 0.7, snoutWide: 0.74 });
+    const rig = tieredHumanoid(m, stage, { height: 1.9, bulk: 0.92, legFrac: 0.48, headScale: 1.0, armFrac: 0.37, bellyPlate: true, skull: { ...ROUND, muzzle: 0.45, muzzleWide: 0.95 } });
     // the hood behind the head widens with each evolution
     const hood = ellipsoid(rig.headR * (1.4 + stage * 0.15), rig.headR * (1.5 + stage * 0.12), rig.headR * 0.12, m.belly);
     hood.position.set(0, -rig.headR * 0.1, -rig.headR * 0.75);
