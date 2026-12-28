@@ -472,7 +472,7 @@ export function hair(rig, baseMat, { volume = 1, length = 0, seed = 7, spiky = 1
 }
 
 // ---------- the blank face ----------
-// No character has a face (Mohammed, 2026-12-28): the front of every head is one smooth surface of
+// No character or beast has a face (Mohammed, 2026-12-28): the front of every head is one smooth surface of
 // skin, with no eyes, brows, nose or mouth and nothing on it that moves. A head is told apart by its
 // outline alone: how wide its jaw is, how far its chin comes down, its ears, hair and horns.
 // `w`, `h`, `d`: half its width, height and depth; `taper`: how much the jaw narrows to the chin
@@ -506,7 +506,7 @@ function blankHeadGeo(shape) {
   heads.set(key, g);
   return g;
 }
-function blankHead(rig, mat, shape = {}) {
+export function blankHead(rig, mat, shape = {}) {
   const { head, headR: r } = rig;
   const skull = new THREE.Mesh(blankHeadGeo(shape), mat);
   skull.scale.setScalar(r);

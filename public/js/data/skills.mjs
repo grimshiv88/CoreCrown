@@ -22,7 +22,7 @@ export const QUIET_NOTICE = 4; // (Silent Step: how close a monster must be to n
 export const SKILLS = {
   power_strike: { name: 'Power Strike', icon: '💥', type: 'strike', mult: 2, sp: 8, cd: 4, text: 'One heavy blow: double damage.', rank: 'basic', cls: ['swordsman', 'blacksmith', 'businessman', 'any'] },
   whirlwind: { name: 'Whirlwind', icon: '🌀', type: 'sweep', mult: 1.3, radius: 3.5, sp: 14, cd: 8, text: 'Spin and hit every foe around you.', rank: 'advanced', cls: ['swordsman', 'assassin', 'any'] },
-  charge: { name: 'Charge', icon: '🐗', type: 'dash', mult: 1.5, dist: 7, sp: 10, cd: 7, text: 'Rush forward and strike the first foe you meet.', rank: 'basic', cls: ['swordsman', 'tank', 'farmer', 'any'] },
+  charge: { name: 'Charge', icon: '💨', type: 'dash', mult: 1.5, dist: 7, sp: 10, cd: 7, text: 'Rush forward and strike the first foe you meet.', rank: 'basic', cls: ['swordsman', 'tank', 'farmer', 'any'] },
   battle_cry: { name: 'Battle Cry', icon: '📯', type: 'buff', stat: 'atk', pct: 30, secs: 15, sp: 15, cd: 30, text: '+30% ATK for 15 seconds.', rank: 'basic', cls: ['swordsman', 'assassin', 'any'] },
   iron_skin: { name: 'Iron Skin', icon: '🛡️', type: 'buff', stat: 'def', pct: 50, secs: 15, sp: 15, cd: 30, text: '+50% DEF for 15 seconds.', rank: 'basic', cls: ['tank', 'blacksmith', 'builder', 'any'] },
   second_wind: { name: 'Second Wind', icon: '💨', type: 'heal', pct: 25, sp: 18, cd: 40, text: 'Catch your breath: restore 25% of your HP.', rank: 'basic', cls: ['healer', 'farmer', 'businessman', 'potion_maker', 'any'] },
@@ -54,13 +54,13 @@ add('cleave', 'Cleave', '🪓', 'basic', ['swordsman', 'blacksmith'], 'Steel', '
 add('double_slash', 'Double Slash', '⚔️', 'basic', ['swordsman', 'assassin'], 'Steel', 'thrust', { type: 'strike', mult: 1.9, sp: 8, cd: 4 }, 'Two cuts so close they land as one.');
 add('piercing_thrust', 'Piercing Thrust', '🔱', 'basic', ['swordsman', 'tank'], 'Steel', 'thrust', { type: 'strike', mult: 1.8, sp: 7, cd: 4, effect: { id: 'bleed', chance: 0.25 } }, 'Drive the point straight through a guard.');
 add('heavy_smash', 'Heavy Smash', '🔨', 'basic', ['tank', 'blacksmith', 'builder'], 'Steel', 'hammer', { type: 'strike', mult: 2.1, sp: 10, cd: 6 }, 'Bring your whole weight down on one foe.');
-add('venom_fang', 'Venom Fang', '🐍', 'basic', ['assassin', 'potion_maker'], 'Nature', 'thrust', { type: 'strike', mult: 1.6, sp: 7, cd: 4, effect: { id: 'poison', chance: 0.6 } }, 'A blade wet with venom.');
+add('venom_fang', 'Venom Fang', '🗡️', 'basic', ['assassin', 'potion_maker'], 'Nature', 'thrust', { type: 'strike', mult: 1.6, sp: 7, cd: 4, effect: { id: 'poison', chance: 0.6 } }, 'A blade wet with venom.');
 add('flame_blade', 'Flame Blade', '🔥', 'advanced', ['swordsman', 'mage'], 'Fire', 'overhead', { type: 'strike', mult: 2.4, sp: 14, cd: 6, effect: { id: 'burn', chance: 0.5 } }, 'Your weapon catches fire for one blow.');
 add('frost_edge', 'Frost Edge', '🧊', 'advanced', ['swordsman', 'assassin'], 'Water', 'thrust', { type: 'strike', mult: 2.2, sp: 13, cd: 6, effect: { id: 'frost', chance: 0.6 } }, 'A cut so cold it numbs.');
 add('thunder_strike', 'Thunder Strike', '⚡', 'advanced', ['swordsman', 'tank'], 'Lightning', 'overhead', { type: 'strike', mult: 2.6, sp: 15, cd: 7 }, 'Lightning follows your blade down.');
 add('crushing_blow', 'Crushing Blow', '🪨', 'advanced', ['tank', 'blacksmith', 'builder'], 'Earth', 'hammer', { type: 'strike', mult: 2.7, sp: 16, cd: 7, effect: { id: 'frost', chance: 0.35 } }, 'A blow that cracks armour and leaves the foe reeling.');
 add('assassinate', 'Assassinate', '🗡️', 'expert', ['assassin'], 'Shadow', 'thrust', { type: 'strike', mult: 3.8, sp: 28, cd: 14, effect: { id: 'bleed', chance: 0.6 } }, 'One silent strike at a weak point.');
-add('dragon_fang', 'Dragon Fang', '🐉', 'expert', ['swordsman'], 'Fire', 'overhead', { type: 'strike', mult: 3.5, sp: 26, cd: 12, effect: { id: 'burn', chance: 0.6 } }, 'A cut with a dragon\'s fire behind it.');
+add('dragon_fang', 'Dragon Fang', '🔥', 'expert', ['swordsman'], 'Fire', 'overhead', { type: 'strike', mult: 3.5, sp: 26, cd: 12, effect: { id: 'burn', chance: 0.6 } }, 'A cut with a dragon\'s fire behind it.');
 add('titan_smash', 'Colossus Smash', '🪨', 'expert', ['tank', 'blacksmith', 'builder'], 'Earth', 'hammer', { type: 'strike', mult: 3.6, sp: 27, cd: 13 }, 'Strike with the strength of a giant.');
 add('heaven_splitter', 'Sky Splitter', '🌟', 'master', ['swordsman'], 'Light', 'overhead', { type: 'strike', mult: 5, sp: 48, cd: 25 }, 'A cut said to split the sky.');
 add('death_mark', 'Death Mark', '🎯', 'master', ['assassin'], 'Shadow', 'thrust', { type: 'strike', mult: 4.6, sp: 45, cd: 24, drain: 0.2, effect: { id: 'poison', chance: 1 } }, 'Mark a foe for death and feed on its life.');
@@ -89,7 +89,7 @@ add('spear_throw', 'Spear Throw', '🏹', 'advanced', ['swordsman', 'tank'], 'St
 add('lightning_lance', 'Lightning Lance', '🌩️', 'advanced', ['mage'], 'Lightning', 'lance', { type: 'bolt', mult: 2.5, reach: 22, magic: true, sp: 16, cd: 6 }, 'A spear of crackling lightning.');
 add('shadow_needle', 'Shadow Needle', '🪡', 'advanced', ['assassin'], 'Shadow', 'flick', { type: 'bolt', mult: 2.2, reach: 18, sp: 13, cd: 5, effect: { id: 'poison', chance: 0.5 } }, 'A needle of shadow nobody sees coming.');
 add('golden_barrage', 'Golden Barrage', '💰', 'advanced', ['businessman'], 'Gold', 'flick', { type: 'bolt', mult: 2.2, reach: 16, sp: 13, cd: 5 }, 'A hail of weighted coins.');
-add('dragon_breath', 'Dragon Breath', '🐲', 'expert', ['mage', 'swordsman'], 'Fire', 'roar', { type: 'bolt', breath: true, mult: 3.4, reach: 30, magic: true, sp: 28, cd: 13, effect: { id: 'burn', chance: 0.7 } }, 'Breathe a long cone of fire like a dragon: hardest up close, weaker far off.');
+add('dragon_breath', 'Dragon Breath', '🔥', 'expert', ['mage', 'swordsman'], 'Fire', 'roar', { type: 'bolt', breath: true, mult: 3.4, reach: 30, magic: true, sp: 28, cd: 13, effect: { id: 'burn', chance: 0.7 } }, 'Breathe a long cone of fire like a dragon: hardest up close, weaker far off.');
 add('sniper_dagger', 'Sniper Dagger', '🎯', 'expert', ['assassin'], 'Shadow', 'throw', { type: 'bolt', mult: 3.3, reach: 28, sp: 26, cd: 12, effect: { id: 'bleed', chance: 0.5 } }, 'A dagger thrown from far, far away.');
 add('holy_spear', 'Radiant Spear', '☀️', 'expert', ['healer'], 'Light', 'lance', { type: 'bolt', mult: 3.2, reach: 24, magic: true, sp: 26, cd: 12 }, 'A spear of light thrown from on high.');
 add('fortune_shot', 'Fortune Shot', '🪙', 'expert', ['businessman'], 'Gold', 'flick', { type: 'bolt', mult: 3.2, reach: 20, sp: 26, cd: 12, drain: 0.15 }, 'A golden coin that always finds its mark.');
@@ -105,7 +105,7 @@ add('wind_walk', 'Wind Walk', '🍃', 'advanced', ['any'], 'Wind', 'shadow', { t
 add('phantom_rush', 'Phantom Rush', '💨', 'expert', ['assassin'], 'Shadow', 'shadow', { type: 'dash', mult: 3.2, dist: 13, sp: 26, cd: 13, drain: 0.1 }, 'Become a shadow and pass through a foe.');
 add('meteor_dive', 'Meteor Dive', '☄️', 'expert', ['swordsman', 'tank'], 'Fire', 'charge', { type: 'dash', mult: 3.4, dist: 12, sp: 28, cd: 14, effect: { id: 'burn', chance: 0.5 } }, 'Crash into a foe like a falling star.');
 add('flash_step', 'Flash Step', '✨', 'master', ['assassin', 'swordsman'], 'Light', 'shadow', { type: 'dash', mult: 4.5, dist: 16, sp: 44, cd: 22 }, 'Gone before the eye can follow.');
-add('dragon_charge', 'Dragon Charge', '🐉', 'master', ['tank'], 'Fire', 'charge', { type: 'dash', mult: 4.4, dist: 15, sp: 46, cd: 24, stun: 2 }, 'Charge with the weight of a dragon.');
+add('dragon_charge', 'Dragon Charge', '🪽', 'master', ['tank'], 'Fire', 'charge', { type: 'dash', mult: 4.4, dist: 15, sp: 46, cd: 24, stun: 2 }, 'Charge with the weight of a dragon.');
 // HEALING
 add('bandage', 'Bandage', '🩹', 'basic', ['any'], 'Steel', 'mend', { type: 'heal', pct: 15, sp: 6, cd: 20 }, 'Bind your wounds.');
 add('first_aid', 'First Aid', '⛑️', 'basic', ['healer', 'tank'], 'Light', 'mend', { type: 'heal', pct: 20, sp: 8, cd: 18 }, 'Quick, careful care for your wounds.');
@@ -118,7 +118,7 @@ add('troll_blood', 'Boghulk Frame', '🔩', 'advanced', ['tank'], 'Nature', 'bre
 add('life_surge', 'Life Surge', '💗', 'expert', ['healer'], 'Light', 'channel', { type: 'heal', pct: 60, sp: 34, cd: 40 }, 'A flood of life fills you.');
 add('elixir_of_life', 'Full Restorative', '🧪', 'expert', ['potion_maker'], 'Water', 'eat', { type: 'heal', pct: 55, sp: 30, cd: 40 }, 'Drink a dose that heals almost anything.');
 add('divine_grace', 'Radiant Grace', '💛', 'master', ['healer'], 'Light', 'channel', { type: 'heal', pct: 75, sp: 45, cd: 60 }, 'The light itself mends you.');
-add('phoenix_rebirth', 'Emberwing Rise', '🐦‍🔥', 'master', ['healer', 'mage'], 'Fire', 'channel', { type: 'heal', pct: 90, sp: 50, cd: 90 }, 'Rise from the flames, nearly whole.');
+add('phoenix_rebirth', 'Emberwing Rise', '🔥', 'master', ['healer', 'mage'], 'Fire', 'channel', { type: 'heal', pct: 90, sp: 50, cd: 90 }, 'Rise from the flames, nearly whole.');
 // DEFENCE: guards that raise DEF
 add('guard', 'Guard', '🛡️', 'basic', ['any'], 'Steel', 'brace', { type: 'buff', stat: 'def', pct: 30, secs: 10, sp: 8, cd: 20 }, 'Raise your guard.');
 add('parry_stance', 'Parry Stance', '🤺', 'basic', ['swordsman'], 'Steel', 'brace', { type: 'buff', stat: 'def', pct: 35, secs: 8, sp: 8, cd: 18 }, 'Ready to turn any blow aside.');
@@ -132,7 +132,7 @@ add('unbreakable', 'Unbreakable', '💎', 'expert', ['tank'], 'Earth', 'brace', 
 add('aegis', 'Aegis', '🛡️', 'expert', ['healer', 'tank'], 'Light', 'raise', { type: 'buff', stat: 'def', pct: 90, secs: 15, sp: 32, cd: 60 }, 'The shield of the sky.');
 add('storm_ward', 'Storm Ward', '🌀', 'expert', ['mage'], 'Lightning', 'brace', { type: 'buff', stat: 'def', pct: 80, secs: 15, sp: 30, cd: 55 }, 'Lightning circles you and turns blows away.');
 add('divine_bulwark', 'Radiant Bulwark', '🧱', 'master', ['tank', 'healer'], 'Light', 'raise', { type: 'buff', stat: 'def', pct: 150, secs: 12, sp: 48, cd: 90 }, 'A wall that the sky itself holds up.');
-add('dragon_scales', 'Dragon Scales', '🐲', 'master', ['any'], 'Fire', 'brace', { type: 'buff', stat: 'def', pct: 130, secs: 20, sp: 46, cd: 90 }, 'Grow the scales of a dragon.');
+add('dragon_scales', 'Dragon Scales', '🔶', 'master', ['any'], 'Fire', 'brace', { type: 'buff', stat: 'def', pct: 130, secs: 20, sp: 46, cd: 90 }, 'Grow the scales of a dragon.');
 // SUPPORT: cries and focus that raise ATK or MATK
 add('focus', 'Focus', '🎯', 'basic', ['any'], 'Steel', 'breathe', { type: 'buff', stat: 'atk', pct: 20, secs: 15, sp: 8, cd: 25 }, 'Breathe in and aim true.');
 add('sharpen_blade', 'Sharpen Blade', '🔪', 'basic', ['blacksmith', 'swordsman'], 'Steel', 'coin', { type: 'buff', stat: 'atk', pct: 25, secs: 20, sp: 10, cd: 30 }, 'A quick stroke of the whetstone.');

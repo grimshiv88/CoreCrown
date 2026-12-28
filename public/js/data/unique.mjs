@@ -27,7 +27,7 @@ const KINDS = {
   fury: { type: 'buff', stat: 'atk', icon: '🔥', pct: [15, 25, 35, 50, 70, 90, 400], secs: [8, 10, 12, 15, 18, 22, 60], what: (p) => `+${p.pct}% ATK for ${p.secs} s` },
   ward: { type: 'buff', stat: 'def', icon: '🛡️', pct: [25, 40, 55, 75, 100, 130, 600], secs: [8, 10, 12, 15, 18, 22, 60], what: (p) => `+${p.pct}% DEF for ${p.secs} s` },
   freeze: { type: 'sweep', icon: '❄️', mult: [0.6, 0.8, 1, 1.3, 1.7, 2.2, 10], radius: [3, 4, 5, 6, 8, 10, 30], hold: [2, 3, 4, 5, 6, 8, 20], what: (p) => `${p.mult}× damage within ${p.radius} m, and every foe hit is slowed for ${p.hold} s` },
-  devour: { type: 'strike', icon: '🦷', mult: [1.3, 1.8, 2.4, 3.2, 4.2, 5.5, 24], drain: [0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 1], what: (p) => `one blow for ${p.mult}× damage that heals you by ${Math.round(p.drain * 100)}% of it` },
+  devour: { type: 'strike', icon: '💥', mult: [1.3, 1.8, 2.4, 3.2, 4.2, 5.5, 24], drain: [0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 1], what: (p) => `one blow for ${p.mult}× damage that heals you by ${Math.round(p.drain * 100)}% of it` },
 };
 export const UNIQUE_KINDS = Object.keys(KINDS);
 // each kind of power in plain words (for lists and filters)
@@ -201,7 +201,7 @@ export function uniqueAbility(c) {
   const t = uniqueTier(c?.level || 1);
   // Appraisal isn't a blow: it opens the Appraisal window
   if (u.kind === 'appraise') {
-    return { id: 'unique', unique: true, name: u.name, kind: u.kind, element: u.element, icon: '👁️', type: 'appraise', sp: 0, cd: 2, tier: t, rank, fit: u.fit, desc: uniqueDesc(u),
+    return { id: 'unique', unique: true, name: u.name, kind: u.kind, element: u.element, icon: '🔍', type: 'appraise', sp: 0, cd: 2, tier: t, rank, fit: u.fit, desc: uniqueDesc(u),
       text: `${u.text} Use it to appraise what is around you, or anyone by name.` };
   }
   const k = KINDS[u.kind];

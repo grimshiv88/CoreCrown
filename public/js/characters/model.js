@@ -14,7 +14,7 @@ import { bloodlineOf, dragonStage, HORN_STYLES } from '../data/dragons.mjs';
 import { kagariBody } from './hornfolk.js';
 import { animateModel } from './glbmodel.js';
 import {
-  sculptedHumanoid, ROUND, pointedEars, hair, hairCap, raggedSkirt, flap, belt, wraps, chestStrap,
+  sculptedHumanoid, ROUND, blankHead, pointedEars, hair, hairCap, raggedSkirt, flap, belt, wraps, chestStrap,
   furMantle, toothNecklace, warPaint, spikedCrown,
 } from './anatomy.js';
 
@@ -45,8 +45,6 @@ function makeMaterials(raceId, look, stage) {
     bone: new THREE.MeshStandardMaterial({ color: '#e9e0c8', roughness: 0.55 }),
     cloth: new THREE.MeshStandardMaterial({ color: '#5a4630', roughness: 0.9 }),
     metal: new THREE.MeshStandardMaterial({ color: stage >= 4 ? royalMetal(look) : '#8f949c', roughness: 0.35, metalness: 0.8 }),
-    eye: new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: 0.6 + stage * 0.25, roughness: 0.2 }),
-    pupil: new THREE.MeshStandardMaterial({ color: '#0a0a0a', roughness: 0.3 }),
     glow: new THREE.MeshStandardMaterial({ color: eyeHex, emissive: eyeHex, emissiveIntensity: glow * 3, transparent: true, opacity: 0.85 }),
     wing: new THREE.MeshStandardMaterial({
       color: raceId === 'fairy' ? accentHex : new THREE.Color(skinHex).multiplyScalar(0.7),
@@ -170,20 +168,6 @@ function wing(span, mat, kind) {
     }
   }
   return g;
-}
-
-// Eyes, for the beasts on four legs and the great snakes only: a character has none (anatomy.js blankHead)
-function addEyes(head, r, mats, { spacing = 0.42, forward = 0.82, height = 0.12, size = 0.17, slit = false } = {}) {
-  for (const side of [-1, 1]) {
-    const eye = ellipsoid(r * size, r * size, r * size * 0.7, mats.eye);
-    eye.position.set(side * r * spacing, r * height, r * forward);
-    head.add(eye);
-    const pupil = ellipsoid(r * size * (slit ? 0.22 : 0.5), r * size * (slit ? 0.8 : 0.5), r * size * 0.3, mats.pupil);
-    pupil.position.set(side * r * spacing, r * height, r * forward + r * size * 0.62);
-    head.add(pupil);
-    // (they shut for a blink: see idleLife)
-    (head.userData.eyes ??= []).push(eye, pupil);
-  }
 }
 
 // ---------- the humanoid body (all player races, and the humanoid form of monsters) ----------
@@ -370,14 +354,7 @@ function quadruped(P, mats) {
   rig.head = head;
   const r = L * 0.055;
   rig.headR = r;
-  head.add(ellipsoid(r * 0.95, r * 0.8, r, mats.skin));
-  const snout = ellipsoid(r * 0.55, r * 0.42, r * 1.1, mats.skin);
-  snout.position.set(0, -r * 0.15, r * 1.2);
-  head.add(snout);
-  const jaw = ellipsoid(r * 0.48, r * 0.2, r * 1.0, mats.belly);
-  jaw.position.set(0, -r * 0.48, r * 1.0);
-  head.add(jaw);
-  addEyes(head, r, mats, { spacing: 0.5, forward: 0.55, height: 0.3, size: 0.22, slit: true });
+  blankHead(rig, mats.skin, { ...ROUND, w: 0.95, h: 0.8, d: 1, muzzle: 1.25, muzzleWide: 0.95 });
 
   for (const [fz, side] of [[1, -1], [1, 1], [-1, -1], [-1, 1]]) {
     const hip = new THREE.Group();
@@ -453,17 +430,7 @@ function serpent(P, mats) {
   rig.head = head;
   const r = R * 1.5;
   rig.headR = r;
-  head.add(ellipsoid(r * 0.8, r * 0.5, r * 1.1, mats.skin));
-  const jaw = ellipsoid(r * 0.65, r * 0.18, r * 0.95, mats.belly);
-  jaw.position.set(0, -r * 0.32, r * 0.1);
-  head.add(jaw);
-  addEyes(head, r, mats, { spacing: 0.55, forward: 0.55, height: 0.3, size: 0.2, slit: true });
-  for (const side of [-1, 1]) {
-    const f = cone(r * 0.04, r * 0.4, mats.bone);
-    f.rotation.x = Math.PI;
-    f.position.set(side * r * 0.25, -r * 0.4, r * 0.8);
-    head.add(f);
-  }
+  blankHead(rig, mats.skin, { ...ROUND, w: 0.8, h: 0.55, d: 1.1, muzzle: 0.5, muzzleWide: 0.95 });
   if (P.hood) {
     const hood = ellipsoid(r * P.hood, r * P.hood * 0.9, r * 0.12, mats.belly);
     hood.position.set(0, -r * 0.2, -r * 0.9);
@@ -823,7 +790,7 @@ const BUILDERS = {
         rig.wings.push(w);
       }
     }
-    const light = new GlowLight(m.eye.color, form === 'humanoid' ? 0.6 : 0.3, H * 6);
+    const light = new GlowLight(m.glow.color, form === 'humanoid' ? 0.6 : 0.3, H * 6);
     light.position.y = H * 0.6;
     rig.root.add(light);
     rig.hovers = true;
@@ -883,7 +850,7 @@ const BUILDERS = {
       const root = buildDragonBody({
         len: S.length, young: stage === 0, horns: S.horns, spines: S.spines, frill: stage >= 3, crown: stage >= 5, hornStyle, hornSize: stage === 0 ? 0.5 : 1,
         colors: {
-          scales: hex(m.skin.color), belly: look.belly || line.belly, wing: look.wing || line.wing, eye: hex(m.eye.color),
+          scales: hex(m.skin.color), belly: look.belly || line.belly, wing: look.wing || line.wing,
           horn: look.hornColor || (stage >= 5 ? line.ancientHorn : line.horn), spine: look.hornColor || line.horn, tip: stage >= 5 ? '#2a2010' : line.tip,
         },
       });
@@ -1002,7 +969,6 @@ export function buildCharacter({ race, form = 'monster', stage = 0, growth = 0, 
   // (Awakenings: data/awakening.mjs)
   const awaken = Math.min(5, Math.floor(Number(look.awaken) || 0));
   const tint = typeof look.awakenTint === 'string' ? look.awakenTint : '#fff1a8';
-  if (awaken >= 3) { mats.eye.color.set(tint); mats.eye.emissive.set(tint); mats.eye.emissiveIntensity += awaken * 0.3; }
   const rig = BUILDERS[race](mats, stage, form, look);
   rig.race = race;
   rig.form = form;
@@ -1098,18 +1064,18 @@ function walkCycle(rig, t, speed) {
   }
   if (rig.head) {
     rig.headX0 ??= rig.head.rotation.x;
-    rig.head.rotation.x = rig.headX0 - 0.15 * r; // eyes stay on the road ahead
+    rig.head.rotation.x = rig.headX0 - 0.15 * r; // it keeps facing the road ahead
   }
   idleLife(rig, t, dt, a);
 }
 
 // Standing, a body is never quite still: it breathes (the chest rises and the shoulders lift a
 // little, about 16 breaths a minute), now and then shifts its weight onto the other foot (that
-// hip drops, the free knee eases), looks about, and blinks. All of it fades out as it walks
+// hip drops, the free knee eases), and looks about. All of it fades out as it walks
 // off; the look comes back to straight ahead. Each body keeps its own rhythm, so a crowd
 // doesn't breathe in step. `a` 0 standing .. 1 walking.
 function idleLife(rig, t, dt, a) {
-  const L = (rig.life ??= { seed: Math.random() * 100, rate: 0.85 + Math.random() * 0.3, look: 0, lookTo: 0, tilt: 0, next: 0, shift: 0, shiftTo: 1, blink: -1, blinkAt: 1 + Math.random() * 3 });
+  const L = (rig.life ??= { seed: Math.random() * 100, rate: 0.85 + Math.random() * 0.3, look: 0, lookTo: 0, tilt: 0, next: 0, shift: 0, shiftTo: 1 });
   const still = 1 - a;
   if (t >= L.next) {
     L.next = t + (2.5 + Math.random() * 5) / L.rate;
@@ -1123,18 +1089,6 @@ function idleLife(rig, t, dt, a) {
   L.tilt += ((L.tiltTo || 0) * still - L.tilt) * ease;
   L.shift += (L.shiftTo - L.shift) * (1 - Math.exp(-dt * 1.6));
   if (rig.head) { rig.head.rotation.y = L.look; rig.head.rotation.x += L.tilt; }
-  // blinking: every 2 to 6 seconds, the lids shut for about an eighth of a second (sometimes twice)
-  const eyes = rig.head?.userData.eyes;
-  if (eyes) {
-    if (L.blink < 0 && t >= L.blinkAt) { L.blink = t; L.blinkAt = t + (Math.random() < 0.15 ? 0.3 : 2 + Math.random() * 4); }
-    const k = L.blink < 0 ? 1 : (t - L.blink) / 0.13;
-    const open = k >= 1 ? 1 : Math.max(0.08, Math.abs(1 - 2 * k));
-    if (k >= 1) L.blink = -1;
-    if (open !== L.open) {
-      L.open = open;
-      for (const e of eyes) { e.userData.sy ??= e.scale.y; e.scale.y = e.userData.sy * open; }
-    }
-  }
   if (still < 0.01 || !rig.arms) return; // (a beast on four legs stands square; it breathes in beasts.js's own way)
   const br = Math.sin((t * L.rate + L.seed) * (Math.PI * 2 / 3.8)) * still;
   if (rig.spine) rig.spine.rotation.x -= 0.02 * br; // (the chest lifts as it breathes in)
@@ -1216,7 +1170,7 @@ export function animateCharacter(character, t, speed = 0) {
     rig.baseTorsoY ??= rig.torso.position.y;
     rig.torso.position.y = rig.baseTorsoY + (speed > 0.05 ? Math.abs(Math.cos(cycle)) * 0.03 * Math.min(speed, 2) : 0);
     if (rig.head) rig.head.rotation.x = Math.sin(cycle * 2) * swing * 0.05;
-    // standing, a beast looks about, now and then lowers its head to sniff the ground, and blinks
+    // standing, a beast looks about, now and then lowers its head to the ground
     const G = (rig.gait ??= { last: t });
     const dt = Math.max(0, Math.min(0.1, t - G.last));
     G.last = t;

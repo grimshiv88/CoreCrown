@@ -16,7 +16,7 @@ function mat(color, rough = 0.92, metal = 0) {
   if (!mats.has(k)) mats.set(k, new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal }));
   return mats.get(k);
 }
-// something lit from within (a Heart Gem, glowing eyes, rune stripes): its own colour, no lights
+// something lit from within (a Heart Gem, rune stripes): its own colour, no lights
 function glow(color, k = 1) {
   const key = `glow|${color}|${k}`;
   if (!mats.has(key)) mats.set(key, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.9 * k, roughness: 0.4, metalness: 0 }));
@@ -31,7 +31,6 @@ function crystal(color) {
 const STONE = () => mat('#6e6a62', 0.98);
 const MOSS = () => mat('#4e7a2e', 1);
 const BONE = () => mat('#d8d0bc', 0.7);
-const EYE = (a) => (a && a.glow ? glow(a.glow, 0.8) : mat('#120c08', 0.3));
 
 // Merge every mesh under `g` (fixed to it) into one mesh per material, in g's own frame. The merged
 // shapes of a kind are the same every time (only colours differ from one creature to the next), so
@@ -128,25 +127,29 @@ function shard(parent, m, at, rot, len, r) {
 // A point `k` of the way along from a to b
 const along = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 
+// The head: one smooth shape from the back of the skull to a rounded muzzle `ml` long, sloping down.
+// No creature has a face (Mohammed, 2026-12-28): no eyes, nose, beak or mouth.
+function muzzleHead(hs, ml) {
+  const g = new THREE.SphereGeometry(1, 18, 16).rotateX(Math.PI / 2); // (poles front and back)
+  const p = g.attributes.position, tip = hs * 0.45 + ml;
+  for (let i = 0; i < p.count; i++) {
+    const z = p.getZ(i), k = Math.max(0, z); // 0 at the widest part, 1 at the tip
+    const slim = (1 - 0.45 * k * k * (3 - 2 * k)) / Math.max(0.05, 1 - k * k) ** 0.17; // (narrower, with a blunt round end)
+    p.setXYZ(i, p.getX(i) * hs * 0.92 * slim, p.getY(i) * hs * 0.95 * slim - k * k * ml * 0.3, z < 0 ? z * hs * 1.05 : z * tip);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
 function buildHead(a, parent, T, decos) {
   const head = new THREE.Group();
   parent.add(head);
   const hd = deco(head, decos); // (horns, plumes and the like: baked into one mesh per material)
   const hs = T * (a.shape === 'quad' ? 0.085 : 0.1) * (a.ears === 'round' ? 1.25 : 1);
   const faceM = mat(a.face || a.coat);
-  const skull = mesh(sphere(hs), faceM, hd);
-  skull.scale.set(0.9, 0.95, 1.1);
   const snout = a.snout || (a.ears === 'horse' || a.ears === 'donkey' ? 1.5 : a.ears === 'cow' ? 1.1 : 1);
   const ml = hs * 1.9 * snout;
-  const muzzle = mesh(new THREE.CylinderGeometry(hs * 0.42, hs * 0.72, ml, 10), faceM, hd);
-  muzzle.rotation.x = Math.PI / 2 + 0.38;
-  muzzle.position.set(0, -hs * 0.35, ml / 2 + hs * 0.25);
-  // the nose, darker
-  const tipZ = hs * 0.25 + ml * 0.97, tipY = -hs * 0.35 - Math.sin(0.38) * ml / 2 - hs * 0.1;
-  mesh(sphere(hs * 0.42, 10), mat(a.ears === 'cow' ? '#c89a8a' : a.dark, 0.6), hd, 0, tipY + hs * 0.1, tipZ).scale.set(1, 0.8, 0.6);
-  if (a.blaze) mesh(new THREE.BoxGeometry(hs * 0.25, hs * 0.05, ml * 0.9), mat('#f4f0e8'), muzzle, 0, 0, 0).position.set(0, 0, hs * 0.5);
-  // eyes, at the sides
-  for (const s of [-1, 1]) mesh(sphere(hs * 0.13, 8), EYE(a), hd, s * hs * 0.72, hs * 0.2, hs * 0.45);
+  mesh(muzzleHead(hs, ml), faceM, hd);
   // ears
   const earM = mat(a.coat), inM = mat('#c8a090');
   const ear = { deer: [0.5, 0.95, 0.9], horse: [0.28, 0.75, 0.5], donkey: [0.38, 1.6, 0.6], cow: [0.45, 0.6, 1.7], goat: [0.3, 0.7, 1.3], fox: [0.4, 0.8, 0.3], round: [0.35, 0.35, 0.2], small: [0.3, 0.45, 1.4] }[a.ears] || [0.3, 0.6, 1];
@@ -466,9 +469,7 @@ function buildHopper(a, root, decos) {
   const head = new THREE.Group(); neck.add(head); head.rotation.x = -0.4;
   const hd = deco(head, decos);
   const hs = r * 0.55;
-  mesh(sphere(hs), coat, hd).scale.set(0.85, 0.9, 1.2);
-  mesh(sphere(hs * 0.45, 8), mat(a.dark, 0.5), hd, 0, -hs * 0.15, hs * 1.1);
-  for (const s of [-1, 1]) mesh(sphere(hs * 0.18, 8), EYE(a), hd, s * hs * 0.7, hs * 0.2, hs * 0.5);
+  mesh(muzzleHead(hs, hs), coat, hd);
   const ears = [];
   for (const s of [-1, 1]) {
     const e = new THREE.Group(); e.position.set(s * hs * 0.35, hs * 0.7, -hs * 0.3); e.rotation.set(-0.35, 0, -s * 0.18); head.add(e);
@@ -518,10 +519,10 @@ function buildBird(a, root, decos) {
   if (a.fan) {
     const fan = mesh(new THREE.CylinderGeometry(r * 1.6, r * 1.6, r * 0.08, 16, 1, false, -Math.PI / 2, Math.PI), a.fanCrystal ? crystal(gl) : mat(a.coat), bd, 0, r * 0.5, -r * 1.1);
     fan.rotation.x = Math.PI / 2 - 0.25;
-    // glowing eyes along the fan's edge
+    // glowing shards along the fan's edge
     if (a.fanCrystal) for (let i = 0; i < 7; i++) {
       const ang = -Math.PI / 2 + (i + 0.5) / 7 * Math.PI;
-      mesh(sphere(r * 0.13, 6), glow(gl, 1.2), bd, Math.sin(ang) * r * 1.45, r * 0.5 + Math.cos(ang) * r * 1.4 * Math.cos(0.25), -r * 1.1 - Math.cos(ang) * r * 1.4 * Math.sin(0.25) - r * 0.04);
+      mesh(new THREE.OctahedronGeometry(r * 0.13, 0), glow(gl, 1.2), bd, Math.sin(ang) * r * 1.45, r * 0.5 + Math.cos(ang) * r * 1.4 * Math.cos(0.25), -r * 1.1 - Math.cos(ang) * r * 1.4 * Math.sin(0.25) - r * 0.04);
     }
   } else {
     const nt = a.tails || 1;
@@ -554,11 +555,7 @@ function buildBird(a, root, decos) {
   const head = new THREE.Group(); head.position.y = neckLen; head.rotation.x = -0.25; neck.add(head);
   const hd = deco(head, decos);
   const hs = r * (a.longNeck ? 0.38 : 0.45);
-  mesh(sphere(hs, 10), mat(a.head || a.coat), hd);
-  const beak = mesh(new THREE.ConeGeometry(hs * (a.water ? 0.5 : 0.35), hs * (a.water ? 1.8 : 1.1), 8), mat(a.beak, 0.5), hd, 0, -hs * 0.1, hs * 1.2);
-  beak.rotation.x = Math.PI / 2;
-  if (a.water) beak.scale.x = 1.5;
-  for (const s of [-1, 1]) mesh(sphere(hs * 0.18, 6), EYE(a), hd, s * hs * 0.75, hs * 0.2, hs * 0.35);
+  mesh(muzzleHead(hs, hs * (a.water ? 0.8 : 0.4)), mat(a.head || a.coat), hd);
   // a plume on the head: a crystal fin, a tuft of feathers, or a crest that crackles with sparks
   if (a.plume === 'fin') { const f = mesh(new THREE.ConeGeometry(hs * 0.5, hs * 1.6, 4), crystal(gl), hd, 0, hs * 1.1, -hs * 0.3); f.rotation.x = -0.6; f.scale.z = 0.25; }
   else if (a.plume === 'tuft') for (const k of [-0.35, 0, 0.35]) { const f = mesh(new THREE.ConeGeometry(hs * 0.12, hs * 1.4, 5), mat(a.dark, 0.7), hd, k * hs * 0.4, hs * 1.3, -hs * 0.1); f.rotation.set(-0.4, 0, -k); mesh(sphere(hs * 0.12, 6), glow(gl, 1), hd, k * hs * 0.75, hs * 1.95, -hs * 0.35); }

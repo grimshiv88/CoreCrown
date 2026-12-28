@@ -15,7 +15,7 @@
 // where:  the regions it lives in ('farm' = only kept on farms), and whether it keeps to woods
 //
 // What makes each one unreal (world/animalbody.js builds these):
-//   glow     the colour of its Heart Gem (shows on the chest) and of its eyes
+//   glow     the colour of its Heart Gem (shows on the chest)
 //   runes    glowing stripes along the flanks, in the glow colour
 //   legs6    a third pair of legs, mid-body
 //   tails    two or three tails
@@ -55,11 +55,11 @@ export const ANIMALS = {
   camel: { name: 'Dunestrider', shape: 'quad', len: 3, tall: 1.9, legs: 0.66, temper: 'calm', speed: 7, hp: 120, meat: 'camel', cuts: 8, hide: 3,
     coat: '#c88a5a', belly: '#e0b088', dark: '#6a3a2a', ears: 'small', tail: 'tuft', humps: 2, legs6: true, frill: true, glow: '#5af0d8', neck: 0.95, neckUp: 0.35, girth: 1.05, where: ['sun'], herd: [2, 4] },
   duck: { name: 'Reedglider', shape: 'bird', len: 0.5, tall: 0.4, temper: 'shy', speed: 4, hp: 5, meat: 'poultry', cuts: 1, hide: 0,
-    coat: '#3a6a6a', belly: '#a8d0c8', dark: '#e0902a', head: '#1e4a6a', beak: '#d8b030', plume: 'fin', glow: '#5affe0', where: ['mire', 'heart'], water: true, herd: [2, 5] },
+    coat: '#3a6a6a', belly: '#a8d0c8', dark: '#e0902a', head: '#1e4a6a', plume: 'fin', glow: '#5affe0', where: ['mire', 'heart'], water: true, herd: [2, 5] },
   goose: { name: 'Fogwing', shape: 'bird', len: 0.8, tall: 0.7, temper: 'shy', speed: 5, hp: 9, meat: 'poultry', cuts: 2, hide: 0,
-    coat: '#9aa0b0', belly: '#eceef4', dark: '#7a7088', head: '#5a5a70', beak: '#3a3a4a', longNeck: true, frill: true, streamers: true, glow: '#c8d0ff', where: ['mire', 'frost'], water: true, herd: [3, 6] },
+    coat: '#9aa0b0', belly: '#eceef4', dark: '#7a7088', head: '#5a5a70', longNeck: true, frill: true, streamers: true, glow: '#c8d0ff', where: ['mire', 'frost'], water: true, herd: [3, 6] },
   partridge: { name: 'Dustbobbin', shape: 'bird', len: 0.32, tall: 0.28, temper: 'shy', speed: 5, hp: 4, meat: 'poultry', cuts: 1, hide: 0,
-    coat: '#a8784a', belly: '#e0c098', dark: '#5a3a2a', head: '#c8583a', beak: '#5a5048', plume: 'tuft', tails: 2, glow: '#ffa040', where: ['heart', 'sun', 'warrens'], herd: [3, 6] },
+    coat: '#a8784a', belly: '#e0c098', dark: '#5a3a2a', head: '#c8583a', plume: 'tuft', tails: 2, glow: '#ffa040', where: ['heart', 'sun', 'warrens'], herd: [3, 6] },
   // wild hunters that bite: their hides and fangs sell, but they carry no cell worth taking
   fox: { name: 'Emberbrush', shape: 'quad', len: 0.75, tall: 0.4, legs: 0.5, temper: 'shy', speed: 9, hp: 14, meat: null, hide: 1, fang: 1,
     coat: '#b8402a', belly: '#f0d8b0', dark: '#2a1218', ears: 'fox', tail: 'brush', tails: 2, tipGlow: true, glow: '#ff8a2a', snout: 1.3, neck: 0.3, girth: 0.75, where: ['heart', 'fae', 'frost'], woods: true, herd: [1, 1] },
@@ -83,9 +83,9 @@ export const ANIMALS = {
   goat: { name: 'Springhorn', shape: 'quad', len: 1.2, tall: 0.75, legs: 0.55, temper: 'calm', speed: 4, hp: 26, meat: 'goat', cuts: 3, hide: 1, farm: true,
     coat: '#d8d0e8', belly: '#f0ecf8', dark: '#5a5070', ears: 'goat', tail: 'short', horns: 'spiral', hornColor: '#a8e8ff', glow: '#a8e8ff', neck: 0.4, where: ['farm'] },
   chicken: { name: 'Sparkplume', shape: 'bird', len: 0.4, tall: 0.42, temper: 'calm', speed: 2.5, hp: 4, meat: 'poultry', cuts: 1, hide: 0, farm: true,
-    coat: '#3a5a9a', belly: '#7a9ad8', dark: '#e0b040', head: '#3a5a9a', beak: '#e0b040', plume: 'spark', tails: 2, glow: '#ffe84a', where: ['farm'] },
+    coat: '#3a5a9a', belly: '#7a9ad8', dark: '#e0b040', head: '#3a5a9a', plume: 'spark', tails: 2, glow: '#ffe84a', where: ['farm'] },
   turkey: { name: 'Fanplume', shape: 'bird', len: 0.9, tall: 0.8, temper: 'calm', speed: 3, hp: 10, meat: 'poultry', cuts: 2, hide: 0, farm: true,
-    coat: '#3a2e4a', belly: '#4a3a5a', dark: '#c8a08a', head: '#a8c0d8', beak: '#c8b8a0', fan: true, fanCrystal: true, plume: 'tuft', glow: '#c88aff', where: ['farm'] },
+    coat: '#3a2e4a', belly: '#4a3a5a', dark: '#c8a08a', head: '#a8c0d8', fan: true, fanCrystal: true, plume: 'tuft', glow: '#c88aff', where: ['farm'] },
 };
 
 // What a hunter's bait draws in: the meat-eaters of the land (their meat is never eaten, but their
