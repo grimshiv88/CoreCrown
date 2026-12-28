@@ -243,7 +243,7 @@ export const UNIQUE_DESC = {
   Predator: 'Your jaws or blade tear into a foe and its life pours into you.',
   'Shadow Legion': 'Shadows rise from the ground in the shape of soldiers and tear at every foe round you, then sink back.',
   'Midas Touch': 'A shard of living gold forms in your hand and flies with a king\'s weight behind it.',
-  'Dragon Heart': 'A dragon\'s gem burns in your chest and your eyes glow like coals.',
+  'Dragon Heart': 'A dragon\'s gem burns in your chest like a coal.',
   'Stillcore Pulse': 'One sharp pulse leaves your core and every foe near you stops dead, frost-still, for a breath.',
   'Iron Will': 'You simply refuse to break, whatever hits you.',
   'Storm Caller': 'You raise a hand and a storm comes down on everything around you.',

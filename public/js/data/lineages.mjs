@@ -6,7 +6,7 @@
 // Each lineage sets the look the body builder reads:
 //   build  body plan changes (height in metres, bulk, muscle, shoulders)
 //   horns  { count: 1 | 2, len, curve, sweep, spread, thick, from: 'brow' | 'temple', branch }
-//   glow   colour of the Core lines and horn tips;  eyes  default eye colour;  iris  the glowing ring
+//   glow   colour of the Core lines and horn tips;  eyes  default eye colour
 //   hair   default hair colour;  horn  horn colour;  skin  default skin tone
 export const LINEAGE_RANKS = ['base', 'common', 'noble'];
 
@@ -16,41 +16,41 @@ export const LINEAGES = {
     kin:       { rank: 'base', name: 'Kin', blurb: 'The common horned folk: two short horns and faint Core lines.',
                  build: { height: 1.85, bulk: 0.97, muscle: 0.55 },
                  horns: { count: 2, len: 0.55, curve: 0.35, sweep: 0.5, spread: 0.42, thick: 1, from: 'brow' },
-                 glow: '#ff9a4a', eyes: '#e0a040', iris: '#ffd27a', hair: '#3a2a26', horn: '#2a2228', skin: '#e6c4a6' },
+                 glow: '#ff9a4a', eyes: '#e0a040', hair: '#3a2a26', horn: '#2a2228', skin: '#e6c4a6' },
     // lesser lineages, open to Commoners
     swifthorn: { rank: 'common', name: 'Swifthorn', blurb: 'Lean and light, horns swept flat for speed.',
                  build: { height: 1.86, bulk: 0.92, muscle: 0.5 },
                  horns: { count: 2, len: 0.7, curve: 0.15, sweep: 0.95, spread: 0.4, thick: 0.8, from: 'temple' },
-                 glow: '#7ad6ff', eyes: '#6ab8e0', iris: '#bfeaff', hair: '#2a2c36', horn: '#30343c', skin: '#ecd0b6' },
+                 glow: '#7ad6ff', eyes: '#6ab8e0', hair: '#2a2c36', horn: '#30343c', skin: '#ecd0b6' },
     ironhorn:  { rank: 'common', name: 'Ironhorn', blurb: 'Sturdy, with thick blunt horns like old iron.',
                  build: { height: 1.88, bulk: 1.06, muscle: 0.68, shoulders: 1.06 },
                  horns: { count: 2, len: 0.5, curve: 0.3, sweep: 0.35, spread: 0.5, thick: 1.35, from: 'brow' },
-                 glow: '#d0a060', eyes: '#b08850', iris: '#e8c890', hair: '#4a3a30', horn: '#4a4648', skin: '#d8b090' },
+                 glow: '#d0a060', eyes: '#b08850', hair: '#4a3a30', horn: '#4a4648', skin: '#d8b090' },
     duskhorn:  { rank: 'common', name: 'Duskhorn', blurb: 'Quiet and watchful, one horn half hidden by the hair.',
                  build: { height: 1.83, bulk: 0.94, muscle: 0.5 },
                  horns: { count: 1, len: 0.65, curve: 0.1, sweep: 0.45, spread: 0, thick: 0.85, from: 'brow' },
-                 glow: '#8a7ad0', eyes: '#8070b0', iris: '#c0b0ff', hair: '#1e1c26', horn: '#26222e', skin: '#e2c8b4' },
+                 glow: '#8a7ad0', eyes: '#8070b0', hair: '#1e1c26', horn: '#26222e', skin: '#e2c8b4' },
     // noble lineages
     hornblade: { rank: 'noble', name: 'Hornblade', blurb: 'Proud blade-masters with two long black horns sweeping back.',
                  build: { height: 1.9, bulk: 0.95, muscle: 0.6 },
                  horns: { count: 2, len: 1.15, curve: 0.55, sweep: 0.8, spread: 0.36, thick: 1, from: 'brow', branch: true },
-                 glow: '#ff4a3a', eyes: '#e8302a', iris: '#ffb070', hair: '#b8322a', horn: '#141216', skin: '#eccaae' },
+                 glow: '#ff4a3a', eyes: '#e8302a', hair: '#b8322a', horn: '#141216', skin: '#eccaae' },
     ogre:      { rank: 'noble', name: 'Cragmaul', blurb: 'Broad, calm and immensely strong, with two short thick horns.',
                  build: { height: 2.05, bulk: 1.18, muscle: 0.9, shoulders: 1.14 },
                  horns: { count: 2, len: 0.6, curve: 0.25, sweep: 0.25, spread: 0.55, thick: 1.6, from: 'brow' },
-                 glow: '#ff8a2a', eyes: '#e0902a', iris: '#ffd080', hair: '#5a2a7a', horn: '#e8dcc4', skin: '#d6a888', fangs: true },
+                 glow: '#ff8a2a', eyes: '#e0902a', hair: '#5a2a7a', horn: '#e8dcc4', skin: '#d6a888' },
     shade:     { rank: 'noble', name: 'Shade', blurb: 'Silent and cool, one thin straight horn; their Core lines fade in shadow.',
                  build: { height: 1.8, bulk: 0.9, muscle: 0.52 },
                  horns: { count: 1, len: 0.9, curve: 0.05, sweep: 0.3, spread: 0, thick: 0.7, from: 'brow' },
-                 glow: '#4a6aff', eyes: '#a890e0', iris: '#e0d0ff', hair: '#16181e', horn: '#0e1016', skin: '#e8d4c4' },
+                 glow: '#4a6aff', eyes: '#a890e0', hair: '#16181e', horn: '#0e1016', skin: '#e8d4c4' },
     stormhorn: { rank: 'noble', name: 'Stormhorn', blurb: 'Restless and crackling, jagged horns tipped with sparking crystal.',
                  build: { height: 1.87, bulk: 0.94, muscle: 0.58 },
                  horns: { count: 2, len: 0.95, curve: 0.2, sweep: 0.6, spread: 0.46, thick: 0.95, from: 'temple', jagged: true, crystal: true, branch: true },
-                 glow: '#4ad8ff', eyes: '#3ac0ff', iris: '#d0f6ff', hair: '#e8eef4', horn: '#262c3a', skin: '#e4ccb8' },
+                 glow: '#4ad8ff', eyes: '#3ac0ff', hair: '#e8eef4', horn: '#262c3a', skin: '#e4ccb8' },
     emberhorn: { rank: 'noble', name: 'Emberhorn', blurb: 'Warm, steady guardians with crescent horns that glow from within.',
                  build: { height: 1.86, bulk: 1.0, muscle: 0.58 },
                  horns: { count: 2, len: 0.85, curve: 1.15, sweep: 0.2, spread: 0.5, thick: 1.1, from: 'temple' },
-                 glow: '#ffb02a', eyes: '#f0b030', iris: '#fff0a0', hair: '#8a3a1a', horn: '#5a2a1a', skin: '#e8c0a0' },
+                 glow: '#ffb02a', eyes: '#f0b030', hair: '#8a3a1a', horn: '#5a2a1a', skin: '#e8c0a0' },
   },
   // Giants: stone titans. build as above; skin = face and hand stone, plate = the plate stone,
   // crest: 'spines' | 'slate' | 'ice' | 'magma' | 'crystal' | 'moss' | 'none'; tusks 0-1

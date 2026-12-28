@@ -14,7 +14,7 @@ import { bloodlineOf, dragonStage, HORN_STYLES } from '../data/dragons.mjs';
 import { kagariBody } from './hornfolk.js';
 import { animateModel } from './glbmodel.js';
 import {
-  sculptedHumanoid, goblinHead, pointedEars, hair, raggedSkirt, flap, belt, wraps, chestStrap,
+  sculptedHumanoid, blankHead, pointedEars, hair, raggedSkirt, flap, belt, wraps, chestStrap,
   furMantle, toothNecklace, warPaint, spikedCrown,
 } from './anatomy.js';
 
@@ -172,6 +172,7 @@ function wing(span, mat, kind) {
   return g;
 }
 
+// Eyes, for the beasts on four legs and the great snakes only: a character has none (anatomy.js blankHead)
 function addEyes(head, r, mats, { spacing = 0.42, forward = 0.82, height = 0.12, size = 0.17, slit = false } = {}) {
   for (const side of [-1, 1]) {
     const eye = ellipsoid(r * size, r * size, r * size * 0.7, mats.eye);
@@ -192,35 +193,14 @@ function humanoid(P, mats) {
   return sculptedHumanoid({ toes: false, muscle: 0.3, ...P }, mats);
 }
 
-// Face and head features used by several races
+// Head features used by several races: ears, hair, a beard, a muzzle. The face itself stays blank.
 function headFeatures(rig, mats, f) {
   const { head, headR: r } = rig;
   if (f.snout) {
-    rig.snout = true; // a helm leaves the muzzle clear
     const len = r * f.snout;
-    const snout = ellipsoid(r * (f.snoutWide || 0.48), r * 0.42, len, f.snoutMat || mats.skin);
-    snout.position.set(0, -r * 0.18, r * 0.55 + len * 0.55);
+    const snout = ellipsoid(r * f.snoutWide, r * 0.6, len, mats.skin);
+    snout.position.set(0, -r * 0.2, r * 0.35 + len * 0.45);
     head.add(snout);
-    const nose = ellipsoid(r * 0.13, r * 0.09, r * 0.09, mats.dark);
-    nose.position.set(0, -r * 0.05, r * 0.55 + len * 1.45);
-    head.add(nose);
-    if (f.jaw) {
-      const jaw = ellipsoid(r * 0.42, r * 0.2, len * 0.9, mats.belly);
-      jaw.position.set(0, -r * 0.45, r * 0.5 + len * 0.5);
-      head.add(jaw);
-    }
-  }
-  if (f.nose) {
-    const nose = cone(r * 0.14, r * f.nose, mats.skin);
-    nose.rotation.x = Math.PI / 2.4;
-    nose.position.set(0, -r * 0.05, r * 0.95);
-    head.add(nose);
-  }
-  addEyes(head, r, mats, f.eyes || {});
-  if (f.brow) {
-    const brow = ellipsoid(r * 0.75, r * 0.14, r * 0.3, mats.skin);
-    brow.position.set(0, r * 0.35, r * 0.72);
-    head.add(brow);
   }
   if (f.ears) {
     for (const side of [-1, 1]) {
@@ -274,25 +254,6 @@ function headFeatures(rig, mats, f) {
     beard.rotation.x = Math.PI;
     beard.position.set(0, -r * 1.25, r * 0.55);
     head.add(beard);
-    const stache = ellipsoid(r * 0.55, r * 0.14, r * 0.2, mats.accent);
-    stache.position.set(0, -r * 0.3, r * 0.92);
-    head.add(stache);
-  }
-  if (f.tusks) {
-    for (const side of [-1, 1]) {
-      const t = cone(r * 0.09, r * 0.45, mats.bone);
-      t.position.set(side * r * 0.32, -r * 0.42, r * 0.85);
-      t.rotation.z = side * 0.2;
-      head.add(t);
-    }
-  }
-  if (f.fangs) {
-    for (const side of [-1, 1]) {
-      const t = cone(r * 0.05, r * 0.22, mats.bone);
-      t.rotation.x = Math.PI;
-      t.position.set(side * r * 0.18, -r * 0.55, r * 0.5 + (f.snout || 0) * r * 0.9);
-      head.add(t);
-    }
   }
 }
 
@@ -362,7 +323,7 @@ function aura(root, radius, height, mat) {
 }
 
 // An awakened body (data/awakening.mjs): rings of light in its Unique Skill's element turn round it,
-// one more for each Awakening; from the third its eyes burn in that colour, and the last puts a ring
+// one more for each Awakening, and the last puts a ring
 // of light over its head. (Lit by their own colour: no lights, a few meshes, no shadows.)
 function awakenFx(root, height, n, tint) {
   const g = new THREE.Group();
@@ -518,7 +479,7 @@ function serpent(P, mats) {
   return rig;
 }
 
-function blob(P, mats, stage) {
+function blob(P, mats) {
   const S = P.size;
   const root = new THREE.Group();
   const rig = { root };
@@ -538,18 +499,6 @@ function blob(P, mats, stage) {
   root.add(head);
   rig.head = head;
   rig.headR = S * 0.3;
-  const eyeCount = stage >= 3 ? 4 : 2;
-  for (let i = 0; i < eyeCount; i++) {
-    const row = i < 2 ? 0 : 1;
-    const side = i % 2 ? 1 : -1;
-    const e = ellipsoid(S * 0.07, S * 0.09, S * 0.04, mats.eye);
-    e.position.set(side * S * (row ? 0.22 : 0.14), S * (row ? 0.15 : 0.05), S * (row ? 0.22 : 0.28));
-    head.add(e);
-    const p = ellipsoid(S * 0.035, S * 0.05, S * 0.02, mats.pupil);
-    p.position.copy(e.position);
-    p.position.z += S * 0.035;
-    head.add(p);
-  }
   return rig;
 }
 
@@ -652,17 +601,17 @@ const PLAYER_RACES = ['elf', 'dwarf', 'hobbit', 'giant', 'beastkin'];
 const GOBLIN_STAGES = [
   { // Goblin: small, skinny and crouched, bald, huge ears, a rag skirt and a strap
     h: 1.0, hh: 1.55, bulk: 0.85, muscle: 0.05, belly: 0.3, head: 1.7, hunch: 0.22, bend: 0.6, spread: 0.12, arm: 0.45, leg: 0.4,
-    ears: 1.6, nose: 0.5, hand: 1.25, fingers: 1.3, hair: null,
+    ears: 1.6, hand: 1.25, fingers: 1.3, hair: null,
     outfit: { skirt: { color: '#5b5a34', height: 0.1, tears: 0.9 }, strap: '#4a3424' },
   },
   { // Hobgoblin: taller and lean with shaggy hair, a red skirt and cloth wraps
     h: 1.55, hh: 1.9, bulk: 0.88, muscle: 0.45, head: 1.2, hunch: 0.14, bend: 0.2, arm: 0.42, leg: 0.45,
-    ears: 1.3, nose: 0.38, hand: 1.15, fingers: 1.1, hair: { volume: 1, length: 0.8, spiky: 1.3, swept: true },
+    ears: 1.3, hand: 1.15, fingers: 1.1, hair: { volume: 1, length: 0.8, spiky: 1.3, swept: true },
     outfit: { skirt: { color: '#7d2a20', height: 0.15 }, belt: { color: '#4a2a1a' }, wraps: { color: '#6b2f22' } },
   },
-  { // Goblin Chieftain: muscular, war paint, fur mantle, fang necklace and a skull on the belt
+  { // Goblin Chieftain: muscular, war paint, fur mantle, fang necklace and a bone plate on the belt
     h: 1.9, hh: 2.1, bulk: 1.0, muscle: 0.75, head: 1.02, hunch: 0.08, bend: 0.12, arm: 0.4, leg: 0.46,
-    ears: 1.2, nose: 0.34, hand: 1.1, hair: { volume: 1.1, length: 2.2, spiky: 1.2, swept: true },
+    ears: 1.2, hand: 1.1, hair: { volume: 1.1, length: 2.2, spiky: 1.2, swept: true },
     outfit: {
       skirt: { color: '#7a2a1e', height: 0.18 }, belt: { color: '#4a2a1a', buckle: 'bone' },
       wraps: { color: '#6b2f22', legs: false }, fur: '#6a4a32', necklace: true, paint: '#8a2418',
@@ -670,22 +619,22 @@ const GOBLIN_STAGES = [
   },
   { // Goblin Lord: tall and upright, long hair, a purple loincloth with a gold buckle
     h: 2.25, hh: 2.3, bulk: 1.02, muscle: 0.85, head: 0.92, hunch: 0.03, bend: 0.05, arm: 0.39, leg: 0.48,
-    ears: 1.1, nose: 0.3, hand: 1.05, hair: { volume: 1.1, length: 3.2, swept: true },
+    ears: 1.1, hand: 1.05, hair: { volume: 1.1, length: 3.2, swept: true },
     outfit: {
       skirt: { color: '#2e2234', height: 0.12 }, front: { color: '#43304f', length: 0.3 }, back: { color: '#43304f', length: 0.2 },
       belt: { color: '#3a2418', buckle: 'gold' },
     },
   },
-  { // Ogre Lord: a huge, heavy body, small head, tusks and a darker, greyer skin
+  { // Ogre Lord: a huge, heavy body, small broad head and a darker, greyer skin
     h: 2.65, hh: 2.55, bulk: 1.42, muscle: 1.0, belly: 0.2, chestBroad: 1.12, head: 0.92, hunch: 0.12, bend: 0.08, arm: 0.41, leg: 0.42,
-    ears: 0.75, broadNose: true, tusks: true, hand: 1.15, hair: { volume: 0.8, length: 0.5, spiky: 0.7, swept: true },
+    ears: 0.75, broadJaw: true, hand: 1.15, hair: { volume: 0.8, length: 0.5, spiky: 0.7, swept: true },
     skinShift: ['#6b7559', 0.4],
     outfit: { skirt: { color: '#2a2018', height: 0.2, tears: 0.3 }, front: { color: '#2a2018', length: 0.32 }, belt: { color: '#5a3a22', thick: 1.8 } },
   },
   { // Goblin Emperor: the tallest, lean and powerful, long flowing hair, a spiked gold crown,
     // black loincloth with gold trim, brighter skin
     h: 2.85, hh: 2.75, bulk: 1.08, muscle: 0.95, head: 0.84, hunch: 0, bend: 0, arm: 0.39, leg: 0.5,
-    ears: 1.15, nose: 0.3, hand: 1.0, hair: { volume: 1.2, length: 5, swept: true },
+    ears: 1.15, hand: 1.0, hair: { volume: 1.2, length: 5, swept: true },
     skinShift: ['#7aa83c', 0.25],
     outfit: {
       skirt: { color: '#1d1a20', height: 0.1 }, front: { color: '#1d1a20', length: 0.4, trim: '#c99a3a' },
@@ -745,7 +694,6 @@ function wearOutfit(rig, m, o, seed) {
 
 function shiftSkin(m, [hex, amount]) {
   m.skin.color.lerp(new THREE.Color(hex), amount);
-  m.dark.color.copy(m.skin.color).multiplyScalar(0.45);
 }
 
 // A monster's humanoid form for the non-goblin races: the race's own body, grown by the tier.
@@ -781,7 +729,7 @@ const DWARF_CLOTHES = [
 ];
 function dwarfColors(m, stage) {
   const c = DWARF_CLOTHES[Math.min(5, stage)];
-  return { skin: `#${m.skin.color.getHexString()}`, hair: `#${m.accent.color.getHexString()}`, boots: '#2a2018', leather: '#5a3a1e', eyes: '#111111', ...c };
+  return { skin: `#${m.skin.color.getHexString()}`, hair: `#${m.accent.color.getHexString()}`, boots: '#2a2018', leather: '#5a3a1e', ...c };
 }
 
 // The True Dragon's scales follow the chosen colour; the Ancient Dragon darkens, with gold horns
@@ -797,24 +745,24 @@ function dragonColors(m, stage, look, line) {
 const BUILDERS = {
   elf(m, stage) {
     const rig = humanoid({ height: 1.95, bulk: 0.88, legFrac: 0.5, headScale: 0.95, armFrac: 0.37 }, m);
-    headFeatures(rig, m, { ears: 'elf', hair: 'long', eyes: { size: 0.2, spacing: 0.4 } });
+    headFeatures(rig, m, { ears: 'elf', hair: 'long' });
     barkMarkings(rig, m, 1.95);
     return rig;
   },
   dwarf(m, stage) {
     if (hasSculpt('dwarf')) return sculptedRig('dwarf', 1.35, dwarfColors(m, stage), m, stage);
     const rig = humanoid({ height: 1.35, bulk: 1.45, muscle: 0.55, legFrac: 0.38, headScale: 1.25, armFrac: 0.38, chestBroad: 1.15 }, m);
-    headFeatures(rig, m, { ears: 'round', beard: true, brow: true, nose: 0.4, eyes: { size: 0.13, spacing: 0.38, height: 0.05 } });
+    headFeatures(rig, m, { ears: 'round', beard: true });
     return rig;
   },
   hobbit(m) {
     const rig = humanoid({ height: 1.05, bulk: 1.1, muscle: 0.1, belly: 0.4, legFrac: 0.4, headScale: 1.35, armFrac: 0.34, bigFeet: 1.6, toes: true, footScale: 1.2 }, m);
-    headFeatures(rig, m, { ears: 'elf', hair: 'curly', eyes: { size: 0.19, spacing: 0.4 } });
+    headFeatures(rig, m, { ears: 'elf', hair: 'curly' });
     return rig;
   },
   giant(m) {
     const rig = humanoid({ height: 4.0, bulk: 1.35, muscle: 0.7, legFrac: 0.44, headScale: 0.85, armFrac: 0.42, chestBroad: 1.2, hunch: 0.12 }, m);
-    headFeatures(rig, m, { ears: 'round', tusks: true, brow: true, nose: 0.35, eyes: { size: 0.11, spacing: 0.36, height: 0.05 } });
+    headFeatures(rig, m, { ears: 'round' });
     rockPlates(rig, m, 4.0);
     return rig;
   },
@@ -833,11 +781,10 @@ const BUILDERS = {
       armFrac: human ? Math.min(s.arm, 0.39) : s.arm, legFrac: human ? Math.max(s.leg, 0.47) : s.leg,
       handScale: human ? 1 : s.hand, fingerLen: human ? 1 : s.fingers || 1, toes: true, noSkull: true, footScale: human ? 1.05 : 1.25,
     }, m);
-    goblinHead(rig, m, {
-      noseLen: (s.nose || 0.3) * (human ? 0.7 : 1), broadNose: s.broadNose, tusks: s.tusks, fangs: !s.tusks,
-      jawW: s.broadNose ? 1.25 : 1, eyeSize: stage === 0 && !human ? 1.25 : 1,
-      refine: human ? 1 : Math.min(1, stage * 0.5), // later stages get a longer, stronger, more human face
-    });
+    // a wide little head with a pointed chin when young, longer and stronger later; an ogre's is broad and square
+    blankHead(rig, m.skin, s.broadJaw
+      ? { w: 0.96, h: 1.0, d: 0.94, taper: 0.16, chin: 0.05 }
+      : { w: 0.92, h: human || stage ? 1.02 : 0.94, d: 0.94, taper: human || stage >= 2 ? 0.42 : 0.5, chin: 0.08 });
     pointedEars(rig.head, rig.headR, m, { size: s.ears * (human ? 0.75 : 1), lift: stage === 0 ? 0.25 : 0.4, sweep: 0.3 });
     if (s.hair) hair(rig.head, rig.headR, m.accent, { ...s.hair, seed: 20 + stage });
     wearOutfit(rig, m, s.outfit, 30 + stage);
@@ -849,17 +796,17 @@ const BUILDERS = {
     return rig;
   },
   slime(m, stage, form) {
-    if (form === 'monster') return blob({ size: 0.75 }, m, stage);
+    if (form === 'monster') return blob({ size: 0.75 }, m);
     const rig = tieredHumanoid(m, stage, { height: 1.7, bulk: 1.0, legFrac: 0.47, headScale: 1.05, armFrac: 0.37, toes: false });
-    headFeatures(rig, m, { eyes: { size: 0.2, spacing: 0.38 } });
     const core = ellipsoid(0.09 * (1 + stage * 0.12), 0.09 * (1 + stage * 0.12), 0.09 * (1 + stage * 0.12), m.slimeCore);
     core.position.y = rig.torsoLen * 0.7;
     rig.spine.add(core);
     rig.core = core;
-    // dripping gel on the head instead of hair, longer with each evolution
-    const r = rig.headR;
-    for (let i = 0; i < 8 + stage * 3; i++) {
-      const a = (i / (8 + stage * 3)) * Math.PI * 1.6 + Math.PI * 0.7;
+    // dripping gel round the back and sides of the head instead of hair, longer with each evolution
+    // (none at the front, where a pair of drips looks like eyes)
+    const r = rig.headR, drips = 8 + stage * 3;
+    for (let i = 0; i < drips; i++) {
+      const a = (0.52 + (i / (drips - 1)) * 0.96) * Math.PI;
       const d = ellipsoid(r * 0.16, r * (0.3 + stage * 0.08), r * 0.16, m.skin);
       d.position.set(Math.sin(a) * r * 0.86, -r * (0.05 + stage * 0.04), Math.cos(a) * r * 0.86 - r * 0.05);
       rig.head.add(d);
@@ -870,7 +817,7 @@ const BUILDERS = {
   fairy(m, stage, form) {
     const H = form === 'humanoid' ? 1.6 : 0.3;
     const rig = humanoid({ height: H, bulk: 0.8, muscle: 0.05, legFrac: 0.5, headScale: form === 'humanoid' ? 1.0 : 1.5, armFrac: 0.36 }, m);
-    headFeatures(rig, m, { ears: 'elf', hair: 'long', eyes: { size: 0.22, spacing: 0.4 } });
+    headFeatures(rig, m, { ears: 'elf', hair: 'long' });
     const pairs = stage >= 2 ? 2 : 1;
     rig.wings = [];
     for (let p = 0; p < pairs; p++) {
@@ -895,7 +842,7 @@ const BUILDERS = {
       return quadruped({ length: 2.4, bulk: 1.0, neckRaise: 0.15, neckLen: 0.06, legHeight: 0.8, sprawl: 0.75 }, m);
     }
     const rig = tieredHumanoid(m, stage, { height: 2.0, bulk: 1.1, legFrac: 0.46, headScale: 1.0, armFrac: 0.38, digitigrade: true, claws: true, bellyPlate: true });
-    headFeatures(rig, m, { snout: 1.2, snoutWide: 0.45, jaw: true, fangs: true, eyes: { size: 0.16, spacing: 0.5, height: 0.3, forward: 0.65, slit: true } });
+    headFeatures(rig, m, { snout: 1.0, snoutWide: 0.68 });
     // a head frill that grows with each evolution
     if (stage >= 1) spineSpikes(rig.head, 3 + stage, new THREE.Vector3(0, rig.headR * 0.95, rig.headR * 0.3), new THREE.Vector3(0, rig.headR * 0.5, -rig.headR * 0.9), rig.headR * (0.3 + stage * 0.1), m.accent);
     const t = tail(1.3 * (1 + stage * 0.08), 0.13 * (1 + stage * 0.06), m.skin, { segments: 8, droop: 0.1 });
@@ -909,7 +856,7 @@ const BUILDERS = {
   naga(m, stage, form) {
     if (form === 'monster') return serpent({ length: 6, bulk: 1, hood: 1.3 + stage * 0.08 }, m);
     const rig = tieredHumanoid(m, stage, { height: 1.9, bulk: 0.92, legFrac: 0.48, headScale: 1.0, armFrac: 0.37, bellyPlate: true });
-    headFeatures(rig, m, { snout: 0.45, snoutWide: 0.6, fangs: true, eyes: { size: 0.17, spacing: 0.45, height: 0.15, slit: true } });
+    headFeatures(rig, m, { snout: 0.7, snoutWide: 0.74 });
     // the hood behind the head widens with each evolution
     const hood = ellipsoid(rig.headR * (1.4 + stage * 0.15), rig.headR * (1.5 + stage * 0.12), rig.headR * 0.12, m.belly);
     hood.position.set(0, -rig.headR * 0.1, -rig.headR * 0.75);

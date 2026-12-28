@@ -175,7 +175,7 @@ function buildKraken(d, root) {
 }
 
 // One of the Merfolk: a slender upper body with arms, a fish below, swimming head first. The head is
-// sea-folk, not human: a fin crest in place of hair, gill frills and glowing eyes.
+// sea-folk, not human: a fin crest in place of hair, gill frills, and a smooth, blank face.
 function buildMerfolk(d, root) {
   const L = d.len, r = L * 0.085, skin = mat(d.skin), scale = mat(d.back, 0.35), hair = mat(d.hair);
   const body = new THREE.Group();
@@ -185,7 +185,6 @@ function buildMerfolk(d, root) {
   // a fin crest from the brow down the back of the head
   for (let i = 0; i < 4; i++) part(cone(), hair, body, [0, r * (0.85 - i * 0.12), L * 0.39 - r * (0.1 + i * 0.4)], [r * 0.06, r * (0.7 - i * 0.1), r * 0.35]).rotation.x = -1.1;
   for (const s of [-1, 1]) {
-    part(ball(6), glow('#9affe8', 0.9), body, [s * r * 0.3, r * 0.3, L * 0.39 + r * 0.58], [r * 0.11, r * 0.07, r * 0.08]);
     part(cone(), scale, body, [s * r * 0.5, r * 0.05, L * 0.39 - r * 0.1], [r * 0.05, r * 0.45, r * 0.25]).rotation.set(-1.4, 0, s * -0.9); // gill frills
     part(ball(8), skin, body, [s * r * 1.2, -r * 0.1, L * 0.1], [r * 0.24, r * 0.24, L * 0.13]); // arms swept back
     part(cone(), scale, body, [s * r * 0.55, r * 0.5, L * 0.36], [r * 0.12, r * 0.7, r * 0.3]).rotation.set(-0.9, 0, s * -0.5); // ear fins

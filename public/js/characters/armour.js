@@ -413,9 +413,6 @@ function buildHead(it, fit, plus) {
   // a helm: low at the back to guard the neck, open at the face, with a band round the brow
   const edge = (a) => brow + r * (Math.cos(a) > 0 ? lerp(-0.02, 0.06, Math.cos(a) ** 2) : lerp(-0.02, -0.62, Math.cos(a) ** 2));
   out.push(bowl(edge, main), ['head', P.trim, rim(snug, 0, r * 0.05, { edge, k: boxy })]);
-  const front = onRing(snug(brow), 0, brow, new THREE.Vector3());
-  // a bar down the nose (not on a muzzle, which has no room for one)
-  if (!fit.snout) out.push(['head', P.trim, at(new THREE.BoxGeometry(r * 0.13, r * 0.62, r * 0.07), [0, brow - r * 0.27, front.z + r * 0.02], [0.1, 0, 0])]);
   // a ridge over the crown from front to back
   out.push(['head', P.trim, surf(10, 4, (u, v, o) => {
     const a = lerp(0.35, Math.PI - 0.25, v), k = Math.sin(a), y = lerp(brow, top, k), ring = snug(Math.min(y, crown));
@@ -609,7 +606,6 @@ export function wearArmour(rig, worn, tag) {
   const fit = rig.fit;
   if (!fit) return;
   fit.hipCloth = !!rig.hipCloth;
-  fit.snout = !!rig.snout || !!rig.sculpt; // a muzzle or a sculpted nose: no nose bar
   fit.seat = !rig.hipCloth;
   const who = `${rig.race}|${rig.form}|${rig.stage}|${rig.sculpt ? 1 : 0}`;
   for (const slot of ['body', 'legs', 'feet', 'head']) {

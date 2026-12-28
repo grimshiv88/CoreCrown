@@ -138,7 +138,7 @@ add('focus', 'Focus', '🎯', 'basic', ['any'], 'Steel', 'breathe', { type: 'buf
 add('sharpen_blade', 'Sharpen Blade', '🔪', 'basic', ['blacksmith', 'swordsman'], 'Steel', 'coin', { type: 'buff', stat: 'atk', pct: 25, secs: 20, sp: 10, cd: 30 }, 'A quick stroke of the whetstone.');
 add('adrenaline', 'Adrenaline', '💓', 'basic', ['assassin', 'farmer'], 'Fire', 'roar', { type: 'buff', stat: 'atk', pct: 25, secs: 10, sp: 8, cd: 25 }, 'Your heart pounds and your arms grow strong.');
 add('arcane_focus', 'Force Focus', '💠', 'basic', ['mage', 'healer', 'potion_maker'], 'Lightning', 'channel', { type: 'buff', stat: 'matk', pct: 30, secs: 15, sp: 10, cd: 30 }, 'Gather your element power.');
-add('berserk', 'Berserk', '😤', 'advanced', ['swordsman', 'tank'], 'Fire', 'roar', { type: 'buff', stat: 'atk', pct: 50, secs: 12, sp: 20, cd: 40 }, 'Fight in a blind rage.');
+add('berserk', 'Berserk', '💢', 'advanced', ['swordsman', 'tank'], 'Fire', 'roar', { type: 'buff', stat: 'atk', pct: 50, secs: 12, sp: 20, cd: 40 }, 'Fight in a blind rage.');
 add('commanders_call', 'Commander\'s Call', '📣', 'advanced', ['businessman', 'any'], 'Gold', 'roar', { type: 'buff', stat: 'atk', pct: 40, secs: 20, sp: 18, cd: 40 }, 'Shout orders that steel your arm.');
 add('predators_focus', 'Predator\'s Focus', '🎯', 'advanced', ['assassin'], 'Shadow', 'breathe', { type: 'buff', stat: 'atk', pct: 45, secs: 12, sp: 18, cd: 40 }, 'See only the prey.');
 add('mana_surge', 'Power Surge', '💫', 'advanced', ['mage', 'healer'], 'Lightning', 'channel', { type: 'buff', stat: 'matk', pct: 50, secs: 15, sp: 20, cd: 40 }, 'Element power floods through you.');
@@ -152,7 +152,7 @@ add('trip', 'Trip', '🦵', 'basic', ['any'], 'Steel', 'bash', { type: 'strike',
 add('pommel_strike', 'Pommel Strike', '🗡️', 'basic', ['swordsman', 'tank'], 'Steel', 'bash', { type: 'strike', mult: 1.3, sp: 7, cd: 8, stun: 1.5 }, 'Knock a foe dizzy with the hilt.');
 add('net_throw', 'Net Throw', '🕸️', 'basic', ['farmer', 'businessman'], 'Steel', 'throw', { type: 'bolt', mult: 0.8, reach: 12, sp: 7, cd: 10, stun: 2.5 }, 'Throw a weighted net over a foe.');
 add('chilling_touch', 'Chilling Touch', '❄️', 'basic', ['mage', 'potion_maker'], 'Water', 'cast', { type: 'strike', mult: 1.2, magic: true, sp: 6, cd: 7, hold: 3 }, 'A touch of frost that slows a foe.');
-add('intimidate', 'Intimidate', '😠', 'basic', ['tank'], 'Steel', 'roar', { type: 'sweep', mult: 0.6, radius: 5, sp: 8, cd: 12, stun: 1.5, cat: 'control' }, 'A roar that freezes foes in fear.');
+add('intimidate', 'Intimidate', '📢', 'basic', ['tank'], 'Steel', 'roar', { type: 'sweep', mult: 0.6, radius: 5, sp: 8, cd: 12, stun: 1.5, cat: 'control' }, 'A roar that freezes foes in fear.');
 add('binding_roots', 'Binding Roots', '🌿', 'advanced', ['farmer', 'potion_maker', 'healer'], 'Nature', 'nova', { type: 'sweep', mult: 1, radius: 5, magic: true, sp: 18, cd: 15, stun: 3 }, 'Roots burst up and hold every foe near you.');
 add('frost_trap', 'Frost Trap', '🧊', 'advanced', ['potion_maker', 'assassin'], 'Water', 'stomp', { type: 'sweep', mult: 1.2, radius: 4, sp: 16, cd: 14, stun: 2, hold: 4 }, 'Ice spreads out and grips their feet.');
 add('shockwave', 'Shockwave', '💢', 'advanced', ['tank', 'builder'], 'Earth', 'stomp', { type: 'sweep', mult: 1.4, radius: 5, sp: 18, cd: 15, stun: 2 }, 'A wave through the ground knocks foes flat.');
@@ -181,7 +181,7 @@ add('noble_grace', 'Noble\'s Bearing', '👑', 'basic', ['any'], 'Gold', 'brace'
 add('iron_palm', 'Iron Palm', '✋', 'advanced', ['iron_fist'], 'Steel', 'thrust', { type: 'strike', mult: 3.2, sp: 14, cd: 6, stun: 1, secret: 'iron_fist' }, 'Only for an Iron Fist: an open palm that lands like a hammer.');
 add('moonless_step', 'Moonless Step', '🌘', 'advanced', ['nightblade'], 'Shadow', 'shadow', { type: 'dash', mult: 2.6, dist: 10, sp: 16, cd: 8, effect: { id: 'bleed', chance: 0.5 }, secret: 'nightblade' }, 'Only for a Nightblade: gone into the dark, and out of it behind the foe.');
 add('titan_breaker', 'Colossus Breaker', '🪨', 'advanced', ['giant_slayer'], 'Earth', 'hammer', { type: 'strike', mult: 3.4, sp: 18, cd: 8, stun: 1.5, secret: 'giant_slayer' }, 'Only for a Giant Slayer: a blow aimed at the knees of something huge.');
-add('defiant_breath', 'Defiant Breath', '😤', 'advanced', ['brinkwalker'], 'Fire', 'breathe', { type: 'heal', pct: 45, sp: 20, cd: 60, secret: 'brinkwalker' }, 'Only for a Brinkwalker: refuse to fall, and get half your HP back.');
+add('defiant_breath', 'Defiant Breath', '💨', 'advanced', ['brinkwalker'], 'Fire', 'breathe', { type: 'heal', pct: 45, sp: 20, cd: 60, secret: 'brinkwalker' }, 'Only for a Brinkwalker: refuse to fall, and get half your HP back.');
 add('pack_howl', 'Pack Howl', '📯', 'advanced', ['beast_lord'], 'Nature', 'roar', { type: 'buff', stat: 'atk', pct: 40, secs: 15, sp: 16, cd: 40, secret: 'beast_lord' }, 'Only for a Beast Lord: a howl the wild answers.');
 add('field_feast', 'Field Charge', '🔋', 'advanced', ['grand_chef'], 'Nature', 'breathe', { type: 'heal', pct: 40, sp: 14, cd: 35, secret: 'grand_chef' }, 'Only for a Grand Charger: a quick charge made from whatever is to hand.');
 add('lucky_strike', 'Lucky Strike', '🍀', 'advanced', ['treasure_seeker'], 'Gold', 'coin', { type: 'strike', mult: 2.8, sp: 12, cd: 6, secret: 'treasure_seeker' }, 'Only for a Treasure Seeker: the blow that finds the weak spot.');

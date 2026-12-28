@@ -90,13 +90,12 @@ function buildSpirit(def) {
   const glow = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: C.glow, emissiveIntensity: 3 });
   const root = new THREE.Group();
   const beast = new THREE.Group(); root.add(beast);
-  // a robe of falling water, a broad chest, and a head crowned in gold and pearl
+  // a robe of falling water, a broad chest, and a head with no face, crowned in gold and pearl
   const robe = mesh(new THREE.CylinderGeometry(H * 0.09, H * 0.24, H * 0.62, 20, 1, true), deep, beast, 0, H * 0.31, 0);
   void robe;
   const chest = mesh(new THREE.SphereGeometry(1, 16, 12), water, beast, 0, H * 0.66, 0); chest.scale.set(H * 0.11, H * 0.12, H * 0.08);
   const head = new THREE.Group(); head.position.y = H * 0.83; beast.add(head);
   mesh(new THREE.SphereGeometry(H * 0.065, 16, 12), water, head);
-  for (const s of [-1, 1]) mesh(new THREE.SphereGeometry(H * 0.011, 8, 6), glow, head, s * H * 0.024, H * 0.008, H * 0.055);
   // a beard of flowing water
   const beard = mesh(new THREE.ConeGeometry(H * 0.04, H * 0.12, 10), water, head, 0, -H * 0.08, H * 0.03); beard.rotation.x = Math.PI;
   const crown = new THREE.Group(); crown.position.y = H * 0.06; head.add(crown);

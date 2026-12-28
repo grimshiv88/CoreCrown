@@ -267,7 +267,7 @@ const CATALOGUE = {
   silk_robe: { name: 'Silk Robe', icon: '🥻', kind: 'armour', slot: 'body', rank: 2, def: 1, fashion: true, price: 380, look: { color: '#2a4a8a', robe: true }, text: 'Long, flowing and very fine.' },
   wide_trousers: { name: 'Wide Trousers', icon: '👖', kind: 'armour', slot: 'legs', rank: 0, def: 1, fashion: true, price: 30, look: { color: '#4a4038' }, text: 'Loose and comfortable.' },
   felt_hat: { name: 'Felt Hat', icon: '🎩', kind: 'armour', slot: 'head', rank: 0, def: 0, fashion: true, price: 25, look: { color: '#5a3a2a', hat: true }, text: 'A soft felt hat.' },
-  turban: { name: 'Turban', icon: '👳', kind: 'armour', slot: 'head', rank: 1, def: 0, fashion: true, price: 60, look: { color: '#f0ece0' }, text: 'Neatly wound white cloth.' },
+  turban: { name: 'Turban', icon: '🧣', kind: 'armour', slot: 'head', rank: 1, def: 0, fashion: true, price: 60, look: { color: '#f0ece0' }, text: 'Neatly wound white cloth.' },
   sandals: { name: 'Sandals', icon: '🩴', kind: 'armour', slot: 'feet', rank: 0, def: 0, fashion: true, price: 15, look: { color: '#8a6a4a' }, text: 'For warm days in the city.' },
   riding_boots: { name: 'Riding Boots', icon: '👢', kind: 'armour', slot: 'feet', rank: 1, def: 1, fashion: true, price: 90, look: { color: '#2a1e16' }, text: 'Tall, polished leather.' },
   // weapons

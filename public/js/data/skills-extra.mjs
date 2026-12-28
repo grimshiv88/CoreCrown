@@ -206,7 +206,7 @@ export const EXTRA_SKILLS = [
     'You leap high and come down in a blaze of light, pinning the foe. The strongest rush there is.'],
 
   // ---------- HEALING ----------
-  ['catch_breath', 'Catch Your Breath', '😮‍💨', B, ['any'], 'Wind', 'breathe', he(12, 4, 15), 'A few slow breaths.',
+  ['catch_breath', 'Catch Your Breath', '🌬️', B, ['any'], 'Wind', 'breathe', he(12, 4, 15), 'A few slow breaths.',
     'You take a few slow breaths. A small heal, but cheap and quick to use again.'],
   ['warm_bread', 'Spare Cell', '🔋', B, ['farmer', 'businessman'], 'Gold', 'eat', he(20, 8, 22), 'Snap in a spare cell.',
     'A spare cell from your bag. Plain charge, and it brings your strength back.'],

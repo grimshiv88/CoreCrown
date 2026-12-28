@@ -1,9 +1,9 @@
 // The Kagari (the horned folk, race id 'beastkin'): a lean, anime-style people with horns, a horn
-// crest where ears would be, slit-pupil eyes with a glowing ring, and glowing Core lines on the skin.
+// crest where ears would be, a smooth blank face, and glowing Core lines on the skin.
 // No animal parts. The lineage (data/lineages.mjs) sets the horns, build and colours; `stage` (the
 // class rank, 0-5) grows the horns and spreads the Core lines.
 import * as THREE from 'three';
-import { sculptedHumanoid, hair } from './anatomy.js';
+import { sculptedHumanoid, hair, blankHead } from './anatomy.js';
 import { lineageOf } from '../data/lineages.mjs';
 import { APPEARANCE } from '../data/game-data.mjs';
 
@@ -101,101 +101,20 @@ function glowMat(hex, strength) {
   return glowMats.get(key);
 }
 
-// ---------- the face ----------
-// The head shape (unit size): wide at the temples, narrowing below the cheekbones into a V-shaped
-// jaw and a pointed chin, with a flatter face so the eyes, nose and mouth sit on its surface.
-let headGeo = null;
-function headGeometry() {
-  if (headGeo) return headGeo;
-  const g = new THREE.SphereGeometry(1, 40, 32);
-  g.rotateY(-Math.PI / 2); // the sphere's seam goes to the back of the head, under the hair
-  const p = g.attributes.position;
-  for (let i = 0; i < p.count; i++) {
-    let x = p.getX(i) * 0.88;
-    const y = p.getY(i) * 0.98;
-    let z = p.getZ(i) * 0.84;
-    const t = Math.max(0, -p.getY(i)); // 0 at the eyes, 1 at the chin
-    x *= 1 - 0.44 * Math.pow(t, 1.5);
-    if (z < 0) z *= 1 - 0.35 * t; // the back of the jaw tucks in under the skull
-    else z += 0.06 * t;            // the jaw comes a little forward toward the chin
-    p.setXYZ(i, x, y, z);
-  }
-  g.computeVertexNormals();
-  headGeo = g;
-  return g;
-}
-// A clear anime face: a V-shaped jaw and pointed chin, high cheekbones, a small straight nose ridge
-// with no nostrils, large sharp eyes (upturned at the outer corner) with slit pupils and a glowing
-// ring round the iris, angled brows and a thin mouth. Where ears would be, a smooth horn crest.
-function kagariHead(rig, mats, L, stage) {
+// ---------- the head ----------
+// A smooth, blank head (anatomy.js blankHead) with a V-shaped jaw and a pointed chin. Where ears
+// would be, a smooth horn crest.
+function kagariHead(rig, mats, L) {
   const { head, headR: r } = rig;
-  const skin = mats.skin;
-  // one smooth head: a sphere shaped into a skull with a V-shaped jaw and a pointed chin, so no seams
-  const skull = new THREE.Mesh(headGeometry(), skin);
-  skull.scale.setScalar(r);
-  skull.position.set(0, r * 0.05, -r * 0.06);
-  skull.castShadow = true;
-  head.add(skull);
+  blankHead(rig, mats.skin);
   for (const side of [-1, 1]) {
-    // the eye: white, coloured iris, glowing ring, slit pupil, all set in a shallow socket
-    const socket = bit(r * 0.19, r * 0.1, r * 0.07, mats.dark);
-    socket.position.set(side * r * 0.29, r * 0.08, r * 0.72);
-    socket.rotation.z = side * -0.22;
-    head.add(socket);
-    const white = bit(r * 0.16, r * 0.075, r * 0.06, mats.sclera);
-    white.position.set(side * r * 0.29, r * 0.08, r * 0.755);
-    white.rotation.z = side * -0.22; // the outer corner lifts
-    head.add(white);
-    const ringM = bit(r * 0.078, r * 0.068, r * 0.03, mats.iris);
-    ringM.position.set(side * r * 0.28, r * 0.08, r * 0.795);
-    head.add(ringM);
-    const iris = bit(r * 0.062, r * 0.056, r * 0.03, mats.eye);
-    iris.position.set(side * r * 0.28, r * 0.08, r * 0.802);
-    head.add(iris);
-    const pupil = bit(r * 0.014, r * 0.05, r * 0.02, mats.pupil);
-    pupil.position.set(side * r * 0.28, r * 0.08, r * 0.82);
-    head.add(pupil);
-    // a sharp upper lash line, and faint shading beneath (darker for the Hornblade and Shade)
-    const lid = bit(r * 0.17, r * 0.022, r * 0.05, mats.lash);
-    lid.position.set(side * r * 0.29, r * 0.14, r * 0.775);
-    lid.rotation.z = side * -0.28;
-    head.add(lid);
-    const shade = bit(r * 0.13, r * 0.03, r * 0.04, mats.dark);
-    shade.position.set(side * r * 0.3, r * 0.005, r * 0.74);
-    shade.rotation.z = side * -0.15;
-    head.add(shade);
-    // eyebrows: angled and sharp
-    const brow = bit(r * 0.15, r * 0.022, r * 0.03, mats.brow);
-    brow.position.set(side * r * 0.27, r * 0.27, r * 0.79);
-    brow.rotation.z = side * 0.28;
-    head.add(brow);
-    // the horn crest where ears would be: a smooth swept blade of horn
+    // the horn crest: a smooth swept blade of horn
     // it starts just behind the cheekbone and sweeps straight back, below the hair
     const crest = new THREE.Mesh(hornGeometry(r * 0.62, r * 0.19, -0.35, 0.2, false, 0, L.glow, L.horn), mats.crest);
     crest.position.set(side * r * 0.9, -r * 0.04, r * 0.14);
     crest.rotation.set(-1.45, side * 0.12, 0);
     crest.scale.x = 0.7;
     head.add(crest);
-  }
-  // a small straight nose ridge, no nostrils
-  const bridge = bit(r * 0.04, r * 0.15, r * 0.045, skin);
-  bridge.position.set(0, -r * 0.08, r * 0.76);
-  bridge.rotation.x = -0.35;
-  head.add(bridge);
-  const tip = bit(r * 0.045, r * 0.03, r * 0.04, skin);
-  tip.position.set(0, -r * 0.2, r * 0.8);
-  head.add(tip);
-  // a thin, calm mouth
-  const mouth = bit(r * 0.15, r * 0.016, r * 0.04, mats.lip);
-  mouth.position.set(0, -r * 0.46, r * 0.7);
-  head.add(mouth);
-  if (L.fangs) {
-    // the Ogre's two small lower fangs
-    for (const side of [-1, 1]) {
-      const f = new THREE.Mesh(new THREE.ConeGeometry(r * 0.028, r * 0.1, 8), mats.fang);
-      f.position.set(side * r * 0.09, -r * 0.44, r * 0.71);
-      head.add(f);
-    }
   }
 }
 
@@ -295,25 +214,17 @@ export function kagariBody(m, stage = 0, look = {}) {
   const pal = APPEARANCE.beastkin;
   const ok = (key) => look[key] && pal[key].includes(String(look[key]).toLowerCase());
   if (!ok('skin')) m.skin.color.set(L.skin);
-  if (!ok('eyes')) { m.eye.color.set(L.eyes); m.eye.emissive.set(L.eyes); }
   if (!ok('accent')) m.accent.color.set(L.hair);
-  m.sclera = new THREE.MeshStandardMaterial({ color: '#f2ece6', roughness: 0.3 });
-  m.iris = glowMat(look.iris || L.iris, 0.9 + stage * 0.15);
-  m.lash = new THREE.MeshStandardMaterial({ color: '#141014', roughness: 0.6 });
   const hairMat = look.hair ? new THREE.MeshStandardMaterial({ color: look.hair, roughness: 0.55 }) : m.accent;
-  m.brow = new THREE.MeshStandardMaterial({ color: look.brow || hairMat.color.clone().multiplyScalar(0.7), roughness: 0.7 });
-  m.lip = new THREE.MeshStandardMaterial({ color: m.skin.color.clone().multiplyScalar(0.72), roughness: 0.6 });
   m.crest = hornMat();
-  m.fang = m.bone; // the Ogre's fangs stay ivory
   m.bone = new THREE.MeshStandardMaterial({ color: '#2a2226', roughness: 0.35 }); // dark, hard nails
-  m.dark.color.copy(m.skin.color).multiplyScalar(0.62);
 
   const rig = sculptedHumanoid({
     height: b.height, bulk: b.bulk, muscle: b.muscle, chestBroad: b.shoulders || 1,
     legFrac: 0.49, headScale: 0.96, armFrac: 0.38, claws: true, toes: false, noSkull: true,
   }, m);
   rig.root.userData.height = b.height;
-  kagariHead(rig, m, L, stage);
+  kagariHead(rig, m, L);
   // silky hair: swept and spiky for most, longer for the Shade and Emberhorn
   const long = L.id === 'shade' || L.id === 'emberhorn' || L.id === 'stormhorn';
   const hg = hair(rig.head, rig.headR, hairMat, { volume: 1.1, length: long ? 2.4 : 0, spiky: L.id === 'ogre' ? 0.7 : 1.05, seed: 41 + L.id.length, swept: true, fringe: false });
@@ -322,7 +233,7 @@ export function kagariBody(m, stage = 0, look = {}) {
   cap.scale.x *= 0.92;
   cap.position.y += rig.headR * 0.1;
   cap.position.z -= rig.headR * 0.06;
-  // anime bangs: a few sharp locks falling over the forehead, stopping above the brows
+  // anime bangs: a few sharp locks falling over the forehead
   const r = rig.headR;
   const bangs = L.id === 'shade' ? 7 : 5;
   const bangMat = hg.children[1]?.material || hairMat;

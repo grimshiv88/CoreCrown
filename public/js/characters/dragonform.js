@@ -90,7 +90,8 @@ function hornAt(parent, m, len, r, bend, x, y, z, rx, rz, ry = 0) {
 // ---------- the head ----------
 // The skull: a long wedge, flat on top, wide at the cheeks, narrowing to a blunt snout, with heavy brows
 // over the eyes and a nose shield. `hs` = the head's size unit (the skull is about 2.5 hs long).
-function skullGeo(hs, snout = 1) {
+// `blank` (a Dragonewt character, not a beast): one smooth muzzle, deep enough to need no separate jaw.
+function skullGeo(hs, snout = 1, blank = false) {
   const g = new THREE.SphereGeometry(1, 40, 28).rotateX(Math.PI / 2); // (poles front and back)
   const p = g.attributes.position;
   for (let i = 0; i < p.count; i++) {
@@ -98,7 +99,8 @@ function skullGeo(hs, snout = 1) {
     const f = (z + 1) / 2; // 0 the back of the skull, 1 the tip of the snout
     const wid = f < 0.3 ? 0.6 + f * 0.45 : 0.735 - (f - 0.3) * 0.56;
     const hgt = f < 0.34 ? 0.6 : 0.6 - (f - 0.34) * 0.43;
-    let X = x * wid, Y = y * hgt * (y > 0 ? 0.88 : 0.5);
+    let X = x * wid, Y = y * hgt * (y > 0 ? 0.88 : blank ? 0.85 : 0.5);
+    if (blank) { p.setXYZ(i, X * hs, Y * hs, (-0.5 + f * (1.5 + 1.1 * snout)) * hs); continue; }
     // the brows: a ridge over each eye; the nose shield: a low ridge down the snout
     Y += Math.exp(-((f - 0.4) ** 2) / 0.006) * Math.max(0, y) * smooth(0.25, 0.75, Math.abs(x)) * 0.2;
     Y += Math.exp(-((f - 0.86) ** 2) / 0.004) * Math.max(0, y) * (1 - smooth(0, 0.5, Math.abs(x))) * 0.08;
@@ -119,49 +121,55 @@ function jawGeo(hs, snout = 1) {
 }
 
 export function buildHead(o) {
-  const { hs, skin, horn, tip, eye, horns = 2, snout = 1, frill = false, crown = false, teeth = '#efe8d6' } = o;
+  const { hs, skin, horn, tip, eye, horns = 2, snout = 1, frill = false, crown = false, teeth = '#efe8d6', blank = false } = o;
   const head = new THREE.Group();
-  const skull = put(skullGeo(hs, snout), skin, head);
+  const skull = put(skullGeo(hs, snout, blank), skin, head);
   const front = (-0.5 + 1.5 + 1.1 * snout) * hs; // (the snout's tip)
-  // the jaw, and the mouth (where breath comes from) at its front
-  const jaw = new THREE.Group(); jaw.position.set(0, -hs * 0.14, -hs * 0.25); head.add(jaw);
-  put(jawGeo(hs, snout), skin, jaw, 0, 0, 0);
+  // a beast's face: its jaw, teeth, eyes and nostrils (a character's head is left blank)
+  function addFace() {
+    // the jaw
+    const jaw = new THREE.Group(); jaw.position.set(0, -hs * 0.14, -hs * 0.25); head.add(jaw);
+    put(jawGeo(hs, snout), skin, jaw, 0, 0, 0);
+    // teeth: a row along each side of the upper jaw, and smaller ones below (one draw each)
+    const toothGeo = new THREE.ConeGeometry(hs * 0.028, hs * 0.12, 5).rotateX(Math.PI);
+    const tm = mat(teeth, { roughness: 0.35 });
+    const upper = new THREE.InstancedMesh(toothGeo, tm, 16), lower = new THREE.InstancedMesh(toothGeo, tm, 12);
+    const q = new THREE.Object3D();
+    let n = 0;
+    for (const s of [-1, 1]) for (let i = 0; i < 8; i++) {
+      const f = 0.42 + i * 0.07, z = (-0.5 + f * (1.5 + 1.1 * snout)) * hs;
+      const w = (f < 0.3 ? 0.6 + f * 0.45 : 0.735 - (f - 0.3) * 0.56) * hs * 0.78;
+      q.position.set(s * w, -hs * 0.2, z); q.scale.setScalar(i === 1 ? 1.7 : 1 - i * 0.04); q.rotation.set(0, 0, s * 0.1); q.updateMatrix();
+      upper.setMatrixAt(n++, q.matrix);
+    }
+    n = 0;
+    for (const s of [-1, 1]) for (let i = 0; i < 6; i++) {
+      const k = 0.3 + i * 0.11, L = (1.95 + snout) * hs;
+      q.position.set(s * hs * (0.5 - k * 0.24) * 0.8, hs * 0.1, k * L); q.scale.setScalar(i === 0 ? 1.3 : 0.85); q.rotation.set(Math.PI, 0, 0); q.updateMatrix();
+      lower.setMatrixAt(n++, q.matrix);
+    }
+    upper.castShadow = lower.castShadow = false;
+    head.add(upper); jaw.add(lower);
+    // eyes set to the sides under the brows: a glowing iris and a slit pupil
+    // (big enough to read from afar, with a soft glow round each so they stand out on a dark face)
+    const eyeR = hs * 0.19;
+    const pupilM = mat('#050505', { roughness: 0.2 });
+    const haloM = new THREE.MeshBasicMaterial({ color: eye.color, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false });
+    for (const s of [-1, 1]) {
+      const e = put(new THREE.SphereGeometry(1, 16, 12), eye, head, s * hs * 0.56, hs * 0.18, hs * 0.62);
+      e.scale.set(eyeR * 0.55, eyeR * 0.8, eyeR);
+      const pu = put(new THREE.SphereGeometry(1, 10, 8), pupilM, e, s * 0.66, 0, 0.18);
+      pu.scale.set(0.38, 0.9, 0.14);
+      const halo = put(new THREE.SphereGeometry(1, 12, 8), haloM, e, s * 0.2, 0, 0); halo.scale.setScalar(1.45); halo.castShadow = false;
+      // nostrils on the nose shield
+      const ns = put(new THREE.SphereGeometry(1, 8, 6), pupilM, head, s * hs * 0.17, hs * 0.1, front * 0.93);
+      ns.scale.set(hs * 0.05, hs * 0.03, hs * 0.06); ns.rotation.z = s * 0.5;
+    }
+    return jaw;
+  }
+  // the mouth: only the place breath comes from
   const mouth = new THREE.Object3D(); mouth.position.set(0, -hs * 0.12, front * 0.95); head.add(mouth);
-  // teeth: a row along each side of the upper jaw, and smaller ones below (one draw each)
-  const toothGeo = new THREE.ConeGeometry(hs * 0.028, hs * 0.12, 5).rotateX(Math.PI);
-  const tm = mat(teeth, { roughness: 0.35 });
-  const upper = new THREE.InstancedMesh(toothGeo, tm, 16), lower = new THREE.InstancedMesh(toothGeo, tm, 12);
-  const q = new THREE.Object3D();
-  let n = 0;
-  for (const s of [-1, 1]) for (let i = 0; i < 8; i++) {
-    const f = 0.42 + i * 0.07, z = (-0.5 + f * (1.5 + 1.1 * snout)) * hs;
-    const w = (f < 0.3 ? 0.6 + f * 0.45 : 0.735 - (f - 0.3) * 0.56) * hs * 0.78;
-    q.position.set(s * w, -hs * 0.2, z); q.scale.setScalar(i === 1 ? 1.7 : 1 - i * 0.04); q.rotation.set(0, 0, s * 0.1); q.updateMatrix();
-    upper.setMatrixAt(n++, q.matrix);
-  }
-  n = 0;
-  for (const s of [-1, 1]) for (let i = 0; i < 6; i++) {
-    const k = 0.3 + i * 0.11, L = (1.95 + snout) * hs;
-    q.position.set(s * hs * (0.5 - k * 0.24) * 0.8, hs * 0.1, k * L); q.scale.setScalar(i === 0 ? 1.3 : 0.85); q.rotation.set(Math.PI, 0, 0); q.updateMatrix();
-    lower.setMatrixAt(n++, q.matrix);
-  }
-  upper.castShadow = lower.castShadow = false;
-  head.add(upper); jaw.add(lower);
-  // eyes set to the sides under the brows: a glowing iris and a slit pupil
-  // (big enough to read from afar, with a soft glow round each so they stand out on a dark face)
-  const eyeR = hs * 0.19;
-  const pupilM = mat('#050505', { roughness: 0.2 });
-  const haloM = new THREE.MeshBasicMaterial({ color: eye.color, transparent: true, opacity: 0.28, blending: THREE.AdditiveBlending, depthWrite: false });
-  for (const s of [-1, 1]) {
-    const e = put(new THREE.SphereGeometry(1, 16, 12), eye, head, s * hs * 0.56, hs * 0.18, hs * 0.62);
-    e.scale.set(eyeR * 0.55, eyeR * 0.8, eyeR);
-    const pu = put(new THREE.SphereGeometry(1, 10, 8), pupilM, e, s * 0.66, 0, 0.18);
-    pu.scale.set(0.38, 0.9, 0.14);
-    const halo = put(new THREE.SphereGeometry(1, 12, 8), haloM, e, s * 0.2, 0, 0); halo.scale.setScalar(1.45); halo.castShadow = false;
-    // nostrils on the nose shield
-    const ns = put(new THREE.SphereGeometry(1, 8, 6), pupilM, head, s * hs * 0.17, hs * 0.1, front * 0.93);
-    ns.scale.set(hs * 0.05, hs * 0.03, hs * 0.06); ns.rotation.z = s * 0.5;
-  }
+  const jaw = blank ? null : addFace();
   // horns from behind the brows, sweeping back; more with age (brow horns, cheek spurs, a crown)
   const hornM = horn, tipM = tip || horn;
   // (style: how the main horns bend and stand, data/dragons.mjs HORN_STYLES; size: smaller on the young)
@@ -376,7 +384,7 @@ export function buildDragonBody(def) {
 // ---------- the humanoid form (a Dragonewt player's, stages 0 to 3, and 4 to 5 when the sculpted
 // model is missing) ----------
 // A dragon standing upright like a knight: chest lifted, neck rising forward, head held level on
-// digitigrade legs; a wedge-skulled dragon head (no human face), belly plates from the throat down,
+// digitigrade legs; a wedge-skulled dragon head with a smooth, blank muzzle, belly plates from the throat down,
 // hexagon shields on the backs of three-fingered hands with a thumb, curved black claws, wings folded
 // down the back like a cloak and a tail held off the ground. `m`: the character's materials
 // (model.js makeMaterials); `look`: its colours and the player's own choices.
@@ -391,7 +399,7 @@ const HUMANOID = [
 export function dragonewtHumanoid(m, stage, look, { sculptedHumanoid, line, hornStyle }) {
   const P = HUMANOID[Math.max(0, Math.min(5, stage))];
   const H = P.H;
-  // the coat: back scales everywhere, belly plates on the front, shields on hands and brows
+  // the coat: back scales everywhere, belly plates on the front, shields on the hands
   scaled(m.skin, 'back', H * 0.0075, 0.45); m.skin.roughness = 0.45; m.skin.metalness = 0.15;
   m.belly.color.set(look.belly || line.belly);
   scaled(m.belly, 'belly', H * 0.024, 0.55); m.belly.roughness = 0.55;
@@ -430,13 +438,12 @@ export function dragonewtHumanoid(m, stage, look, { sculptedHumanoid, line, horn
   // ---- the head: a dragon's, on a neck that rises forward ----
   const hs = rig.headR * 0.95;
   const Hd = buildHead({
-    hs, skin: m.skin, horn: hornM, tip: clawM, eye: m.eye, horns: [2, 2, 4, 6, 8, 8][stage], snout: 0.72 + stage * 0.05,
+    hs, skin: m.skin, horn: hornM, tip: clawM, blank: true, horns: [2, 2, 4, 6, 8, 8][stage], snout: 0.72 + stage * 0.05,
     frill: stage >= 3, crown: ancient, hornStyle, hornSize: [0.3, 0.6, 0.8, 0.95, 1.05, 1.15][stage],
   });
   Hd.head.position.set(0, -rig.headR * 0.15, -rig.headR * 0.55);
   rig.head.add(Hd.head);
-  for (const s of [-1, 1]) { const b = put(new THREE.SphereGeometry(1, 12, 8), shield, Hd.head, s * hs * 0.42, hs * 0.36, hs * 0.5); b.scale.set(hs * 0.2, hs * 0.07, hs * 0.32); b.rotation.z = s * -0.25; }
-  rig.jaw = Hd.jaw; rig.mouth = Hd.mouth; rig.snout = true;
+  rig.mouth = Hd.mouth;
   rig.neck.rotation.x = 0.32; rig.head.rotation.x = -0.36; // (the neck leans forward, the head stays level)
   // a thicker neck with belly plates down the throat
   const nk = put(loft(H * 0.11, (k) => { const r = H * 0.036 * P.bulk * (1 - k * 0.2) * capped(k, 0.15, 0.15); return [r, r * 1.1]; }, 10, 14), m.skin, rig.neck, 0, -H * 0.02, 0);
