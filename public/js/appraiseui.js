@@ -35,7 +35,7 @@ export function renderAppraise(el, game, a = {}) {
   el.innerHTML = `
     <div class="status-window skills-window" role="dialog" aria-label="Appraisal">
       <button type="button" class="sw-close" data-close aria-label="Close">×</button>
-      <h2>👁️ Appraisal</h2>
+      <h2>🔍 Appraisal</h2>
       <p class="shop-msg" role="status">${esc(a.message || '')}</p>
       <h3 class="bag-sub">In front of you</h3>${monster}
       <h3 class="bag-sub">Appraise a person</h3>

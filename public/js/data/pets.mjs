@@ -79,7 +79,7 @@ export const PET_SKILLS = {
   trample: { name: 'Trample', icon: '💥', text: 'Its kick strikes every foe within 3 m.' },
   stout_heart: { name: 'Stout Heart', icon: '❤️', text: '20% more health.' },
   fleet: { name: 'Fleet', icon: '⚡', text: 'Another 10% faster.' },
-  bite: { name: 'Bite and Breath', icon: '🦷', text: 'Told to fight, it bites, or breathes on the foe from afar.' },
+  bite: { name: 'Bite and Breath', icon: '💥', text: 'Told to fight, it bites, or breathes on the foe from afar.' },
   tail_sweep: { name: 'Tail Sweep', icon: '🌀', text: 'Every 8 seconds its tail strikes every foe near it.' },
   iron_scales: { name: 'Iron Scales', icon: '🛡️', text: '20% more defence.' },
   roar: { name: 'Roar', icon: '📣', text: 'Every 20 seconds its roar holds the foes within 15 m still for 2 seconds.' },

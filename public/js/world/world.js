@@ -3319,7 +3319,7 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
     if (c.pet.skills.includes('fury') && (c.pet.hp ?? st.maxHp) < st.maxHp / 3) dmg *= 1.5;
     dmg *= perkOf(game.character.cls).pet || 1; // (a Beast Lord's pet strikes harder)
     dmg = Math.max(1, Math.round(dmg));
-    floatText(`${mv ? mv.icon : c.breath ? { fire: '🔥', frost: '❄️', storm: '⚡' }[c.breath] : c.beast ? '🦷' : '🦄'} ${dmg}`, new THREE.Vector3(foe.x, foe.y + foe.height + 0.2, foe.z), 'dmg');
+    floatText(`${mv ? mv.icon : c.breath ? { fire: '🔥', frost: '❄️', storm: '⚡' }[c.breath] : c.beast ? '💥' : '🐾'} ${dmg}`, new THREE.Vector3(foe.x, foe.y + foe.height + 0.2, foe.z), 'dmg');
     const r = creatures.hit(foe, dmg, mv ? mv.how : c.breath ? BREATH_HOW[c.breath] : c.beast ? 'pierce' : 'blunt');
     if (foe === huntOn) { if (r) preyDown(foe, c); return; } // (its own meal: nothing for you, no EXP for it)
     foe.byPet = true; // (it helped with this one: a share of the EXP is its own)
@@ -3335,10 +3335,10 @@ export function startWorld(canvas, character, { game, onSaveLocation, onKey, onA
   // Holding the attack button on its back still breathes at the dot, as before.
   const PET_MOVES = {
     breath: { mult: 1, cd: 1.6 },
-    bite: { mult: 1, how: 'pierce', icon: '🦷', cd: 1.4 },
+    bite: { mult: 1, how: 'pierce', icon: '💥', cd: 1.4 },
     claws: { mult: 0.9, how: 'slash', icon: '🐾', cd: 1.2 },
     tail: { mult: 1.15, how: 'blunt', icon: '💢', cd: 1.8 },
-    kick: { mult: 0.8, how: 'blunt', icon: '🦄', cd: 1.6 },
+    kick: { mult: 0.8, how: 'blunt', icon: '🐾', cd: 1.6 },
   };
   let myFoe = null; // { m, at }: the last foe you struck yourself
   let mountCd = 0;

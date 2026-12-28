@@ -18,6 +18,14 @@ Setup once: `python3.13 -m venv bvenv && bvenv/bin/pip install bpy scikit-image 
 Python module) and `apt-get install libegl1 libgl1`. Name no script after a Python module (`inspect.py`
 breaks `import bpy`). For glTF-Transform: `npm i @gltf-transform/cli@4` in a scratch folder.
 
+## No faces
+
+No character has a face (Mohammed, 2026-12-28): no eyes, brows, nose or mouth, one smooth surface.
+`blank_face.mjs` (with `blank_face.py`) did this to the packed King of Dragons: it takes off the eyes,
+teeth and open muzzle, and puts on a smooth closed one coloured from the scales it replaces. If the King is
+ever baked again from the `.blend`, run it on both builds after `pack.sh`. New characters: model them blank.
+The sculpted Dwarf and Dragonewt (`public/models/*.bin`) went through `tools/sculpt/blank_face.py`.
+
 ## Rules the stages keep
 
 - Triangles per texture set are set in `stage_a.py` (`TARGET`): King of Dragons 30k body, 30k gear, 3k wings.

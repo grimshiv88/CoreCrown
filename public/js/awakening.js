@@ -59,7 +59,7 @@ export function createAwakening({ root, world, game, say, showArea, onAwakened }
     const st = trialState(c);
     if (st !== 'ok') return st === 'rest' ? 'Rest a while before you try again.' : 'There is no trial for you yet.';
     const n = awakeningsPassed(c) + 1, tint = ELEMENT_GLOW[c.uniqueSkill.element] || '#fff1a8';
-    // your shadow: your own body, dark as night, with the eyes and rings of the Awakening it guards
+    // your shadow: your own body, dark as night, with the rings of the Awakening it guards
     const look = { ...c.look, skin: '#1d1a2b', hair: '#0c0a14', accent: '#2a2540', eyes: tint, awaken: n, awakenTint: tint };
     const s = game.stats(), max = s.hp;
     const t = { n, hp: max, max, ends: Date.now() + TRIAL_SECS * 1000 };

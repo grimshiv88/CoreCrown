@@ -530,7 +530,7 @@ export function renderMap(el, getPlayer, marks = [], mine = { plots: [], caves: 
         if (x < -100 || y < -40 || x > W + 100 || y > H + 40 || !sees(know, f)) continue;
         ctx.fillStyle = '#3d7a2a'; ctx.strokeStyle = '#fff4d8'; ctx.lineWidth = 2;
         ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.font = '12px serif'; ctx.fillText('🦄', x, y + 4);
+        ctx.font = '12px serif'; ctx.fillText('🐾', x, y + 4);
         ctx.font = '600 13px Cinzel, Georgia, serif';
         if (view.zoom < ZOOM_SMALL) continue; // (its name only close in, where it is clear of the town's)
         ctx.lineWidth = 4; ctx.strokeStyle = 'rgba(0, 0, 0, 0.75)'; ctx.strokeText('Farm Stand · Galemanes', x, y - 13);

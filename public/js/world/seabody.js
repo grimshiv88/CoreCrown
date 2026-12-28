@@ -22,8 +22,7 @@ function part(geo, m, parent, [x, y, z], [sx, sy, sz]) {
   parent.add(o);
   return o;
 }
-const EYE = '#0c0c10';
-// lit from within (glowing eyes, stripes, a Heart Gem): its own colour, no lights
+// lit from within (stripes, a Heart Gem): its own colour, no lights
 function glow(color, k = 1) {
   const key = `glow|${color}|${k}`;
   if (!mats.has(key)) mats.set(key, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.9 * k, roughness: 0.4 }));
@@ -34,27 +33,23 @@ function crystal(color) {
   if (!mats.has(key)) mats.set(key, new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.3, roughness: 0.12, metalness: 0.25 }));
   return mats.get(key);
 }
-const eyeOf = (d) => (d.glow ? glow(d.glow, 0.9) : mat(EYE, 0.3));
 
 // A fish: a Razorfin or a Glimmerfin. The tail is the back third, beating from side to side.
 function buildFish(d, root) {
+  // (no eyes, beak or teeth: no creature has a face, Mohammed 2026-12-28)
   const L = d.len, r = L * 0.11, back = mat(d.back), belly = mat(d.belly);
   const body = new THREE.Group();
   body.position.y = -r; // (its back at the water line)
   root.add(body);
-  part(ball(14), back, body, [0, 0, L * 0.08], [r, r, L * 0.36]);
-  part(ball(12), belly, body, [0, -r * 0.22, L * 0.08], [r * 0.9, r * 0.85, L * 0.33]);
-  // the snout: a Razorfin's is blunt and underslung, a Glimmerfin's a beak
-  if (d.teeth) part(cone(), back, body, [0, -r * 0.1, L * 0.42], [r * 0.62, L * 0.14, r * 0.5]).rotation.x = Math.PI / 2;
-  else part(ball(8), back, body, [0, -r * 0.25, L * 0.44], [r * 0.3, r * 0.26, L * 0.07]);
+  part(ball(28), back, body, [0, 0, L * 0.08], [r, r, L * 0.36]);
+  part(ball(28), belly, body, [0, -r * 0.22, L * 0.08], [r * 0.9, r * 0.85, L * 0.33]);
   for (const s of [-1, 1]) {
-    part(ball(6), eyeOf(d), body, [s * r * 0.75, r * 0.1, L * 0.3], [r * 0.09, r * 0.09, r * 0.09]);
     // the side fins (a Razorfin's are crystal blades)
     const f = part(cone(), d.blades ? crystal(d.glow) : back, body, [s * r * 0.95, -r * 0.45, L * 0.14], [r * 0.3, L * (d.blades ? 0.2 : 0.16), r * 0.08]);
     f.rotation.set(0.5, 0, s * -2.0);
     // glowing lines along the flanks (gill lines on a Razorfin, long stripes on a Glimmerfin)
-    if (d.stripes) for (const [y, z, len] of d.teeth ? [[0.05, 0.26, 0.02], [0.05, 0.23, 0.02], [0.05, 0.2, 0.02]] : [[0.25, 0.05, 0.3], [-0.15, 0.0, 0.24]]) {
-      part(new THREE.BoxGeometry(1, 1, 1), glow(d.glow, 0.8), body, [s * r * 0.97, r * y, L * z], d.teeth ? [r * 0.03, r * 0.5, r * 0.04] : [r * 0.03, r * 0.06, L * len]);
+    if (d.stripes) for (const [y, z, len] of d.razor ? [[0.05, 0.26, 0.02], [0.05, 0.23, 0.02], [0.05, 0.2, 0.02]] : [[0.25, 0.05, 0.3], [-0.15, 0.0, 0.24]]) {
+      part(new THREE.BoxGeometry(1, 1, 1), glow(d.glow, 0.8), body, [s * r * 0.97, r * y, L * z], d.razor ? [r * 0.03, r * 0.5, r * 0.04] : [r * 0.03, r * 0.06, L * len]);
     }
     // glowing spots down the sides, as in the deepest water
     if (d.spots) for (let i = 0; i < 5; i++) part(ball(6), glow(d.glow, 1.1), body, [s * r * 0.9, -r * 0.25, L * (0.25 - i * 0.09)], [r * 0.07, r * 0.07, r * 0.07]);
@@ -74,14 +69,14 @@ function buildFish(d, root) {
   const fluke = new THREE.Group();
   fluke.position.z = -L * 0.24;
   tail.add(fluke);
-  if (d.teeth) {
+  if (d.razor) {
     // a Razorfin's tail stands up and down, the upper blade longer
     part(cone(), back, fluke, [0, r * 0.75, -L * 0.03], [r * 0.1, r * 1.9, r * 0.5]).rotation.x = -0.6;
     part(cone(), back, fluke, [0, -r * 0.5, -L * 0.02], [r * 0.1, r * 1.2, r * 0.45]).rotation.x = Math.PI + 0.6;
   } else {
     for (const s of [-1, 1]) part(cone(), back, fluke, [s * r * 0.6, 0, -L * 0.02], [r * 0.5, r * 1.5, r * 0.1]).rotation.set(0, 0, s * (Math.PI / 2 + 0.5));
   }
-  return { body, tail, fluke, flat: !d.teeth, baseY: -r, leapH: L * 0.8, height: r * (1.2 + d.fin * 2) };
+  return { body, tail, fluke, flat: !d.razor, baseY: -r, leapH: L * 0.8, height: r * (1.2 + d.fin * 2) };
 }
 
 function buildTurtle(d, root) {
@@ -97,7 +92,6 @@ function buildTurtle(d, root) {
     c.rotation.set(z * 2, 0, -x * 2.5);
   }
   const head = part(ball(10), skin, body, [0, 0, L * 0.5], [L * 0.1, L * 0.09, L * 0.13]);
-  for (const s of [-1, 1]) part(ball(6), eyeOf(d), body, [s * L * 0.07, L * 0.03, L * 0.56], [L * 0.02, L * 0.02, L * 0.02]);
   const flippers = [];
   for (const [fx, fz, len] of [[1, 0.28, 0.4], [-1, 0.28, 0.4], [1, -0.32, 0.22], [-1, -0.32, 0.22]]) {
     const g = new THREE.Group();
@@ -144,10 +138,7 @@ function buildSerpent(d, root) {
   const head = new THREE.Group();
   root.add(head);
   part(ball(12), back, head, [0, 0, r * 1.2], [r * 1.25, r * 1.05, r * 2.3]);
-  part(ball(10), mat(d.belly, 0.6), head, [0, -r * 0.55, r * 1.5], [r * 1.0, r * 0.5, r * 1.9]); // the jaw
   for (const s of [-1, 1]) {
-    part(ball(6), mat('#f0d040', 0.3), head, [s * r * 0.85, r * 0.45, r * 2.0], [r * 0.2, r * 0.2, r * 0.2]);
-    part(cone(), mat(d.belly, 0.4), head, [s * r * 0.5, -r * 0.5, r * 3.1], [r * 0.12, r * 0.7, r * 0.12]).rotation.x = Math.PI; // fangs
     part(cone(), mat(d.crest, 0.6), head, [s * r * 1.3, r * 0.3, r * 0.2], [r * 0.15, r * 2.2, r * 0.9]).rotation.set(-0.9, 0, s * -1.1); // frills
   }
   const crest = part(cone(), mat(d.crest, 0.6), head, [0, r * 1.4, r * 0.6], [r * 0.12, r * 1.8, r * 1.2]);
@@ -159,13 +150,9 @@ function buildKraken(d, root) {
   const L = d.len, back = mat(d.back, 0.45), belly = mat(d.belly, 0.5);
   const body = new THREE.Group();
   root.add(body);
-  // the mantle leans back out of the water, the eyes just above it
+  // the mantle leans back out of the water
   const mantle = part(ball(14), back, body, [0, L * 0.08, -L * 0.1], [L * 0.16, L * 0.2, L * 0.3]);
   mantle.rotation.x = -0.5;
-  for (const s of [-1, 1]) {
-    part(ball(8), mat('#f0e060', 0.3), body, [s * L * 0.11, L * 0.02, L * 0.08], [L * 0.035, L * 0.035, L * 0.035]);
-    part(ball(6), mat(EYE, 0.3), body, [s * L * 0.125, L * 0.02, L * 0.1], [L * 0.016, L * 0.03, L * 0.016]);
-  }
   const arms = [];
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + 0.2;
@@ -175,7 +162,7 @@ function buildKraken(d, root) {
 }
 
 // One of the Merfolk: a slender upper body with arms, a fish below, swimming head first. The head is
-// sea-folk, not human: a fin crest in place of hair, gill frills and glowing eyes.
+// sea-folk, not human: a fin crest in place of hair, gill frills, and a smooth, blank face.
 function buildMerfolk(d, root) {
   const L = d.len, r = L * 0.085, skin = mat(d.skin), scale = mat(d.back, 0.35), hair = mat(d.hair);
   const body = new THREE.Group();
@@ -185,7 +172,6 @@ function buildMerfolk(d, root) {
   // a fin crest from the brow down the back of the head
   for (let i = 0; i < 4; i++) part(cone(), hair, body, [0, r * (0.85 - i * 0.12), L * 0.39 - r * (0.1 + i * 0.4)], [r * 0.06, r * (0.7 - i * 0.1), r * 0.35]).rotation.x = -1.1;
   for (const s of [-1, 1]) {
-    part(ball(6), glow('#9affe8', 0.9), body, [s * r * 0.3, r * 0.3, L * 0.39 + r * 0.58], [r * 0.11, r * 0.07, r * 0.08]);
     part(cone(), scale, body, [s * r * 0.5, r * 0.05, L * 0.39 - r * 0.1], [r * 0.05, r * 0.45, r * 0.25]).rotation.set(-1.4, 0, s * -0.9); // gill frills
     part(ball(8), skin, body, [s * r * 1.2, -r * 0.1, L * 0.1], [r * 0.24, r * 0.24, L * 0.13]); // arms swept back
     part(cone(), scale, body, [s * r * 0.55, r * 0.5, L * 0.36], [r * 0.12, r * 0.7, r * 0.3]).rotation.set(-0.9, 0, s * -0.5); // ear fins

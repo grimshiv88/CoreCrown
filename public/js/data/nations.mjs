@@ -74,7 +74,7 @@ export const FLAG_PATTERNS = {
   border: 'Bordered', chevron: 'Chevron at the pole', saltire: 'Diagonal cross',
 };
 export const EMBLEMS = {
-  none: { name: 'None', icon: '' }, lion: { name: 'Galemane', icon: '🦄' }, eagle: { name: 'Emberwing flame', icon: '🔥' }, dragon: { name: 'Dragon', icon: '🐉' },
+  none: { name: 'None', icon: '' }, lion: { name: 'Galemane', icon: '🐾' }, eagle: { name: 'Emberwing flame', icon: '🔥' }, dragon: { name: 'Dragon', icon: '🪽' },
   wolf: { name: 'Star', icon: '⭐' }, horse: { name: 'Crystal', icon: '💎' }, tree: { name: 'Tree', icon: '🌳' }, castle: { name: 'Castle', icon: '🏰' },
   swords: { name: 'Crossed swords', icon: '⚔️' }, crown: { name: 'Crown', icon: '👑' }, mountain: { name: 'Mountain', icon: '⛰️' },
   wave: { name: 'Wave', icon: '🌊' }, sun: { name: 'Sun', icon: '☀️' }, key: { name: 'Key', icon: '🗝️' }, anvil: { name: 'Hammer and pick', icon: '⚒️' },

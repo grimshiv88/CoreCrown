@@ -18,10 +18,10 @@ export const ITEM_GROUPS = [
   { id: 'tool', name: 'Tools', icon: '🔦' },
   { id: 'furniture', name: 'Furniture', icon: '🪑' },
   { id: 'seed', name: 'Seeds', icon: '🌱' },
-  { id: 'mount', name: 'Mounts', icon: '🦄' },
+  { id: 'mount', name: 'Mounts', icon: '🐾' },
   { id: 'livestock', name: 'Farm creatures', icon: '🌸' },
   { id: 'egg', name: 'Eggs', icon: '🥚' },
-  { id: 'pet', name: 'Pets', icon: '🐲' },
+  { id: 'pet', name: 'Pets', icon: '🪽' },
   { id: 'stone', name: 'Skill Stones', icon: '💎' },
   { id: 'upgrade', name: 'Bag upgrades', icon: '🎒' },
 ];

@@ -155,11 +155,11 @@ function describeGear(it, plus = 0, q = 0, w = 0, inl = null) {
   if (it.kind === 'furniture') return '🏠 Furniture for a home';
   if (it.kind === 'upgrade') return `🎒 +${it.bagSlots} bag slots for good (used up as you buy it)`;
   if (it.kind === 'seed') return `🌱 Plants one bed (${keyOrName('use_farm')} by an empty bed)`;
-  if (it.kind === 'mount') return `${MOUNTS[it.mount]?.beast ? '🐉 Yours to fly' : '🦄 Yours to ride'} · ${MOUNTS[it.mount]?.about || ''}`;
+  if (it.kind === 'mount') return `${MOUNTS[it.mount]?.beast ? '🪽 Yours to fly' : '🐾 Yours to ride'} · ${MOUNTS[it.mount]?.about || ''}`;
   if (it.kind === 'livestock') return '🌸 Yours to keep on your own Farm land';
   if (it.kind === 'boat') return `⛵ Yours to sail · up to ${Math.round(BOATS[it.boat].full * 3.6)} km/h near land, ${Math.round(BOATS[it.boat].sea * 3.6)} km/h on the open sea · needs water ${BOATS[it.boat].draft} m deep`;
   if (it.kind === 'egg') return '🥚 Set it down to hatch it (it needs the right place, and turning now and then)';
-  if (it.kind === 'pet') return '🐣 Follows you everywhere, and grows up into a beast you can fly';
+  if (it.kind === 'pet') return '🥚 Follows you everywhere, and grows up into a beast you can fly';
   if (it.kind === 'stone') return `💠 Skill Stone · set it into Refined or better gear`;
   if (it.kind === 'coating') return `${EFFECTS[it.coat].icon} Coats a weapon for ${it.hits} hits (Blacksmith)`;
   if (it.kind === 'armour') return `${rankTag(it, plus)} ${SLOTS.find(([s]) => s === it.slot)[1]} · DEF +${withQuality(upgraded(it.def || 0, plus), q)}${it.mdef ? ` · EDEF +${withQuality(upgraded(it.mdef, plus), q)}` : ''}${it.artifact || it.fashion ? '' : `<br>🛡 Needs level <b>${gearLevel(it, plus)}</b> to buy or wear`}`;

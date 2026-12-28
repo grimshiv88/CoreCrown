@@ -252,7 +252,7 @@ for (const [id, name, lo, hi, fierce, drops] of WILD_MONSTERS) {
 }
 for (const [id, a] of Object.entries(ANIMALS)) {
   add('creatures', `animal-${id}`, {
-    name: a.name, icon: '🦌', kind: a.where ? 'Wild animal' : 'Farm animal', tags: ['animal', 'hunting', lands(a.where)],
+    name: a.name, icon: '🐾', kind: a.where ? 'Wild animal' : 'Farm animal', tags: ['animal', 'hunting', lands(a.where)],
     facets: { Land: (a.where || []).map((l) => regionName[l]).filter(Boolean) },
     text: a.where ? `${TEMPERS[a.temper]}. Roams ${lands(a.where)}${a.woods ? ', mostly in the woods' : ''}.` : 'Kept on farms.',
     facts: [['Temper', TEMPERS[a.temper]], ['Health', `${a.hp} HP`], ['Runs at', `${Math.round(a.speed * 3.6)} km/h`], ['Lives in', lands(a.where)], ['Herd', a.herd && `${a.herd[0]} to ${a.herd[1]} together`]],
@@ -262,7 +262,7 @@ for (const [id, a] of Object.entries(ANIMALS)) {
 for (const [id, b] of Object.entries(BEASTS)) {
   if (!shown(b)) continue;
   add('creatures', `beast-${id}`, {
-    name: b.name, icon: '🐉', kind: 'Great beast', tags: ['boss', b.shape, b.breath], level: b.levels[0],
+    name: b.name, icon: '🪽', kind: 'Great beast', tags: ['boss', b.shape, b.breath], level: b.levels[0],
     text: `One of the great beasts of the realm. ${b.peaceful ? 'It does not attack unless it is struck first.' : 'It attacks whoever comes too near its lair.'}`,
     facts: [['Levels', b.levels[0] === b.levels[1] ? b.levels[0] : `${b.levels[0]} to ${b.levels[1]}`], ['Breath', b.breath && cap(b.breath)], ['Length', `${b.len} m`]],
     links: dropLinks((b.drops || []).map(([item]) => item)),

@@ -166,7 +166,7 @@ function foot(H, b, mat, { scale = 1, toes = true, claws = null } = {}) {
  P.headScale  head size (1 = human proportion)
  P.hunch      forward lean of the spine, in radians
  P.legFrac / P.armFrac  limb lengths as a share of height
- P.handScale, P.toes, P.claws, P.digitigrade, P.bigFeet, P.bellyPlate, P.lowerMat, P.footMat, P.noSkull
+ P.handScale, P.toes, P.claws, P.digitigrade, P.bigFeet, P.bellyPlate, P.lowerMat, P.footMat, P.skull (a blankHead shape), P.noSkull
 */
 export function sculptedHumanoid(P, mats) {
   const H = P.height;
@@ -276,7 +276,7 @@ export function sculptedHumanoid(P, mats) {
   neck.add(head);
   rig.head = head;
   rig.headR = headR;
-  if (!P.noSkull) head.add(ellipsoid(headR * 0.92, headR, headR * 0.98, skin));
+  if (!P.noSkull) blankHead(rig, skin, P.skull ?? ROUND);
 
   // arms
   const armLen = H * (P.armFrac ?? 0.37);
@@ -424,14 +424,13 @@ export function pointedEars(head, r, mats, { size = 1, lift = 0.35, sweep = 0.35
 
 // Messy hair made of clumps, plus long strands down the back when `length` is above 0.
 // `swept` brushes everything up and back off the face, like the goblin-line sculpts.
-export function hair(head, r, baseMat, { volume = 1, length = 0, seed = 7, spiky = 1, fringe = true, swept = false } = {}) {
+export function hair(rig, baseMat, { volume = 1, length = 0, seed = 7, spiky = 1, fringe = true, swept = false } = {}) {
+  const { head, headR: r } = rig;
   const rand = seeded(seed);
   const mat = new THREE.MeshStandardMaterial({ color: baseMat.color.clone().multiplyScalar(0.7), roughness: 0.95 });
   const g = new THREE.Group();
   // swept hair starts higher, leaving the forehead clear
-  const cap = swept ? ellipsoid(r * 0.95, r * 0.88, r * 0.98, mat) : ellipsoid(r * 0.98, r * 0.96, r * 1.04, mat);
-  cap.position.set(0, r * (swept ? 0.26 : 0.16), -r * (swept ? 0.2 : 0.1));
-  g.add(cap);
+  g.add(hairCap(rig, mat, { front: swept ? 54 : 66, thick: 0.13 }));
   const clumps = Math.round(34 * volume);
   for (let i = 0; i < clumps; i++) {
     const az = rand() * Math.PI * 2;
@@ -472,104 +471,77 @@ export function hair(head, r, baseMat, { volume = 1, length = 0, seed = 7, spiky
   return g;
 }
 
-// The goblin-line face: cranium, jaw, angry brow, hooked nose, glowing eyes.
-export function goblinHead(rig, mats, f) {
+// ---------- the blank face ----------
+// No character or beast has a face (Mohammed, 2026-12-28): the front of every head is one smooth surface of
+// skin, with no eyes, brows, nose or mouth and nothing on it that moves. A head is told apart by its
+// outline alone: how wide its jaw is, how far its chin comes down, its ears, hair and horns.
+// `w`, `h`, `d`: half its width, height and depth; `taper`: how much the jaw narrows to the chin
+// (0 a ball .. 0.6 a pointed chin); `chin`: how far the chin comes forward. Unit size, shared.
+// `muzzle`: how far a rounded muzzle swells out of the lower face, `muzzleWide` how broad it is.
+export const ROUND = { w: 0.92, h: 1, d: 0.98, taper: 0, chin: 0 };
+const heads = new Map();
+function headPoint({ w = 0.88, h = 0.98, d = 0.84, taper = 0.44, chin = 0.06, muzzle = 0, muzzleWide = 0.7 }, p) {
+  const { x, y, z } = p, t = Math.max(0, -y); // 0 at the widest part of the head, 1 at the chin
+  p.set(x * w * (1 - taper * Math.pow(t, 1.5)), y * h, z * d);
+  if (z < 0) p.z *= 1 - 0.35 * t; // the back of the jaw tucks in under the skull
+  else p.z += chin * t;           // the jaw comes a little forward toward the chin
+  if (muzzle && z > 0) {
+    const near = 1 - Math.min(1, (x / muzzleWide) ** 2 + ((y + 0.25) / 0.75) ** 2);
+    p.z += muzzle * near * near * (3 - 2 * near) * Math.min(1, z * 2); // blunt, and it runs into the face with no crease
+  }
+  return p;
+}
+function blankHeadGeo(shape) {
+  const key = JSON.stringify(shape);
+  let g = heads.get(key);
+  if (g) return g;
+  g = new THREE.SphereGeometry(1, 40, 32);
+  g.rotateY(-Math.PI / 2); // the sphere's seam goes to the back of the head, under the hair
+  const p = g.attributes.position, v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    headPoint(shape, v.fromBufferAttribute(p, i));
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals();
+  heads.set(key, g);
+  return g;
+}
+export function blankHead(rig, mat, shape = {}) {
   const { head, headR: r } = rig;
-  const skin = mats.skin;
-  const k = f.refine || 0; // 0: the little goblin's face; 1: long, strong and nearly human
-  const L = THREE.MathUtils.lerp;
-  const cranium = ellipsoid(r * 0.9 * (f.craniumW || 1), r * 0.95, r * 1.0, skin);
-  cranium.position.set(0, r * 0.1, -r * 0.06);
-  head.add(cranium);
-  const jaw = ellipsoid(r * L(0.68, 0.62, k) * (f.jawW || 1), r * L(0.52, 0.6, k), r * 0.72, skin);
-  jaw.position.set(0, -r * L(0.36, 0.42, k), r * 0.16);
-  head.add(jaw);
-  const chin = ellipsoid(r * L(0.3, 0.34, k) * (f.jawW || 1), r * 0.22, r * 0.25, skin);
-  chin.position.set(0, -r * L(0.7, 0.86, k), r * L(0.55, 0.5, k));
-  head.add(chin);
-  for (const side of [-1, 1]) {
-    // round goblin cheeks become high, flat cheekbones
-    const cheek = ellipsoid(r * L(0.28, 0.2, k), r * L(0.2, 0.1, k), r * L(0.28, 0.16, k), skin);
-    cheek.position.set(side * r * L(0.42, 0.44, k), r * L(-0.1, -0.02, k), r * L(0.52, 0.66, k));
-    cheek.rotation.z = side * 0.3 * k;
-    head.add(cheek);
-    // the jaw line from ear to chin
-    if (k > 0) {
-      const jl = ellipsoid(r * 0.1, r * 0.34, r * 0.12, skin);
-      jl.position.set(side * r * 0.42, -r * 0.5, r * 0.36);
-      jl.rotation.set(0.5, 0, side * 0.6);
-      head.add(jl);
+  const skull = new THREE.Mesh(blankHeadGeo(shape), mat);
+  skull.scale.setScalar(r);
+  skull.position.set(0, r * 0.05, -r * 0.06);
+  skull.castShadow = true;
+  head.add(skull);
+  rig.skull = { mesh: skull, shape };
+  return skull;
+}
+
+// A cap of hair fitted to the head it sits on, so its edge is one clean curve across the forehead.
+// `front` and `back`: how far down it comes, in degrees from the crown.
+const caps = new Map();
+export function hairCap(rig, mat, { front = 72, back = 125, thick = 0.09 } = {}) {
+  const { mesh: skull, shape } = rig.skull;
+  const key = JSON.stringify([shape, front, back, thick]);
+  let g = caps.get(key);
+  if (!g) {
+    const rows = 12, n = 40;
+    g = new THREE.SphereGeometry(1, n, rows, 0, Math.PI * 2, 0, 3); // (short of a full ball, so the last row is whole)
+    const p = g.attributes.position, v = new THREE.Vector3();
+    for (let i = 0; i < p.count; i++) {
+      const row = Math.floor(i / (n + 1)) / rows, a = ((i % (n + 1)) / n) * Math.PI * 2 + Math.PI; // (the seam is at the back)
+      const down = row * THREE.MathUtils.degToRad(front + (back - front) * ((1 - Math.cos(a)) / 2) ** 1.5);
+      headPoint(shape, v.set(Math.sin(a) * Math.sin(down), Math.cos(down), Math.cos(a) * Math.sin(down)));
+      v.multiplyScalar(1 + thick * Math.sqrt(1 - row ** 4) + 0.014); // full on top, lying close to the skin at the edge
+      p.setXYZ(i, v.x, v.y, v.z);
     }
-    // a heavy brow, angled down toward the nose for the scowl
-    const brow = ellipsoid(r * 0.3, r * 0.1 * (f.browH || 1) * (1 + k * 0.25), r * 0.2, skin);
-    brow.position.set(side * r * 0.28, r * L(0.26, 0.24, k), r * L(0.78, 0.82, k));
-    brow.rotation.z = side * L(0.38, 0.22, k);
-    head.add(brow);
-    // eye in a shadowed socket, narrower as the face matures
-    const es = (f.eyeSize || 1) * L(1, 0.8, k);
-    const socket = ellipsoid(r * 0.19, r * L(0.12, 0.1, k), r * 0.08, mats.dark);
-    socket.position.set(side * r * 0.29, r * 0.1, r * 0.8);
-    head.add(socket);
-    const eye = ellipsoid(r * 0.135 * es, r * 0.09 * es * L(1, 0.75, k), r * 0.06, mats.eye);
-    eye.position.set(side * r * 0.29, r * 0.1, r * 0.845);
-    eye.rotation.z = side * 0.18;
-    head.add(eye);
-    const pupil = ellipsoid(r * 0.035 * es, r * 0.06 * es * L(1, 0.8, k), r * 0.02, mats.pupil);
-    pupil.position.set(side * r * 0.27, r * 0.1, r * 0.9);
-    head.add(pupil);
+    g.computeVertexNormals();
+    caps.set(key, g);
   }
-  // nose: long and hooked for the small goblin, long and straight later, broad for ogres
-  if (f.broadNose) {
-    const nose = ellipsoid(r * 0.2, r * 0.16, r * 0.18, skin);
-    nose.position.set(0, -r * 0.08, r * 0.95);
-    head.add(nose);
-    const bridge = ellipsoid(r * 0.1, r * 0.2, r * 0.1, skin);
-    bridge.position.set(0, r * 0.08, r * 0.88);
-    head.add(bridge);
-  } else if (k > 0.4) {
-    const bridge = ellipsoid(r * 0.075, r * 0.3, r * 0.1, skin);
-    bridge.position.set(0, -r * 0.02, r * 0.92);
-    bridge.rotation.x = -0.28;
-    head.add(bridge);
-    const tip = ellipsoid(r * 0.085, r * 0.08, r * 0.09, skin);
-    tip.position.set(0, -r * 0.26, r * 1.02);
-    head.add(tip);
-    for (const side of [-1, 1]) {
-      const wing = ellipsoid(r * 0.06, r * 0.05, r * 0.06, skin);
-      wing.position.set(side * r * 0.08, -r * 0.27, r * 0.95);
-      head.add(wing);
-    }
-  } else {
-    const nose = new THREE.Mesh(CONE, skin);
-    nose.scale.set(r * 0.11, r * (f.noseLen || 0.4), r * 0.11);
-    nose.rotation.x = Math.PI / 2 + 0.55;
-    nose.position.set(0, -r * 0.05, r * 0.98);
-    head.add(nose);
-    const bridge = ellipsoid(r * 0.09, r * 0.22, r * 0.1, skin);
-    bridge.position.set(0, r * 0.05, r * 0.88);
-    head.add(bridge);
-  }
-  // a downturned mouth
-  const my = -r * L(0.46, 0.52, k);
-  const mouth = ellipsoid(r * L(0.24, 0.2, k), r * 0.025, r * 0.05, mats.pupil);
-  mouth.position.set(0, my, r * L(0.84, 0.86, k));
-  head.add(mouth);
-  for (const side of [-1, 1]) {
-    const corner = ellipsoid(r * 0.06, r * 0.022, r * 0.04, mats.pupil);
-    corner.position.set(side * r * L(0.24, 0.2, k), my - r * 0.04, r * 0.8);
-    corner.rotation.z = side * 0.5;
-    head.add(corner);
-  }
-  if (f.tusks) {
-    for (const side of [-1, 1]) {
-      head.add(spike(new THREE.Vector3(side * r * 0.2, my - r * 0.04, r * 0.82), new THREE.Vector3(side * 0.15, 1, 0.15), r * 0.26, r * 0.055, mats.bone));
-    }
-  }
-  if (f.fangs) {
-    for (const side of [-1, 1]) {
-      head.add(spike(new THREE.Vector3(side * r * 0.11, my + r * 0.02, r * 0.86), new THREE.Vector3(0, -1, 0.1), r * 0.1 * L(1, 0.7, k), r * 0.03, mats.bone));
-    }
-  }
+  const cap = new THREE.Mesh(g, mat);
+  cap.position.copy(skull.position);
+  cap.scale.copy(skull.scale);
+  return cap;
 }
 
 // ---------- clothing pieces ----------
@@ -734,20 +706,10 @@ export function toothNecklace(rig, mats) {
   rig.spine.add(g);
 }
 
-// Red war paint: streaks across the face and bands on the arms.
+// Red war paint: bands on the arms (never on the face, which stays blank).
 export function warPaint(rig, color) {
-  const { head, headR: r, H } = rig;
+  const { H } = rig;
   const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.9 });
-  for (const side of [-1, 1]) {
-    const s = ellipsoid(r * 0.035, r * 0.28, r * 0.03, mat);
-    s.position.set(side * r * 0.45, -r * 0.08, r * 0.66);
-    s.rotation.set(-0.5, side * 0.6, side * 0.25);
-    head.add(s);
-  }
-  const forehead = ellipsoid(r * 0.04, r * 0.2, r * 0.03, mat);
-  forehead.position.set(0, r * 0.45, r * 0.85);
-  forehead.rotation.x = -0.4;
-  head.add(forehead);
   for (const a of rig.arms) {
     const band = new THREE.Mesh(new THREE.TorusGeometry(H * 0.026 * rig.bulk * (1 + rig.muscle * 0.33), H * 0.004, 6, 20), mat);
     band.rotation.x = Math.PI / 2;

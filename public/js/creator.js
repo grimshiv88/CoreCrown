@@ -95,7 +95,7 @@ export function openCreator(root, { username, onBorn, onEnter }) {
       if (!born) {
         born = await onBorn();
         showModel(born);
-        button.textContent = 'Open your eyes';
+        button.textContent = 'Begin your life';
         render();
       } else await onEnter(born);
     } catch (e) {

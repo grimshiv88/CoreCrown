@@ -1692,7 +1692,7 @@ function startGame(character) {
     // your tamed dragon: tap to set it on the foe in front of you (or call it back); on its back, it breathes
     const drag = document.createElement('button');
     drag.type = 'button'; drag.id = 'dragon-btn'; drag.className = 'hidden'; drag.setAttribute('aria-label', 'Your dragon: attack or come back');
-    drag.textContent = '🐉';
+    drag.textContent = '🪽';
     dive.after(drag);
     drag.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); world?.commandDragon?.(); });
     setInterval(() => { const on = !!world?.hasDragon; if (drag.classList.contains('hidden') === on) drag.classList.toggle('hidden', !on); }, 600);

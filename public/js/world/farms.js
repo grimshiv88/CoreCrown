@@ -432,7 +432,7 @@ export function buildFarm(f) {
   const wood = mat('#6a4a2c');
   for (const x of [-1, 1]) { box(0.14, 3.3, 0.14, wood, rail, x, 1.65, 0); const p = toW(RAIL.x + x, RAIL.z); solid.push({ x: p.x, z: p.z, r: 0.2, kind: 'wall', height: 3.3 }); }
   box(2.2, 0.1, 0.1, wood, rail, 0, 1.05, 0);
-  const horseSign = twoFacedSign('🦄 Galemanes for sale', 1.84, 0.42);
+  const horseSign = twoFacedSign('🐾 Galemanes for sale', 1.84, 0.42);
   horseSign.position.set(0, 2.9, 0); rail.add(horseSign);
   const donkeySign = twoFacedSign('and Packlings · ask the Farmer', 1.84, 0.3);
   donkeySign.position.set(0, 2.42, 0); rail.add(donkeySign);

@@ -175,7 +175,7 @@ export const CORE_TECHNIQUES = [
   { id: 'ov_jam', rank: 'A', power: 'override', name: 'Signal Jam', level: [10, 80], move: 'cp2', mod: { jam: '+2' }, about: 'Foes let go by your Core Override can\'t use skills or Element Arts for 2 s (more as the power grows).' },
   // Disguise: Invisibility's hidden skill. Its name may be seen, but not how it is opened.
   { id: 'iv_disguise', rank: 'S', power: 'invisibility', secret: true, level: [60, 200], move: 'cp4', teaser: 'Some say a master of light can wear another face.',
-    grant: { id: 'cp4', rank: 'S', slot: 'hidden', name: 'Disguise', icon: '🎭', type: 'disguise', gp: 20, cd: 60, secs: 60, secsPer: 0.5,
+    grant: { id: 'cp4', rank: 'S', slot: 'hidden', name: 'Disguise', icon: '🪞', type: 'disguise', gp: 20, cd: 60, secs: 60, secsPer: 0.5,
       about: 'Look like a townsperson of another race. Your real name still shows when anyone targets, trades or speaks with you, and it ends the moment you attack.' } },
   // secret: an Artifact fused with your core (the server keeps what each one is)
   { id: 'ff_fusion', rank: 'SS', power: 'forcefield', secret: true, level: [300, null], teaser: 'A field that answers to something very old.' },

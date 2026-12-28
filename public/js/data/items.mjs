@@ -56,9 +56,9 @@ const CATALOGUE = {
   scrap_metal: { name: 'Scrap Metal', icon: '⚙️', kind: 'material', price: 12, text: 'Plates, gears and wire stripped from a wreck. A Blacksmith smelts 4 of it with a bundle of Firewood into a Steel Ingot; anyone can sell it.' },
   goblin_ear: { name: 'Goblin Tag', icon: '🏷️', kind: 'material', price: 6, text: 'The stamped tag from a goblin\'s frame. Proof of a goblin defeated.' },
   lizard_scale: { name: 'Lizard Scale', icon: '🟢', kind: 'material', price: 8, text: 'A hard green scale.' },
-  serpent_fang: { name: 'Serpent Fang', icon: '🦷', kind: 'material', price: 14, text: 'Still slightly venomous.' },
-  shark_tooth: { name: 'Razorfin Tooth', icon: '🦷', kind: 'material', price: 18, text: 'Sharp enough to cut rope. Sailors wear them for luck.' },
-  sea_scale: { name: 'Sea Serpent Scale', icon: '🐉', kind: 'material', rank: 4, price: 140, text: 'A scale as wide as a hand, green as deep water.' },
+  serpent_fang: { name: 'Serpent Fang', icon: '💥', kind: 'material', price: 14, text: 'Still slightly venomous.' },
+  shark_tooth: { name: 'Razorfin Tooth', icon: '💥', kind: 'material', price: 18, text: 'Sharp enough to cut rope. Sailors wear them for luck.' },
+  sea_scale: { name: 'Sea Serpent Scale', icon: '🐚', kind: 'material', rank: 4, price: 140, text: 'A scale as wide as a hand, green as deep water.' },
   pearl: { name: 'Pearl', icon: '⚪', kind: 'material', rank: 4, price: 220, text: 'Grown in the deep. The creatures of the open sea swallow them.' },
   kraken_ink: { name: 'Deepcoil Ink', icon: '🖤', kind: 'material', rank: 8, price: 900, text: 'Black as a night with no stars. It never dries out.' },
   // island goods: found on no continent, only on the islands (see ISLE_GOODS in goods.mjs)
@@ -77,13 +77,13 @@ const CATALOGUE = {
   drake_horn: { name: 'Drake Horn', icon: '🦴', kind: 'material', price: 40, text: 'A young drake\'s horn. Prized by smiths.' },
   frost_core: { name: 'Frost Core', icon: '❄️', kind: 'material', price: 25, text: 'A cold heart from a frost slime.' },
   // from the great beasts (see data/beasts.mjs)
-  dragon_scale: { name: 'Dragon Scale', icon: '🐉', kind: 'material', price: 900, text: 'A scale from a dragon or a wyvern, harder than steel. Smiths pay well for it.' },
+  dragon_scale: { name: 'Dragon Scale', icon: '🔶', kind: 'material', price: 900, text: 'A scale from a dragon or a wyvern, harder than steel. Smiths pay well for it.' },
   dragon_heart: { name: 'Dragon Heartstone', icon: '❤️‍🔥', kind: 'material', price: 6000, text: 'The still-warm heart stone of a slain dragon. Very rare.' },
-  wyvern_fang: { name: 'Wyvern Fang', icon: '🦷', kind: 'material', price: 350, text: 'A long, curved fang from a wyvern.' },
+  wyvern_fang: { name: 'Wyvern Fang', icon: '💥', kind: 'material', price: 350, text: 'A long, curved fang from a wyvern.' },
   star_scale: { name: 'Star Scale', icon: '✨', kind: 'material', price: 4000, text: 'A scale of Astrazhar, King of the Wild Dragons. Tiny stars still drift inside it.' },
   // the world bosses' own prizes (data/worldbosses.mjs): always to the fighter who did most, now and then to another
-  tyrant_tusk: { name: "Tyrant's Tusk", icon: '🦷', kind: 'material', rank: 6, price: 3000, text: 'A tusk of Gorrath the Goblin Tyrant, as long as a sword. Blacksmiths prize it.' },
-  serpent_mother_scale: { name: "Serpent Mother's Scale", icon: '🐍', kind: 'material', rank: 8, price: 7000, text: "A scale of Vel'Sarra, Mother of Serpents, green as deep water and harder than steel." },
+  tyrant_tusk: { name: "Tyrant's Tusk", icon: '💥', kind: 'material', rank: 6, price: 3000, text: 'A tusk of Gorrath the Goblin Tyrant, as long as a sword. Blacksmiths prize it.' },
+  serpent_mother_scale: { name: "Serpent Mother's Scale", icon: '💠', kind: 'material', rank: 8, price: 7000, text: "A scale of Vel'Sarra, Mother of Serpents, green as deep water and harder than steel." },
   rime_core: { name: 'Rime Core', icon: '🧊', kind: 'material', rank: 8, price: 12000, text: 'The frozen heart of Rimeheart. It never melts, even in a forge.' },
   titan_ember: { name: 'Colossus Ember', icon: '🔥', kind: 'material', rank: 10, price: 30000, text: 'A coal from the chest of Ashkarr, the Cinder Colossus. It still burns.' },
   cosmic_heart: { name: 'Cosmic Heartstone', icon: '🌌', kind: 'material', price: 25000, text: 'The heartstone of the King of the Wild Dragons: a whole night sky turning inside a stone. There is only ever one at a time.' },
@@ -105,7 +105,7 @@ const CATALOGUE = {
   moonstone: { name: 'Moonstone', icon: '🌙', kind: 'material', rank: 8, price: 450, text: 'Found only in the deepest chambers of high-level Dungeons. Said to hold moonlight.' },
   diamond: { name: 'Diamond', icon: '💎', kind: 'material', rank: 8, price: 800, text: 'The hardest stone there is. Set into an edge, it never dulls. Found only deep in high-level Dungeons: drake lairs, warrens and glimmer caves.' },
   orichalcum: { name: 'Orichalcum', icon: '🔶', kind: 'material', rank: 10, price: 1500, text: 'A legendary red-gold metal, lighter than steel and harder than diamond. Found only in the deepest chambers of high-level Dungeons.' },
-  dragonite: { name: 'Dragonite', icon: '🐲', kind: 'material', rank: 8, price: 600, text: 'Ore fused by dragon fire. Only high-level drake Dungeons hold it.' },
+  dragonite: { name: 'Dragonite', icon: '🪨', kind: 'material', rank: 8, price: 600, text: 'Ore fused by dragon fire. Only high-level drake Dungeons hold it.' },
   // food and potions
   torch: { name: 'Torch', icon: '🔥', kind: 'material', price: 12, text: 'Stand it in the ground with {key:torch}; press {key:torch} beside it to pick it back up. In the dark caves, T lights it in your hand instead. Its light keeps monsters away at night, and lets you sleep ({key:sleep}) beside it.' },
   tent: { name: 'Tent', icon: '⛺', kind: 'material', price: 60, text: 'Pitch it anywhere ({key:tent}, or from your bag) and sleep inside it ({key:sleep}) to clear your Fatigue. Monsters leave you alone near it. Pack it up again when you move on.' },
@@ -180,7 +180,7 @@ const CATALOGUE = {
   cooked_camel: { name: 'Charged Long-life Cell', icon: '🔋', kind: 'food', heal: 100, fill: 45, price: 26, text: 'A Dunestrider\'s cell, recharged slowly. Restores 100 HP.' },
   cooked_poultry: { name: 'Charged Light Cell', icon: '🔋', kind: 'food', heal: 55, fill: 30, price: 15, text: 'A bird\'s cell, recharged over a fire. Restores 55 HP.' },
   animal_hide: { name: 'Creature Hide', icon: '🟫', kind: 'material', price: 6, text: 'The outer skin of a beaten creature Construct. Tailors and armourers buy it.' },
-  animal_fang: { name: 'Steel Fang', icon: '🦷', kind: 'material', price: 5, text: 'A steel fang from an Ashfang, Emberbrush or Stonehide Brute. They carry no cell worth taking.' },
+  animal_fang: { name: 'Steel Fang', icon: '💥', kind: 'material', price: 5, text: 'A steel fang from an Ashfang, Emberbrush or Stonehide Brute. They carry no cell worth taking.' },
   feather: { name: 'Feathers', icon: '🪶', kind: 'material', price: 1, text: 'Soft feathers from a bird Construct\'s skin.' },
   // bows shoot arrows (one used up with each shot); a bundle from the shop opens into 10 arrows
   arrow: { name: 'Arrow', icon: '🏹', kind: 'material', price: 1, text: 'A straight wooden shaft with an iron head and feathers. A bow uses one with every shot.' },
@@ -225,9 +225,9 @@ const CATALOGUE = {
   watering_can: { name: 'Watering Can', icon: '🪣', kind: 'material', price: 8, text: 'Fill it at a river, lake, well or trough ({key:use_farm}), then water a bed ({key:use_farm}) to make it grow faster.' },
   watering_can_full: { name: 'Watering Can (full)', icon: '🪣', kind: 'material', price: 8, text: 'Full of water. {key:use_farm} by a growing bed waters it: it grows half as fast again.' },
   // mounts (see data/mounts.mjs): the creature is yours while you keep this
-  riding_horse: { name: 'Riding Galemane', icon: '🦄', kind: 'mount', mount: 'horse', price: 600, text: 'A saddled Galemane of your own. Press {key:mount} and it trots over (pick which mount comes in the Pets, mounts & ships window, {key:pets}); the same key beside it gets you on, run to gallop, and the same key again gets you off.' },
+  riding_horse: { name: 'Riding Galemane', icon: '🐾', kind: 'mount', mount: 'horse', price: 600, text: 'A saddled Galemane of your own. Press {key:mount} and it trots over (pick which mount comes in the Pets, mounts & ships window, {key:pets}); the same key beside it gets you on, run to gallop, and the same key again gets you off.' },
   riding_donkey: { name: 'Riding Packling', icon: '🎒', kind: 'mount', mount: 'donkey', price: 200, text: 'Slow but sure-footed, and cheap to keep. Press {key:mount} and it trots over (pick which mount comes in the Pets, mounts & ships window, {key:pets}); the same key beside it gets you on, and again gets you off.' },
-  tamed_horse: { name: 'Tamed Wild Galemane', icon: '🦄', kind: 'mount', mount: 'wild_horse', price: 500, text: 'A wild Galemane that came to trust you. The fastest mount there is.' },
+  tamed_horse: { name: 'Tamed Wild Galemane', icon: '🐾', kind: 'mount', mount: 'wild_horse', price: 500, text: 'A wild Galemane that came to trust you. The fastest mount there is.' },
   // farm creatures of your own (data/livestock.mjs): let one out on your Farm land
   stock_cow: { name: 'Bloomhorn', icon: '🌸', kind: 'livestock', price: 300, text: 'A Bloomhorn of your own. Stand on your own land set to Farm and let it out (Pets, mounts & ships window, Farm creatures). It makes 2 Coolant every 20 minutes: press the use key beside it.' },
   stock_goat: { name: 'Springhorn', icon: '🌀', kind: 'livestock', price: 120, text: 'A Springhorn of your own. Let it out on your Farm land. It makes Coolant every 15 minutes.' },
@@ -241,12 +241,12 @@ const CATALOGUE = {
   riding_camel: { name: 'Riding Dunestrider', icon: '🏜️', kind: 'mount', mount: 'camel', price: 450, text: 'A saddled Dunestrider, tireless on sand. Press {key:mount} and it comes (pick which mount comes in the Pets, mounts & ships window, {key:pets}); the same key beside it gets you on, and again gets you off.' },
   tamed_camel: { name: 'Tamed Dunestrider', icon: '🏜️', kind: 'mount', mount: 'camel', price: 400, text: 'A Dunestrider that came to trust you. Tireless in the desert.' },
   // dragons and wyverns you have tamed (see creatures.js: beat one down until it lands, worn out, then use a Dragon Bridle on it)
-  tamed_peak_wyvern: { name: 'Tamed Peak Wyvern', icon: '🐉', kind: 'mount', mount: 'peak_wyvern', price: 30000, text: 'A grey wyvern of the Stonecrown peaks that you beat and tamed. It flies.' },
-  tamed_frost_wyvern: { name: 'Tamed Frost Wyvern', icon: '🐉', kind: 'mount', mount: 'frost_wyvern', price: 34000, text: 'An ice-blue wyvern of Frostreach that you beat and tamed. It flies and breathes frost.' },
-  tamed_fire_wyvern: { name: 'Tamed Fire Wyvern', icon: '🐉', kind: 'mount', mount: 'fire_wyvern', price: 36000, text: 'A wyvern of the Dragon Peaks that you beat and tamed. It flies and breathes fire.' },
-  tamed_storm_dragon: { name: 'Tamed Storm Dragon', icon: '🐲', kind: 'mount', mount: 'storm_dragon', price: 90000, text: 'The Storm Dragon of the Stonecrown Highlands, beaten and tamed. It flies faster than any other.' },
-  tamed_frost_dragon: { name: 'Tamed Frost Dragon', icon: '🐲', kind: 'mount', mount: 'frost_dragon', price: 90000, text: 'The Frost Dragon of Frostreach, beaten and tamed. It flies and breathes frost.' },
-  tamed_fire_dragon: { name: 'Tamed Fire Dragon', icon: '🐲', kind: 'mount', mount: 'fire_dragon', price: 95000, text: 'A Fire Dragon of the volcanoes, beaten and tamed. It flies and breathes fire.' },
+  tamed_peak_wyvern: { name: 'Tamed Peak Wyvern', icon: '🪽', kind: 'mount', mount: 'peak_wyvern', price: 30000, text: 'A grey wyvern of the Stonecrown peaks that you beat and tamed. It flies.' },
+  tamed_frost_wyvern: { name: 'Tamed Frost Wyvern', icon: '🪽', kind: 'mount', mount: 'frost_wyvern', price: 34000, text: 'An ice-blue wyvern of Frostreach that you beat and tamed. It flies and breathes frost.' },
+  tamed_fire_wyvern: { name: 'Tamed Fire Wyvern', icon: '🪽', kind: 'mount', mount: 'fire_wyvern', price: 36000, text: 'A wyvern of the Dragon Peaks that you beat and tamed. It flies and breathes fire.' },
+  tamed_storm_dragon: { name: 'Tamed Storm Dragon', icon: '🪽', kind: 'mount', mount: 'storm_dragon', price: 90000, text: 'The Storm Dragon of the Stonecrown Highlands, beaten and tamed. It flies faster than any other.' },
+  tamed_frost_dragon: { name: 'Tamed Frost Dragon', icon: '🪽', kind: 'mount', mount: 'frost_dragon', price: 90000, text: 'The Frost Dragon of Frostreach, beaten and tamed. It flies and breathes frost.' },
+  tamed_fire_dragon: { name: 'Tamed Fire Dragon', icon: '🪽', kind: 'mount', mount: 'fire_dragon', price: 95000, text: 'A Fire Dragon of the volcanoes, beaten and tamed. It flies and breathes fire.' },
   // bag upgrades: used up as you buy them, each gives your bag more slots for good (see BAG_SLOTS)
   bag_pouch: { name: 'Extra Pouch', icon: '👝', kind: 'upgrade', bagSlots: 5, price: 1500, text: 'A stout leather pouch stitched onto your bag: 5 more slots for good. Always in the Shop.' },
   bag_pack: { name: "Traveller's Pack", icon: '🎒', kind: 'upgrade', bagSlots: 10, price: 2000, text: "A big pack with many pockets: 10 more slots for good. Only now and then in the Shop (about one time in ten), so buy it when you see it." },
@@ -267,7 +267,7 @@ const CATALOGUE = {
   silk_robe: { name: 'Silk Robe', icon: '🥻', kind: 'armour', slot: 'body', rank: 2, def: 1, fashion: true, price: 380, look: { color: '#2a4a8a', robe: true }, text: 'Long, flowing and very fine.' },
   wide_trousers: { name: 'Wide Trousers', icon: '👖', kind: 'armour', slot: 'legs', rank: 0, def: 1, fashion: true, price: 30, look: { color: '#4a4038' }, text: 'Loose and comfortable.' },
   felt_hat: { name: 'Felt Hat', icon: '🎩', kind: 'armour', slot: 'head', rank: 0, def: 0, fashion: true, price: 25, look: { color: '#5a3a2a', hat: true }, text: 'A soft felt hat.' },
-  turban: { name: 'Turban', icon: '👳', kind: 'armour', slot: 'head', rank: 1, def: 0, fashion: true, price: 60, look: { color: '#f0ece0' }, text: 'Neatly wound white cloth.' },
+  turban: { name: 'Turban', icon: '🧣', kind: 'armour', slot: 'head', rank: 1, def: 0, fashion: true, price: 60, look: { color: '#f0ece0' }, text: 'Neatly wound white cloth.' },
   sandals: { name: 'Sandals', icon: '🩴', kind: 'armour', slot: 'feet', rank: 0, def: 0, fashion: true, price: 15, look: { color: '#8a6a4a' }, text: 'For warm days in the city.' },
   riding_boots: { name: 'Riding Boots', icon: '👢', kind: 'armour', slot: 'feet', rank: 1, def: 1, fashion: true, price: 90, look: { color: '#2a1e16' }, text: 'Tall, polished leather.' },
   // weapons
@@ -319,7 +319,7 @@ const CATALOGUE = {
   knight_blade: { name: 'Knight\'s Blade', icon: '⚔️', kind: 'weapon', type: 'sword', power: 32, speed: 0.5, chop: 1, rank: 5, effect: { id: 'drain', chance: 1 }, price: 2200, text: 'Forged for the realm\'s knights.' },
   iron_spear: { name: 'Iron Spear', icon: '🔱', kind: 'weapon', type: 'spear', power: 10, speed: 0.6, chop: 0.6, rank: 2, price: 140, text: 'A long ash shaft with an iron head. Keeps foes at a distance.' },
   steel_glaive: { name: 'Steel Glaive', icon: '🔱', kind: 'weapon', type: 'spear', power: 22, speed: 0.65, chop: 1, rank: 4, effect: { id: 'bleed', chance: 0.2 }, price: 1000, text: 'A curved blade on a long pole: the longest, widest reach in the shop.' },
-  dragonbone_sword: { name: 'Dragonbone Sword', icon: '🐉', kind: 'weapon', type: 'sword', power: 60, speed: 0.5, chop: 1.2, rank: 7, effect: { id: 'burn', chance: 0.35 }, price: 15000, text: 'Carved from an ancient dragon\'s bone.' },
+  dragonbone_sword: { name: 'Dragonbone Sword', icon: '🗡️', kind: 'weapon', type: 'sword', power: 60, speed: 0.5, chop: 1.2, rank: 7, effect: { id: 'burn', chance: 0.35 }, price: 15000, text: 'Carved from an ancient dragon\'s bone.' },
   // Workshop pieces: only a Blacksmith at their own anvil can forge these (see FORGE_WORKSHOP), and
   // merging two pieces of the same sub-category can make them too (see merges.mjs).
   woodsman_hatchet: { name: 'Woodsman\'s Hatchet', icon: '🪓', kind: 'weapon', type: 'axe', model: 'hand_axe', power: 5, speed: 0.65, chop: 2.5, rank: 0, price: 35, workshop: true, text: 'A small axe for kindling and young trees.' },
@@ -400,7 +400,7 @@ for (const [id, a] of Object.entries(ANIMALS)) {
 
 Object.assign(ITEMS, {
   bone_club: { name: 'Bone Club', human: 'Bone-Studded Club', icon: '🦴', kind: 'weapon', type: 'club', model: 'wooden_club', power: 5, speed: 0.6, chop: 1.5, rank: 0, price: 20, beast: true, text: 'A thighbone as long as an arm.' },
-  fang_knife: { name: 'Fang Knife', human: 'Fang Dirk', icon: '🦷', kind: 'weapon', type: 'dagger', model: 'iron_dagger', power: 6, speed: 0.35, chop: 0.6, rank: 0, price: 40, beast: true, text: 'A great fang bound to a grip.' },
+  fang_knife: { name: 'Fang Knife', human: 'Fang Dirk', icon: '💥', kind: 'weapon', type: 'dagger', model: 'iron_dagger', power: 6, speed: 0.35, chop: 0.6, rank: 0, price: 40, beast: true, text: 'A great fang bound to a grip.' },
   claw_hatchet: { name: 'Claw Hatchet', human: 'Hooked Hatchet', icon: '🪓', kind: 'weapon', type: 'axe', model: 'hand_axe', power: 8, speed: 0.65, chop: 3, rank: 1, price: 90, beast: true, text: 'A claw on a haft. It chops wood too.' },
   sinew_bow: { name: 'Sinew Bow', human: 'Hunter\'s Sinew Bow', icon: '🏹', kind: 'weapon', type: 'bow', model: 'sinew_bow', power: 5, speed: 0.9, chop: 0.3, rank: 0, price: 40, beast: true, text: 'Bent bone strung with beast sinew. Shoots Arrows.' },
   horn_warbow: { name: 'Horn Warbow', human: 'Horned Warbow', icon: '🏹', kind: 'weapon', type: 'bow', model: 'composite_bow', power: 16, speed: 0.85, chop: 0.3, rank: 2, price: 380, beast: true, text: 'Two great horns bound at the grip. Shoots Arrows far.' },

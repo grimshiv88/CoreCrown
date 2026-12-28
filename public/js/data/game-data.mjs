@@ -23,7 +23,7 @@ export const RACES = {
                home: 'Central forest', blurb: 'Four metres of muscle with tusks and craggy skin. Slow, but nearly impossible to stop.' },
   // the Kagari (race id 'beastkin' kept for saves): the horned folk, see data/lineages.mjs
   beastkin:  { side: 'player',  name: 'Kagari',  stats: { str: 11, agi: 15, dex: 9,  sta: 10, int: 5  }, element: 'Lightning', expMult: 1.0,
-               home: 'Central forest', blurb: 'A lean, horned folk with sharp glowing eyes and Core lines that shine in battle. The fastest race of all.' },
+               home: 'Central forest', blurb: 'A lean, horned folk with swept horn crests and Core lines that shine in battle. The fastest race of all.' },
   // Monster races
   goblin:    { side: 'monster', name: 'Goblin',    stats: { str: 10, agi: 12, dex: 10, sta: 10, int: 8  }, element: 'Shadow',      expMult: 1.0,
                home: 'Goblin Warrens', blurb: 'Small, cunning and green, with huge ears. The easiest monster race to grow.' },

@@ -6,8 +6,8 @@ import * as THREE from 'three';
 
 // What each vertex is, as stored in the file (the low four bits of its region byte)
 export const REGIONS = {
-  dwarf: ['skin', 'hair', 'sleeves', 'tunic', 'trousers', 'boots', 'belt', 'metal', 'leather', 'eyes'],
-  dragon: ['scales', 'horn', 'belly', 'wing', 'cloth', 'claw', 'belt', 'metal', 'wingbone', 'eyes'],
+  dwarf: ['skin', 'hair', 'sleeves', 'tunic', 'trousers', 'boots', 'belt', 'metal', 'leather'],
+  dragon: ['scales', 'horn', 'belly', 'wing', 'cloth', 'claw', 'belt', 'metal', 'wingbone'],
 };
 // Which bones move it (the high four bits). 0 means work it out from where the vertex is.
 const BODY = 1, WING = 2, TAIL = 3, ARM = 4;
@@ -18,15 +18,15 @@ const JOINTS = {
     hips: [0, 0.31, -0.02], spine: [0, 0.37, -0.02], neck: [0, 0.745, -0.02], head: [0, 0.87, 0.04], headR: 0.135,
     shoulder: [0.25, 0.6, -0.03], elbow: [0.32, 0.43, 0], wrist: [0.33, 0.34, 0.02],
     hip: [0.11, 0.3, -0.03], knee: [0.12, 0.17, -0.03], ankle: [0.12, 0.05, -0.03],
-    eyes: [0.045, 0.875, 0.152], armFrom: 0.215, armTo: 0.27, broaden: 0.035, chestR: 0.2, eyeR: 0.011,
+    brow: 0.91, armFrom: 0.215, armTo: 0.27, broaden: 0.035, chestR: 0.2,
   },
   // the True Dragon: wings and a tail of its own, with each part marked in the file
   dragon: {
     hips: [0, 0.4, 0.03], spine: [0, 0.46, 0.03], neck: [0, 0.72, 0.05], head: [0, 0.8, 0.07], headR: 0.07,
     shoulder: [0.11, 0.655, 0.03], elbow: [0.15, 0.5, 0.03], wrist: [0.17, 0.42, 0.05],
     hip: [0.06, 0.39, 0.03], knee: [0.09, 0.21, 0.06], ankle: [0.1, 0.06, 0.04],
-    eyes: [0.032, 0.84, 0.12], wing: [0.07, 0.68, -0.06], tail: [0, 0.35, -0.05], tailEnd: [0, 0.08, -0.15],
-    broaden: 0, chestR: 0.11, eyeR: 0.006, bareHead: true, // a crown of horns: no room for a helm or hat
+    brow: 0.859, wing: [0.07, 0.68, -0.06], tail: [0, 0.35, -0.05], tailEnd: [0, 0.08, -0.15],
+    broaden: 0, chestR: 0.11, bareHead: true, // a crown of horns: no room for a helm or hat
   },
 };
 
@@ -81,18 +81,16 @@ function refine(S, hair) {
     const a = index[f], b = index[f + 1], c = index[f + 2];
     nb[fill[a]++] = b; nb[fill[a]++] = c; nb[fill[b]++] = a; nb[fill[b]++] = c; nb[fill[c]++] = a; nb[fill[c]++] = b;
   }
-  // 1. specks: a vertex whose neighbours are mostly another region joins them (never the eyes)
+  // 1. specks: a vertex whose neighbours are mostly another region joins them
   const region = S.region.slice(), count = new Uint16Array(R);
-  const eyes = 9;
   for (let pass = 0; pass < 6; pass++) {
     const next = region.slice();
     for (let i = 0; i < nv; i++) {
-      if (region[i] === eyes) continue;
       count.fill(0);
       for (let k = deg[i]; k < deg[i + 1]; k++) count[region[nb[k]]]++;
       let best = region[i], n = deg[i + 1] - deg[i];
       for (let r = 0; r < R; r++) if (count[r] > count[best]) best = r;
-      if (best !== region[i] && best !== eyes && count[best] >= n * 0.6) next[i] = best;
+      if (best !== region[i] && count[best] >= n * 0.6) next[i] = best;
     }
     region.set(next);
   }
@@ -111,7 +109,7 @@ function refine(S, hair) {
         else if (!seen[j]) { seen[j] = 1; patch.push(j); }
       }
     }
-    if (r !== eyes && patch.length < 100 && edge.size === 1 && edge.has(hair)) for (const i of patch) region[i] = hair;
+    if (patch.length < 100 && edge.size === 1 && edge.has(hair)) for (const i of patch) region[i] = hair;
   }
   // 2. smoothing that keeps the volume (shrink, then grow back), sliding only within a body part
   const tmp = new Float32Array(nv * 3);
@@ -119,7 +117,7 @@ function refine(S, hair) {
     for (let i = 0; i < nv; i++) {
       let x = 0, y = 0, z = 0, n = 0;
       for (let k = deg[i]; k < deg[i + 1]; k++) { const j = nb[k]; if (S.group[j] !== S.group[i]) continue; x += pos[j * 3]; y += pos[j * 3 + 1]; z += pos[j * 3 + 2]; n++; }
-      if (!n || region[i] === eyes) { tmp[i * 3] = pos[i * 3]; tmp[i * 3 + 1] = pos[i * 3 + 1]; tmp[i * 3 + 2] = pos[i * 3 + 2]; continue; }
+      if (!n) { tmp[i * 3] = pos[i * 3]; tmp[i * 3 + 1] = pos[i * 3 + 1]; tmp[i * 3 + 2] = pos[i * 3 + 2]; continue; }
       tmp[i * 3] = pos[i * 3] + lam * (x / n - pos[i * 3]);
       tmp[i * 3 + 1] = pos[i * 3 + 1] + lam * (y / n - pos[i * 3 + 1]);
       tmp[i * 3 + 2] = pos[i * 3 + 2] + lam * (z / n - pos[i * 3 + 2]);
@@ -158,8 +156,6 @@ function refine(S, hair) {
     }
     soft = out;
   }
-  // eyes stay crisp
-  for (let i = 0; i < nv; i++) if (region[i] === eyes) { for (let r = 0; r < R; r++) soft[i * R + r] = 0; soft[i * R + eyes] = 1; }
   // 4. creases: how far the neighbours sit out along the normal, smoothed, as a darkening
   const shade = new Float32Array(nv);
   for (let i = 0; i < nv; i++) {
@@ -342,35 +338,6 @@ export function sculptedRig(race, H, colors, mats, stage = 0) {
   mesh.bind(new THREE.Skeleton(bones));
   keepSharp(mesh);
 
-  // eyes: a white with a coloured iris and a dark pupil looking ahead, glossy so they catch the light
-  // (only evolved forms glow, through the shared eye material's glow)
-  const irisCol = mats.eye.color.clone();
-  const white = new THREE.MeshStandardMaterial({ color: '#ece6da', roughness: 0.15 });
-  const iris = new THREE.MeshStandardMaterial({ color: irisCol, emissive: irisCol, emissiveIntensity: Math.max(0, mats.eye.emissiveIntensity - 0.6) * 0.6, roughness: 0.1 });
-  const pupil = new THREE.MeshStandardMaterial({ color: '#080808', roughness: 0.05 });
-  // (a dragon's eye is all iris, burning, with a tall slit pupil and a soft glow, so it stands out)
-  const dragonEye = race === 'dragon';
-  if (dragonEye) { iris.emissiveIntensity = 0.9 + stage * 0.15; white.color.copy(irisCol).multiplyScalar(0.55); }
-  for (const side of [-1, 1]) {
-    const r = H * J.eyeR * (dragonEye ? 1.5 : 1);
-    const eye = new THREE.Group();
-    eye.position.copy(v3(J.eyes, side)).sub(v3(J.head));
-    eye.add(new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), white));
-    const ir = new THREE.Mesh(new THREE.SphereGeometry(r * (dragonEye ? 0.9 : 0.62), 14, 10), iris);
-    ir.scale.z = 0.45; ir.position.z = r * (dragonEye ? 0.62 : 0.72);
-    eye.add(ir);
-    const pu = new THREE.Mesh(new THREE.SphereGeometry(r * 0.3, 10, 8), pupil);
-    pu.scale.z = 0.4; pu.position.z = r * 0.92;
-    if (dragonEye) pu.scale.set(0.35, 2.2, 0.4);
-    eye.add(pu);
-    if (dragonEye) {
-      const halo = new THREE.Mesh(new THREE.SphereGeometry(r * 1.6, 12, 8), new THREE.MeshBasicMaterial({ color: irisCol, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false }));
-      halo.castShadow = false; eye.add(halo);
-    }
-    eye.rotation.y = side * 0.12;
-    head.add(eye);
-  }
-
   // an invisible chest shape, for body armour to be fitted around
   const tl = (J.neck[1] - J.spine[1]) * H;
   const chestGeo = new THREE.CylinderGeometry(H * J.chestR * broad(0), H * J.chestR * 1.1 * broad(0), tl, 20);
@@ -461,7 +428,7 @@ function measure(race) {
   const reach = J.headR * 1.7;
   const skull = (i) => region[i] !== horn && group[i] !== WING && Math.abs(pos[i * 3]) < reach && Math.abs(pos[i * 3 + 2] - J.head[2]) < reach;
   for (let i = 0; i < nv; i++) if (skull(i) && pos[i * 3 + 1] > top) top = pos[i * 3 + 1];
-  const brow = J.eyes[1] + J.eyeR * 3.2;
+  const brow = J.brow;
   const ys = [J.head[1] - J.headR * 0.5, J.head[1] - J.headR * 0.15, brow - 0.012];
   for (let k = 0; k < 7; k++) ys.push(brow + (top - 0.006 - brow) * (k / 6));
   for (const y of ys) {

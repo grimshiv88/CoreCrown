@@ -90,13 +90,12 @@ function buildSpirit(def) {
   const glow = new THREE.MeshStandardMaterial({ color: '#ffffff', emissive: C.glow, emissiveIntensity: 3 });
   const root = new THREE.Group();
   const beast = new THREE.Group(); root.add(beast);
-  // a robe of falling water, a broad chest, and a head crowned in gold and pearl
+  // a robe of falling water, a broad chest, and a head with no face, crowned in gold and pearl
   const robe = mesh(new THREE.CylinderGeometry(H * 0.09, H * 0.24, H * 0.62, 20, 1, true), deep, beast, 0, H * 0.31, 0);
   void robe;
   const chest = mesh(new THREE.SphereGeometry(1, 16, 12), water, beast, 0, H * 0.66, 0); chest.scale.set(H * 0.11, H * 0.12, H * 0.08);
   const head = new THREE.Group(); head.position.y = H * 0.83; beast.add(head);
   mesh(new THREE.SphereGeometry(H * 0.065, 16, 12), water, head);
-  for (const s of [-1, 1]) mesh(new THREE.SphereGeometry(H * 0.011, 8, 6), glow, head, s * H * 0.024, H * 0.008, H * 0.055);
   // a beard of flowing water
   const beard = mesh(new THREE.ConeGeometry(H * 0.04, H * 0.12, 10), water, head, 0, -H * 0.08, H * 0.03); beard.rotation.x = Math.PI;
   const crown = new THREE.Group(); crown.position.y = H * 0.06; head.add(crown);
@@ -127,7 +126,7 @@ function buildSpirit(def) {
   return root;
 }
 
-// Move a beast's body. `o`: { air (in flight), speed, open (mouth open / casting), dead (seconds) }
+// Move a beast's body. `o`: { air (in flight), speed, open (breathing / casting), dead (seconds) }
 export function animateBeast(root, t, o = {}) {
   const B = root.userData.beast;
   if (!B) return;
@@ -144,7 +143,7 @@ export function animateBeast(root, t, o = {}) {
     if (o.dead) { const k = Math.min(1, o.dead / 3); B.beast.position.y = -k * B.H; B.light.intensity *= 1 - k; }
     return;
   }
-  const { beast, neck, head, jaw, tail, wings, legs, y0, shape, cosmic } = B;
+  const { beast, neck, head, tail, wings, legs, y0, shape, cosmic } = B;
   if (cosmic) {
     cosmic.halo.visible = !o.dead;
     cosmic.orbs.forEach((orb, i) => { const a = t * 0.7 + (i / cosmic.orbs.length) * Math.PI * 2; orb.position.set(Math.cos(a) * cosmic.r, Math.sin(t * 1.3 + i * 2) * cosmic.r * 0.15, Math.sin(a) * cosmic.r); });
@@ -158,7 +157,6 @@ export function animateBeast(root, t, o = {}) {
     beast.position.y = y0 * (1 - k * 0.55);
     for (const w of wings) { w.g.rotation.set(0, w.side * 1.25 * k, w.side * 0.35 * k); }
     for (const l of legs) { l.hip.rotation.x = 0.4 * k; l.knee.rotation.x = 0.5 * k; }
-    jaw.rotation.x = 0.35 * k;
     neck.forEach((g, i) => { g.rotation.y = 0.15 * k; if (i > 1) g.rotation.x = 0.15 * k; });
     return;
   }
@@ -192,7 +190,6 @@ export function animateBeast(root, t, o = {}) {
   tail.forEach((g, i) => { g.rotation.y = Math.sin(t * 1.4 - i * 0.55) * 0.09 + (o.swipe || 0) * 0.32 + (flying ? (o.bank || 0) * 0.12 : 0); }); // (swipe: a sweep of the tail)
   neck.forEach((g, i) => { g.rotation.y = Math.sin(t * 0.9 - i * 0.4) * 0.04 + (o.look || 0) / neck.length; });
   head.rotation.x = 0.25 + (o.open ? -0.15 : 0);
-  jaw.rotation.x = o.open ? 0.55 + Math.sin(t * 30) * 0.04 : 0.04;
   // legs tucked back in flight; a stride when it walks
   const step = Math.sin(t * (2 + (o.speed || 0) * 0.4));
   for (const l of legs) {
@@ -214,7 +211,7 @@ export function animateBeast(root, t, o = {}) {
   } else neck.forEach((g, i) => { g.rotation.x = i < 2 ? -0.32 : 0.12; });
 }
 
-// A breath (fire, frost, storm or water) from a beast's mouth: a cone of light pointing along +z,
+// A breath (fire, frost, storm or water) from a beast's muzzle: a cone of light pointing along +z,
 // `len` metres long. Point it with lookAt.
 const BREATH = {
   fire: ['#ffb030', '#ff5a10'], frost: ['#e8fbff', '#6ad0ff'], storm: ['#f4f8ff', '#7ab8ff'], water: ['#e0fcff', '#40c0e8'], cosmic: ['#fff0ff', '#9a40ff'],
